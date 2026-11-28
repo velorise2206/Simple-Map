@@ -48,6 +48,9 @@ import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.IOException;
+import java.io.EOFException;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.RandomAccessFile;
@@ -1653,7 +1656,7 @@ public final class CaveTextureManager {
         private final ExecutorService diskExecutor = createCenterOutDiskExecutor();
 
         private static ExecutorService createCenterOutDiskExecutor() {
-            int threads = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() - 1));
+            int threads = 2;
             return new java.util.concurrent.ThreadPoolExecutor(
                     threads, threads, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
                     new java.util.concurrent.PriorityBlockingQueue<>(16, (a, b) -> {
@@ -2289,7 +2292,7 @@ public final class CaveTextureManager {
             long[] cached = mcaMetaCache.get(metaKey);
             long mcaMod;
             long mcaLen;
-            if (cached != null && now - cached[0] < 3_000L) {
+            if (cached != null && now - cached[0] < 20_000L) {
                 mcaMod = cached[1];
                 mcaLen = cached[2];
             } else {
@@ -2424,7 +2427,7 @@ public final class CaveTextureManager {
                 region.unlock();
             }
 
-            try (DataOutputStream dos = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(new FileOutputStream(temp), 32768), 32768))) {
+            try (DataOutputStream dos = new DataOutputStream(new Lz4ChunkOutputStream(new BufferedOutputStream(new FileOutputStream(temp), 32768)))) {
                 dos.writeInt(SCDAT_MAGIC);
                 dos.writeUTF(region.dimensionResourceId);
                 dos.writeInt(band);
@@ -2498,6 +2501,331 @@ public final class CaveTextureManager {
             }
         }
 
+        private static final int LZ4_BLOCK_SIZE = 65536;
+        private static final int LZ4_HASH_BITS = 12;
+        private static final int LZ4_MIN_MATCH = 4;
+        private static final int LZ4_MFLIMIT = 12;
+        private static final int LZ4_LAST_LITERALS = 5;
+
+        private static InputStream openScdatInputStream(File file) throws IOException {
+            BufferedInputStream bis = new BufferedInputStream(new FileInputStream(file), 32768);
+            bis.mark(4);
+            int b0 = bis.read();
+            int b1 = bis.read();
+            int b2 = bis.read();
+            int b3 = bis.read();
+            if (b0 == 0x53 && b1 == 0x43 && b2 == 0x4C && b3 == 0x5A) {
+                return new Lz4ChunkInputStream(bis);
+            }
+            bis.reset();
+            return new BufferedInputStream(new GZIPInputStream(bis, 32768), 32768);
+        }
+
+        private static int lz4CompressBlock(byte[] src, int srcLen, byte[] dst, int[] hashTable) {
+            if (srcLen <= LZ4_MFLIMIT) return -1;
+            Arrays.fill(hashTable, -1);
+            int anchor = 0;
+            int sOff = 0;
+            int dOff = 0;
+            int mfLimit = srcLen - LZ4_MFLIMIT;
+            int matchLimit = srcLen - LZ4_LAST_LITERALS;
+            int maxDst = srcLen - 1;
+
+            while (sOff < mfLimit) {
+                int seq = (src[sOff] & 0xFF)
+                        | ((src[sOff + 1] & 0xFF) << 8)
+                        | ((src[sOff + 2] & 0xFF) << 16)
+                        | ((src[sOff + 3] & 0xFF) << 24);
+                int h = (seq * 0x9E3779B1) >>> (32 - LZ4_HASH_BITS);
+                int ref = hashTable[h];
+                hashTable[h] = sOff;
+                int offset = sOff - ref;
+                if (ref >= 0 && offset > 0 && offset <= 65535
+                        && src[ref] == src[sOff]
+                        && src[ref + 1] == src[sOff + 1]
+                        && src[ref + 2] == src[sOff + 2]
+                        && src[ref + 3] == src[sOff + 3]) {
+                    int matchLen = LZ4_MIN_MATCH;
+                    while (sOff + matchLen < matchLimit && src[ref + matchLen] == src[sOff + matchLen]) {
+                        matchLen++;
+                    }
+                    int litLen = sOff - anchor;
+                    int mlCode = matchLen - LZ4_MIN_MATCH;
+                    int needed = 1 + (litLen >= 15 ? ((litLen - 15) / 255 + 1) : 0)
+                            + litLen + 2
+                            + (mlCode >= 15 ? ((mlCode - 15) / 255 + 1) : 0);
+                    if (dOff + needed >= maxDst) return -1;
+
+                    dst[dOff++] = (byte) ((Math.min(litLen, 15) << 4) | Math.min(mlCode, 15));
+                    if (litLen >= 15) {
+                        int rem = litLen - 15;
+                        while (rem >= 255) {
+                            dst[dOff++] = (byte) 255;
+                            rem -= 255;
+                        }
+                        dst[dOff++] = (byte) rem;
+                    }
+                    if (litLen > 0) {
+                        System.arraycopy(src, anchor, dst, dOff, litLen);
+                        dOff += litLen;
+                    }
+                    dst[dOff++] = (byte) (offset & 0xFF);
+                    dst[dOff++] = (byte) ((offset >>> 8) & 0xFF);
+                    if (mlCode >= 15) {
+                        int rem = mlCode - 15;
+                        while (rem >= 255) {
+                            dst[dOff++] = (byte) 255;
+                            rem -= 255;
+                        }
+                        dst[dOff++] = (byte) rem;
+                    }
+                    sOff += matchLen;
+                    anchor = sOff;
+                } else {
+                    sOff++;
+                }
+            }
+
+            int lastLit = srcLen - anchor;
+            int needed = 1 + (lastLit >= 15 ? ((lastLit - 15) / 255 + 1) : 0) + lastLit;
+            if (dOff + needed >= maxDst) return -1;
+            dst[dOff++] = (byte) (Math.min(lastLit, 15) << 4);
+            if (lastLit >= 15) {
+                int rem = lastLit - 15;
+                while (rem >= 255) {
+                    dst[dOff++] = (byte) 255;
+                    rem -= 255;
+                }
+                dst[dOff++] = (byte) rem;
+            }
+            if (lastLit > 0) {
+                System.arraycopy(src, anchor, dst, dOff, lastLit);
+                dOff += lastLit;
+            }
+            return dOff;
+        }
+
+        private static void lz4DecompressBlock(byte[] src, int srcLen, byte[] dst, int expectedLen) throws IOException {
+            int sOff = 0;
+            int dOff = 0;
+            while (sOff < srcLen) {
+                int token = src[sOff++] & 0xFF;
+                int litLen = token >>> 4;
+                if (litLen == 15) {
+                    int b;
+                    while (true) {
+                        if (sOff >= srcLen) throw new IOException("Truncated LZ4 literal length");
+                        b = src[sOff++] & 0xFF;
+                        litLen += b;
+                        if (b != 255) break;
+                    }
+                }
+                if (sOff + litLen > srcLen || dOff + litLen > expectedLen) {
+                    throw new IOException("Corrupt LZ4 literal block");
+                }
+                if (litLen > 0) {
+                    System.arraycopy(src, sOff, dst, dOff, litLen);
+                    sOff += litLen;
+                    dOff += litLen;
+                }
+                if (sOff >= srcLen) break;
+                if (sOff + 2 > srcLen) throw new IOException("Truncated LZ4 offset");
+                int offset = (src[sOff++] & 0xFF) | ((src[sOff++] & 0xFF) << 8);
+                if (offset <= 0 || offset > dOff) {
+                    throw new IOException("Invalid LZ4 offset: " + offset);
+                }
+                int matchLen = (token & 0x0F) + LZ4_MIN_MATCH;
+                if ((token & 0x0F) == 15) {
+                    int b;
+                    while (true) {
+                        if (sOff >= srcLen) throw new IOException("Truncated LZ4 match length");
+                        b = src[sOff++] & 0xFF;
+                        matchLen += b;
+                        if (b != 255) break;
+                    }
+                }
+                if (dOff + matchLen > expectedLen) {
+                    throw new IOException("Corrupt LZ4 match length");
+                }
+                int matchPos = dOff - offset;
+                for (int i = 0; i < matchLen; i++) {
+                    dst[dOff++] = dst[matchPos++];
+                }
+            }
+            if (dOff != expectedLen) {
+                throw new IOException("LZ4 decoded size mismatch: " + dOff + " != " + expectedLen);
+            }
+        }
+
+        private static final class Lz4ChunkOutputStream extends OutputStream {
+            private final OutputStream out;
+            private final byte[] rawBuf = new byte[LZ4_BLOCK_SIZE];
+            private final byte[] compBuf = new byte[LZ4_BLOCK_SIZE];
+            private final int[] hashTable = new int[1 << LZ4_HASH_BITS];
+            private int pos;
+            private boolean headerWritten;
+            private boolean closed;
+
+            Lz4ChunkOutputStream(OutputStream out) {
+                this.out = out;
+            }
+
+            private void ensureHeader() throws IOException {
+                if (!headerWritten) {
+                    headerWritten = true;
+                    out.write(0x53);
+                    out.write(0x43);
+                    out.write(0x4C);
+                    out.write(0x5A);
+                }
+            }
+
+            private void writeIntBE(int v) throws IOException {
+                out.write((v >>> 24) & 0xFF);
+                out.write((v >>> 16) & 0xFF);
+                out.write((v >>> 8) & 0xFF);
+                out.write(v & 0xFF);
+            }
+
+            private void flushBlock() throws IOException {
+                if (pos <= 0) return;
+                ensureHeader();
+                int cLen = lz4CompressBlock(rawBuf, pos, compBuf, hashTable);
+                if (cLen > 0 && cLen < pos) {
+                    writeIntBE(cLen);
+                    writeIntBE(pos);
+                    out.write(compBuf, 0, cLen);
+                } else {
+                    writeIntBE(-pos);
+                    out.write(rawBuf, 0, pos);
+                }
+                pos = 0;
+            }
+
+            @Override
+            public void write(int b) throws IOException {
+                if (pos >= LZ4_BLOCK_SIZE) flushBlock();
+                rawBuf[pos++] = (byte) b;
+            }
+
+            @Override
+            public void write(byte[] b, int off, int len) throws IOException {
+                while (len > 0) {
+                    int space = LZ4_BLOCK_SIZE - pos;
+                    if (space == 0) {
+                        flushBlock();
+                        space = LZ4_BLOCK_SIZE;
+                    }
+                    int copy = Math.min(space, len);
+                    System.arraycopy(b, off, rawBuf, pos, copy);
+                    pos += copy;
+                    off += copy;
+                    len -= copy;
+                }
+            }
+
+            @Override
+            public void flush() throws IOException {
+                flushBlock();
+                out.flush();
+            }
+
+            @Override
+            public void close() throws IOException {
+                if (closed) return;
+                closed = true;
+                try {
+                    ensureHeader();
+                    flushBlock();
+                    writeIntBE(0);
+                    out.flush();
+                } finally {
+                    out.close();
+                }
+            }
+        }
+
+        private static final class Lz4ChunkInputStream extends InputStream {
+            private final InputStream in;
+            private final byte[] rawBuf = new byte[LZ4_BLOCK_SIZE];
+            private final byte[] compBuf = new byte[LZ4_BLOCK_SIZE];
+            private int pos;
+            private int limit;
+            private boolean eof;
+
+            Lz4ChunkInputStream(InputStream in) {
+                this.in = in;
+            }
+
+            private int readIntBE() throws IOException {
+                int b0 = in.read();
+                int b1 = in.read();
+                int b2 = in.read();
+                int b3 = in.read();
+                if ((b0 | b1 | b2 | b3) < 0) throw new EOFException("Unexpected EOF in LZ4 stream");
+                return (b0 << 24) | (b1 << 16) | (b2 << 8) | b3;
+            }
+
+            private void readFully(byte[] dst, int len) throws IOException {
+                int off = 0;
+                while (off < len) {
+                    int r = in.read(dst, off, len - off);
+                    if (r < 0) throw new EOFException("Truncated LZ4 chunk");
+                    off += r;
+                }
+            }
+
+            private boolean refill() throws IOException {
+                if (eof) return false;
+                int header = readIntBE();
+                if (header == 0) {
+                    eof = true;
+                    return false;
+                }
+                if (header < 0) {
+                    int rawLen = -header;
+                    if (rawLen <= 0 || rawLen > LZ4_BLOCK_SIZE) {
+                        throw new IOException("Invalid raw LZ4 block size: " + rawLen);
+                    }
+                    readFully(rawBuf, rawLen);
+                    pos = 0;
+                    limit = rawLen;
+                    return true;
+                }
+                int compLen = header;
+                int rawLen = readIntBE();
+                if (compLen <= 0 || compLen > LZ4_BLOCK_SIZE || rawLen <= 0 || rawLen > LZ4_BLOCK_SIZE) {
+                    throw new IOException("Invalid compressed LZ4 block header");
+                }
+                readFully(compBuf, compLen);
+                lz4DecompressBlock(compBuf, compLen, rawBuf, rawLen);
+                pos = 0;
+                limit = rawLen;
+                return true;
+            }
+
+            @Override
+            public int read() throws IOException {
+                if (pos >= limit && !refill()) return -1;
+                return rawBuf[pos++] & 0xFF;
+            }
+
+            @Override
+            public int read(byte[] b, int off, int len) throws IOException {
+                if (len <= 0) return 0;
+                if (pos >= limit && !refill()) return -1;
+                int copy = Math.min(limit - pos, len);
+                System.arraycopy(rawBuf, pos, b, off, copy);
+                pos += copy;
+                return copy;
+            }
+
+            @Override
+            public void close() throws IOException {
+                in.close();
+            }
+        }
+
         private boolean loadRegionFromDisk(CaveRegion region, int layerY, int rx, int rz) {
             if (region == null || region.regionBaseDir == null) return false;
             int band = (layerY == Integer.MIN_VALUE ? Integer.MIN_VALUE : CaveLayerBand.key(CaveView.LAYERED, layerY));
@@ -2514,7 +2842,7 @@ public final class CaveTextureManager {
             String[] loadedBlockPalette;
             String[] loadedBiomePalette;
             boolean hasContent = false;
-            try (DataInputStream dis = new DataInputStream(new BufferedInputStream(new GZIPInputStream(new FileInputStream(file), 32768), 32768))) {
+            try (DataInputStream dis = new DataInputStream(openScdatInputStream(file))) {
                 int magic = dis.readInt();
                 if (magic != SCDAT_MAGIC) return false;
                 String savedDim = dis.readUTF();
@@ -2924,37 +3252,69 @@ public final class CaveTextureManager {
                 CompoundTag[] chunkTagCache = new CompoundTag[32 * 32];
                 Map<Long, Boolean> crossRegionFullCache = ceilingDim ? null : new HashMap<>();
 
-                for (int cz = 0; cz < 32; cz++) {
-                    if (region.isClosed() || region.hasNewerPendingAnvilSlice(layerY)) return;
-                    for (int cx = 0; cx < 32; cx++) {
-                        if (region.isClosed() || region.hasNewerPendingAnvilSlice(layerY)) return;
-                        if (region.isChunkLiveAtLayer(cx, cz, layerY)) {
-                            hasAnyChunk = true;
-                            continue;
-                        }
-                        int chunkIdx = (cz << 5) | cx;
-                        if (ceilingDim) {
-                            if (!isInRegionCaveChunkFull(raf, header, buffers,
-                                    chunkFullStatus, chunkTagCache, cx, cz)) {
-                                continue;
-                            }
-                        } else {
-                            if (!isCaveChunkAndNeighborsFull(mcaDir, rx, rz, raf, header, buffers,
-                                    chunkFullStatus, chunkTagCache, crossRegionFullCache, cx, cz)) {
-                                continue;
-                            }
-                        }
-                        CompoundTag tag = chunkTagCache[chunkIdx];
-                        if (tag != null) {
-                            int chunkX = baseChunkX + cx;
-                            int chunkZ = baseChunkZ + cz;
-                            if (sliceChunkNbt(region, regionHeights, regionRawColors, regionKinds,
-                                    regionBlockLights, regionSkyLights, regionBlockIds, regionBiomeIds,
-                                    localBlockPalette, localBlockMap, localBiomePalette, localBiomeMap,
-                                    tag, cx, cz, chunkX, chunkZ, layerY, mc.level)) {
+                int[] regPixels = region.getPixelsDirect();
+                short[] regHeights = region.getHeightsDirect();
+                short[] regBlockIds = region.getBlockIdsDirect();
+                byte[] regBiomeIds = region.getBiomeIdsDirect();
+                int worldBaseX = rx << 9;
+                int worldBaseZ = rz << 9;
+                boolean anyModified = false;
+                boolean[] stripHasContent = new boolean[8];
+
+                // Stream column-by-column (64px-wide vertical strips, left-to-right) with a 1-column
+                // lookahead so slope shading and 5-block glow propagation across strip borders are exact
+                // while visible columns sweep cleanly onto screen in real time like Xaero.
+                for (int pageX = 0; pageX < 8; pageX++) {
+                    if (region.isClosed() || region.hasNewerPendingAnvilSlice(layerY)
+                            || (layerY != Integer.MIN_VALUE && layerY != activeLayerY)) return;
+                    int minCx = pageX << 2;
+                    int maxCx = minCx + 4;
+                    boolean stripChunkFound = false;
+                    for (int cx = minCx; cx < maxCx; cx++) {
+                        if (region.isClosed() || region.hasNewerPendingAnvilSlice(layerY)
+                                || (layerY != Integer.MIN_VALUE && layerY != activeLayerY)) return;
+                        for (int cz = 0; cz < 32; cz++) {
+                            if (region.isChunkLiveAtLayer(cx, cz, layerY)) {
                                 hasAnyChunk = true;
+                                stripChunkFound = true;
+                                continue;
                             }
-                            chunkTagCache[chunkIdx] = null;
+                            int chunkIdx = (cz << 5) | cx;
+                            if (ceilingDim) {
+                                if (!isInRegionCaveChunkFull(raf, header, buffers,
+                                        chunkFullStatus, chunkTagCache, cx, cz)) {
+                                    continue;
+                                }
+                            } else {
+                                if (!isCaveChunkAndNeighborsFull(mcaDir, rx, rz, raf, header, buffers,
+                                        chunkFullStatus, chunkTagCache, crossRegionFullCache, cx, cz)) {
+                                    continue;
+                                }
+                            }
+                            CompoundTag tag = chunkTagCache[chunkIdx];
+                            if (tag != null) {
+                                int chunkX = baseChunkX + cx;
+                                int chunkZ = baseChunkZ + cz;
+                                if (sliceChunkNbt(region, regionHeights, regionRawColors, regionKinds,
+                                        regionBlockLights, regionSkyLights, regionBlockIds, regionBiomeIds,
+                                        localBlockPalette, localBlockMap, localBiomePalette, localBiomeMap,
+                                        tag, cx, cz, chunkX, chunkZ, layerY, mc.level)) {
+                                    hasAnyChunk = true;
+                                    stripChunkFound = true;
+                                }
+                                chunkTagCache[chunkIdx] = null;
+                            }
+                        }
+                    }
+                    stripHasContent[pageX] = stripChunkFound;
+                    if (pageX > 0) {
+                        if (publishAnvilStrip(region, rx, rz, layerY, pageX - 1,
+                                regionHeights, regionRawColors, regionKinds,
+                                regionBlockLights, regionSkyLights, regionBlockIds, regionBiomeIds,
+                                localBlockPalette, localBiomePalette,
+                                regPixels, regHeights, regBlockIds, regBiomeIds,
+                                worldBaseX, worldBaseZ)) {
+                            anyModified = true;
                         }
                     }
                 }
@@ -2964,74 +3324,20 @@ public final class CaveTextureManager {
                     return;
                 }
 
-                // Propagate 0..15 block-light levels (using Math.max, never compounding RGB!)
-                // so unlit .mca sections near glowing blocks get natural single-pass lighting
-                // identical to live chunks near the player.
-                propagateAnvilBlockLight(regionBlockLights, regionHeights, regionKinds);
-
-                int[] regPixels = region.getPixelsDirect();
-                short[] regHeights = region.getHeightsDirect();
-                short[] regBlockIds = region.getBlockIdsDirect();
-                byte[] regBiomeIds = region.getBiomeIdsDirect();
-                boolean modified = false;
-                int worldBaseX = rx << 9;
-                int worldBaseZ = rz << 9;
+                {
+                    if (publishAnvilStrip(region, rx, rz, layerY, 7,
+                            regionHeights, regionRawColors, regionKinds,
+                            regionBlockLights, regionSkyLights, regionBlockIds, regionBiomeIds,
+                            localBlockPalette, localBiomePalette,
+                            regPixels, regHeights, regBlockIds, regBiomeIds,
+                            worldBaseX, worldBaseZ)) {
+                        anyModified = true;
+                    }
+                }
 
                 region.lock();
                 try {
-                    short[] blockRemap = new short[localBlockPalette.size() + 1];
-                    for (int i = 0; i < localBlockPalette.size(); i++) {
-                        blockRemap[i + 1] = region.getOrAddBlockIndexLocked(localBlockPalette.get(i));
-                    }
-                    byte[] biomeRemap = new byte[localBiomePalette.size() + 1];
-                    for (int i = 0; i < localBiomePalette.size(); i++) {
-                        biomeRemap[i + 1] = region.getOrAddBiomeIndexLocked(localBiomePalette.get(i));
-                    }
-
-                    for (int pz = 0; pz < 512; pz++) {
-                        int rowOffset = pz * 512;
-                        for (int px = 0; px < 512; px++) {
-                            int index = rowOffset + px;
-                            if (region.isChunkLiveAtLayerLocked(px >> 4, pz >> 4, layerY)
-                                    || region.isLivePixelAtLayerLocked(px, pz, layerY)) {
-                                continue;
-                            }
-                            int rawColor = regionRawColors[index];
-                            if (rawColor == 0) {
-                                if (regPixels[index] != 0) {
-                                    regPixels[index] = 0;
-                                    regHeights[index] = CaveRegion.NO_SURFACE;
-                                    regBlockIds[index] = 0;
-                                    regBiomeIds[index] = 0;
-                                    modified = true;
-                                }
-                                continue;
-                            }
-                            short surfaceY = regionHeights[index];
-                            if (surfaceY == CaveRegion.NO_SURFACE) continue;
-
-                            byte kind = regionKinds[index];
-                            boolean isFluid = (kind == DecodedSection.KIND_WATER);
-                            boolean isLeaves = (kind == DecodedSection.KIND_LEAVES);
-                            boolean isGlowing = (kind == DecodedSection.KIND_LAVA || (kind & 0x40) != 0);
-                            int blockLight = isGlowing ? 15 : (regionBlockLights[index] & 0xFF);
-                            int skyLight = isGlowing ? 0 : (regionSkyLights[index] & 0xFF);
-                            int shadeOffset = computeCaveVerticalOffset(surfaceY);
-                            int litColor = applyCaveLighting(rawColor, blockLight, skyLight, shadeOffset, isGlowing);
-                            float slope = isFluid ? 1.0f : calculateRegionCaveShade(regionHeights, px, pz, surfaceY);
-                            int displayedColor = styleCavePixel(litColor, slope,
-                                    worldBaseX + px, worldBaseZ + pz, surfaceY, isFluid, isLeaves, isGlowing);
-
-                            regPixels[index] = displayedColor;
-                            regHeights[index] = surfaceY;
-                            int localBlk = regionBlockIds[index] & 0xFFFF;
-                            regBlockIds[index] = (localBlk > 0 && localBlk < blockRemap.length) ? blockRemap[localBlk] : 0;
-                            int localBio = regionBiomeIds[index] & 0xFF;
-                            regBiomeIds[index] = (localBio > 0 && localBio < biomeRemap.length) ? biomeRemap[localBio] : 0;
-                            modified = true;
-                        }
-                    }
-                    if (modified) {
+                    if (anyModified) {
                         region.recomputePageContentMaskLocked();
                         region.markHasContent();
                         region.setDirty(true);
@@ -3044,6 +3350,142 @@ public final class CaveTextureManager {
                     region.unlock();
                 }
             } catch (Throwable ignored) {
+            }
+        }
+
+        private boolean publishAnvilStrip(CaveRegion region, int rx, int rz, int layerY, int stripPageX,
+                short[] regionHeights, int[] regionRawColors, byte[] regionKinds,
+                byte[] regionBlockLights, byte[] regionSkyLights, short[] regionBlockIds, byte[] regionBiomeIds,
+                List<String> localBlockPalette, List<String> localBiomePalette,
+                int[] regPixels, short[] regHeights, short[] regBlockIds, byte[] regBiomeIds,
+                int worldBaseX, int worldBaseZ) {
+            if (region.isClosed() || (layerY != Integer.MIN_VALUE && layerY != activeLayerY)) {
+                return false;
+            }
+            int stripStartX = stripPageX << 6;
+            int stripEndX = stripStartX + 64;
+            propagateAnvilBlockLightRange(regionBlockLights, regionHeights, regionKinds,
+                    Math.max(0, stripStartX - 5), Math.min(512, stripEndX + 5),
+                    stripStartX, stripEndX);
+
+            int dirtyPageZMask = 0;
+            boolean modified = false;
+            region.lock();
+            try {
+                short[] blockRemap = new short[localBlockPalette.size() + 1];
+                for (int i = 0; i < localBlockPalette.size(); i++) {
+                    blockRemap[i + 1] = region.getOrAddBlockIndexLocked(localBlockPalette.get(i));
+                }
+                byte[] biomeRemap = new byte[localBiomePalette.size() + 1];
+                for (int i = 0; i < localBiomePalette.size(); i++) {
+                    biomeRemap[i + 1] = region.getOrAddBiomeIndexLocked(localBiomePalette.get(i));
+                }
+                for (int pz = 0; pz < 512; pz++) {
+                    int rowOffset = pz * 512;
+                    int pageZBit = 1 << (pz >> 6);
+                    for (int px = stripStartX; px < stripEndX; px++) {
+                        int index = rowOffset + px;
+                        if (region.isChunkLiveAtLayerLocked(px >> 4, pz >> 4, layerY)
+                                || region.isLivePixelAtLayerLocked(px, pz, layerY)) {
+                            continue;
+                        }
+                        int rawColor = regionRawColors[index];
+                        if (rawColor == 0) {
+                            if (regPixels[index] != 0) {
+                                regPixels[index] = 0;
+                                regHeights[index] = CaveRegion.NO_SURFACE;
+                                regBlockIds[index] = 0;
+                                regBiomeIds[index] = 0;
+                                modified = true;
+                                dirtyPageZMask |= pageZBit;
+                            }
+                            continue;
+                        }
+                        short surfaceY = regionHeights[index];
+                        if (surfaceY == CaveRegion.NO_SURFACE) continue;
+
+                        byte kind = regionKinds[index];
+                        boolean isFluid = (kind == DecodedSection.KIND_WATER);
+                        boolean isLeaves = (kind == DecodedSection.KIND_LEAVES);
+                        boolean isGlowing = (kind == DecodedSection.KIND_LAVA || (kind & 0x40) != 0);
+                        int blockLight = isGlowing ? 15 : (regionBlockLights[index] & 0xFF);
+                        int skyLight = isGlowing ? 0 : (regionSkyLights[index] & 0xFF);
+                        int shadeOffset = computeCaveVerticalOffset(surfaceY);
+                        int litColor = applyCaveLighting(rawColor, blockLight, skyLight, shadeOffset, isGlowing);
+                        float slope = isFluid ? 1.0f : calculateRegionCaveShade(regionHeights, px, pz, surfaceY);
+                        int displayedColor = styleCavePixel(litColor, slope,
+                                worldBaseX + px, worldBaseZ + pz, surfaceY, isFluid, isLeaves, isGlowing);
+
+                        regPixels[index] = displayedColor;
+                        regHeights[index] = surfaceY;
+                        int localBlk = regionBlockIds[index] & 0xFFFF;
+                        regBlockIds[index] = (localBlk > 0 && localBlk < blockRemap.length) ? blockRemap[localBlk] : 0;
+                        int localBio = regionBiomeIds[index] & 0xFF;
+                        regBiomeIds[index] = (localBio > 0 && localBio < biomeRemap.length) ? biomeRemap[localBio] : 0;
+                        modified = true;
+                        dirtyPageZMask |= pageZBit;
+                    }
+                }
+                if (modified) {
+                    region.recomputePageContentMaskLocked();
+                    region.markHasContent();
+                }
+            } finally {
+                region.unlock();
+            }
+
+            if (dirtyPageZMask != 0
+                    && region.dimensionResourceId.equals(currentDimensionId())
+                    && !region.isClosed()
+                    && (layerY == Integer.MIN_VALUE || layerY == activeLayerY)) {
+                CaveTextureManager textures = CaveTextureManager.getInstance();
+                int globalPageX = (rx << 3) + stripPageX;
+                int baseGlobalPageZ = rz << 3;
+                for (int pageZ = 0; pageZ < 8; pageZ++) {
+                    if ((dirtyPageZMask & (1 << pageZ)) != 0) {
+                        textures.markPageTextureDirty(layerY, globalPageX, baseGlobalPageZ + pageZ);
+                    }
+                }
+            }
+            return modified;
+        }
+
+        private static void propagateAnvilBlockLightRange(byte[] regionBlockLights, short[] regionHeights,
+                byte[] regionKinds, int srcMinX, int srcMaxX, int dstMinX, int dstMaxX) {
+            final int radius = 5;
+            for (int pz = 0; pz < 512; pz++) {
+                int row = pz * 512;
+                for (int px = srcMinX; px < srcMaxX; px++) {
+                    int idx = row + px;
+                    byte kind = regionKinds[idx];
+                    boolean isGlowing = (kind == DecodedSection.KIND_LAVA || (kind & 0x40) != 0);
+                    if (!isGlowing) continue;
+                    short srcY = regionHeights[idx];
+                    if (srcY == CaveRegion.NO_SURFACE) continue;
+                    int srcLight = Math.max(14, regionBlockLights[idx] & 0xFF);
+                    int minZ = Math.max(0, pz - radius);
+                    int maxZ = Math.min(511, pz + radius);
+                    int minX = Math.max(dstMinX, px - radius);
+                    int maxX = Math.min(dstMaxX - 1, px + radius);
+                    for (int nz = minZ; nz <= maxZ; nz++) {
+                        int dz = Math.abs(nz - pz);
+                        int nRow = nz * 512;
+                        for (int nx = minX; nx <= maxX; nx++) {
+                            int dx = Math.abs(nx - px);
+                            int dist = dx + dz;
+                            if (dist == 0 || dist > radius) continue;
+                            int nIdx = nRow + nx;
+                            byte nKind = regionKinds[nIdx];
+                            if (nKind == DecodedSection.KIND_LAVA || (nKind & 0x40) != 0) continue;
+                            short nY = regionHeights[nIdx];
+                            if (nY == CaveRegion.NO_SURFACE || Math.abs(nY - srcY) > 6) continue;
+                            int candidateLight = srcLight - dist * 2;
+                            if (candidateLight > (regionBlockLights[nIdx] & 0xFF)) {
+                                regionBlockLights[nIdx] = (byte) candidateLight;
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -4308,6 +4750,7 @@ public final class CaveTextureManager {
             boolean keepRunning = true;
             while (keepRunning && !asyncTarget.isClosed()) {
                 int dirtyLayerY = fallbackLayerY;
+                boolean slicedThisRun = false;
                 try {
                     if (!asyncTarget.isDiskChecked()) {
                         if (loadRegionFromDisk(asyncTarget, band, rx, rz)) {
@@ -4340,20 +4783,17 @@ public final class CaveTextureManager {
                                 if (asyncTarget.isAnvilSliced()
                                         && (requestedLayer == Integer.MIN_VALUE
                                                 || asyncTarget.getWrittenAnvilLayerY() == requestedLayer)) {
-                                    if (asyncTarget.hasContent()) {
-                                        asyncTarget.setDirty(false);
-                                        saveRegionToDisk(asyncTarget, band, rx, rz);
-                                    }
-                                    if (asyncTarget.dimensionResourceId.equals(currentDimensionId()) && !asyncTarget.isClosed()) {
-                                        CaveTextureManager.getInstance().markRegionTextureDirty(requestedLayer, rx, rz);
-                                    }
+                                    // Keep asyncTarget dirty so tickSave() persists the fast LZ4 .scdat
+                                    // asynchronously without stalling this worker before the next region.
+                                    slicedThisRun = true;
                                 }
                             } finally {
                                 asyncTarget.finishAnvilSlicing();
                             }
                         }
                     }
-                    if (asyncTarget.hasContent()
+                    if (!slicedThisRun
+                            && asyncTarget.hasContent()
                             && asyncTarget.dimensionResourceId.equals(currentDimensionId())
                             && !asyncTarget.isClosed()) {
                         CaveTextureManager.getInstance().markRegionTextureDirty(dirtyLayerY, rx, rz);
