@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v2.1.0-brightgreen.svg" alt="Release" />
+  <img src="https://img.shields.io/badge/Release-v2.2.0-brightgreen.svg" alt="Release" />
   <img src="https://img.shields.io/badge/Minecraft-26.3%20%7C%2026.2%20%7C%2026.1%20%7C%201.21.11%20%7C%201.21.1%20%7C%201.20.1-blue.svg" alt="Minecraft Versions" />
   <img src="https://img.shields.io/badge/Loaders-NeoForge%20%7C%20Fabric%20%7C%20Forge%20%7C%20Paper-orange.svg" alt="Mod Loaders" />
   <a href="https://github.com/velorise2206/Simple-Map/issues"><img src="https://img.shields.io/github/issues/velorise2206/Simple-Map" alt="GitHub Open Issues" /></a>
@@ -25,23 +25,23 @@ This repository contains all official editions of Velorise Simple Map:
 
 | Subfolder | Minecraft Version | Mod Loader | Java | Status | Release Artifact |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| [`26.3/neoforge/`](26.3/neoforge/) | **26.3** | NeoForge 26.3.0+ | Java 25 | Stable Release | `simplemap-26.3-neoforge-2.1.0.jar` |
-| [`26.3/fabric/`](26.3/fabric/) | **26.3** | Fabric Loader 0.19.4+ | Java 25 | Stable Release | `simplemap-26.3-fabric-2.1.0.jar` |
-| [`26.2/neoforge/`](26.2/neoforge/) | **26.2** | NeoForge 26.2.0+ | Java 25 | Stable Release | `simplemap-26.2-neoforge-2.1.0.jar` |
-| [`26.2/fabric/`](26.2/fabric/) | **26.2** | Fabric Loader 0.19.2+ | Java 25 | Stable Release | `simplemap-26.2-fabric-2.1.0.jar` |
-| [`26.1/neoforge/`](26.1/neoforge/) | **26.1.2** | NeoForge 26.1.0+ | Java 25 | Stable Release | `simplemap-26.1.2-neoforge-2.1.0.jar` |
-| [`26.1/fabric/`](26.1/fabric/) | **26.1.2** | Fabric Loader 0.19.2+ | Java 25 | Stable Release | `simplemap-26.1.2-fabric-2.1.0.jar` |
-| [`1.21.11/neoforge/`](1.21.11/neoforge/) | **1.21.11** | NeoForge 21.11.0+ | Java 21 | Stable Release | `simplemap-1.21.11-neoforge-2.1.0.jar` |
-| [`1.21.11/fabric/`](1.21.11/fabric/) | **1.21.11** | Fabric Loader 0.17.3+ | Java 21 | Stable Release | `simplemap-1.21.11-fabric-2.1.0.jar` |
-| [`1.21.1/neoforge/`](1.21.1/neoforge/) | **1.21.1** | NeoForge 21.1.65+ | Java 21 | Stable Release | `simplemap-1.21.1-neoforge-2.1.0.jar` |
-| [`1.21.1/fabric/`](1.21.1/fabric/) | **1.21.1** | Fabric Loader 0.16.9+ | Java 21 | Stable Release | `simplemap-1.21.1-fabric-2.1.0.jar` |
-| [`1.20.1/forge/`](1.20.1/forge/) | **1.20.1** | Forge 47.3.0+ | Java 17 | Stable Release | `simplemap-1.20.1-forge-2.1.0.jar` |
-| [`1.20.1/fabric/`](1.20.1/fabric/) | **1.20.1** | Fabric Loader 0.16.9+ | Java 17 | Stable Release | `simplemap-1.20.1-fabric-2.1.0.jar` |
-| [`paper/`](paper/) | **1.20+** | Paper / Spigot / Purpur / Folia | Java 17 | Companion Plugin | `simple-map-paper-2.1.0.jar` |
+| [`26.3/neoforge/`](26.3/neoforge/) | **26.3** | NeoForge 26.3.0+ | Java 25 | Stable Release | `simplemap-26.3-neoforge-2.2.0.jar` |
+| [`26.3/fabric/`](26.3/fabric/) | **26.3** | Fabric Loader 0.19.4+ | Java 25 | Stable Release | `simplemap-26.3-fabric-2.2.0.jar` |
+| [`26.2/neoforge/`](26.2/neoforge/) | **26.2** | NeoForge 26.2.0+ | Java 25 | Stable Release | `simplemap-26.2-neoforge-2.2.0.jar` |
+| [`26.2/fabric/`](26.2/fabric/) | **26.2** | Fabric Loader 0.19.2+ | Java 25 | Stable Release | `simplemap-26.2-fabric-2.2.0.jar` |
+| [`26.1/neoforge/`](26.1/neoforge/) | **26.1.2** | NeoForge 26.1.0+ | Java 25 | Stable Release | `simplemap-26.1.2-neoforge-2.2.0.jar` |
+| [`26.1/fabric/`](26.1/fabric/) | **26.1.2** | Fabric Loader 0.19.2+ | Java 25 | Stable Release | `simplemap-26.1.2-fabric-2.2.0.jar` |
+| [`1.21.11/neoforge/`](1.21.11/neoforge/) | **1.21.11** | NeoForge 21.11.0+ | Java 21 | Stable Release | `simplemap-1.21.11-neoforge-2.2.0.jar` |
+| [`1.21.11/fabric/`](1.21.11/fabric/) | **1.21.11** | Fabric Loader 0.17.3+ | Java 21 | Stable Release | `simplemap-1.21.11-fabric-2.2.0.jar` |
+| [`1.21.1/neoforge/`](1.21.1/neoforge/) | **1.21.1** | NeoForge 21.1.65+ | Java 21 | Stable Release | `simplemap-1.21.1-neoforge-2.2.0.jar` |
+| [`1.21.1/fabric/`](1.21.1/fabric/) | **1.21.1** | Fabric Loader 0.16.9+ | Java 21 | Stable Release | `simplemap-1.21.1-fabric-2.2.0.jar` |
+| [`1.20.1/forge/`](1.20.1/forge/) | **1.20.1** | Forge 47.3.0+ | Java 17 | Stable Release | `simplemap-1.20.1-forge-2.2.0.jar` |
+| [`1.20.1/fabric/`](1.20.1/fabric/) | **1.20.1** | Fabric Loader 0.16.9+ | Java 17 | Stable Release | `simplemap-1.20.1-fabric-2.2.0.jar` |
+| [`paper/`](paper/) | **1.20+** | Paper / Spigot / Purpur / Folia | Java 17 | Companion Plugin | `simple-map-paper-2.2.0.jar` |
 
 ---
 
-## ⚡ Key Architectural Features (v2.1.0)
+## ⚡ Key Architectural Features (v2.2.0)
 
 1. **Retained Framebuffer Geometry & Smooth Motion**:
    - Zero-allocation NDC circular winding geometry (and Blaze3D offscreen circular FBO on modern drops) eliminates stencil flushes and buffer spikes.
@@ -53,12 +53,12 @@ This repository contains all official editions of Velorise Simple Map:
 
 3. **Multi-Band Cave Engine (Legit AUTO & Full Manual)**:
    - Dynamic cave detection with fair-play **AUTO** mode (activates only when underground, preventing above-ground X-ray).
-   - Full manual slicing mode with instant (0 ms) layer cycling, 8-neighbor FULL cave seam stitching, and zero CPU alloc per step.
+   - Full manual slicing mode with instant (0 ms) layer cycling, column-by-column Anvil streaming, framed LZ4 (`.scdat`) disk cache, 8-neighbor FULL cave seam stitching, and pooled slice buffers.
    - Seamless Anvil `.mca` chunk reconstruction (including MC 26.x `dimensions/` and `block_states.palette` formats) for offline and remote exploration.
 
 4. **Map Book Sharing & Waypoints System**:
    - Craftable physical Map Books (`book_map`) allowing players to record and trade explored territories.
-   - Responsive HUD positioning with magnetic snapping, waypoint presets, death markers, and full vanilla/modded server compatibility.
+   - HUD Waypoints (**Off / Locator Bar / In-World**) that remain visible even when the minimap is hidden, responsive HUD positioning with magnetic snapping, active red-X pins, death markers, and full vanilla/modded server compatibility.
 
 ---
 

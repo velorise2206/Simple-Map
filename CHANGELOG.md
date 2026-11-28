@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.2.0] - 2026-11-29
+
+### Added
+- **HUD Waypoints — Off / Locator Bar / In-World ([#9](https://github.com/velorise2206/Simple-Map/issues/9))**: Added a `HUD Waypoints` mode in Settings that renders waypoints, your active red-X Pin, and death markers directly on the HUD even when the minimap is hidden.
+  - **Locator Bar Mode**: Displays a compact vanilla-inspired compass bar at the top of the screen with directional markers and active Pin / Death icons.
+  - **In-World Mode**: Projects waypoints into 3D world space with compact unfocused icons, smooth crosshair-focus scaling and label/distance reveal, depth sorting, and automatic fade-out when within 2.5 blocks.
+- **Fullscreen Go-To Coordinates & Direct Cave Y Input**: Added a Go-To Coordinates jump control on the fullscreen map and an inline Cave `Y` level input box that automatically appears next to the Dimension selector in Cave / Full modes.
+- **Framed LZ4 Disk Cache & Singleplayer Surface `.mca` Backfill**: Replaced GZIP `.scdat` compression with a pure-Java framed LZ4 format (`SCLZ`, auto-reading legacy GZIP `.scdat` files seamlessly) and enabled offline `.mca` surface backfill for Overworld and The End in Singleplayer.
+- **Paper Companion Plugin Nether & Respawn Sync (`simple-map-paper-2.2.0.jar`)**: Added configurable `nether-cave-mode` enforcement and automatic `PlayerRespawnEvent` config re-sync across Paper / Spigot / Purpur / Folia servers.
+
+### Performance & Rendering
+- **Column-by-Column Streaming & Crisp Tile Loading**: Reworked `.mca` cave region slicing to stream left-to-right in `64×512` vertical strips with 1-column lookahead shading and light propagation, while removing blurry branch underlays at `>= 0.5x` zoom and stale `.scdat` flashes during Y-layer changes.
+- **Up to 7× Lower GC Allocation & Smoother Panning**: Pooled `AnvilSliceBuffers` and leaf texture upload arrays, removed synchronous disk saves and legacy `GL11.glIsEnabled` readbacks (`1.20.1`/`1.21.1`), throttled minimap-lane cave IO, scaled pan momentum in screen pixels, and removed dead fullscreen FBO code.
+- **Sub-Atlas UV Precision & Evicted Layer Recovery**: Added `0.5`-texel UV inset on sub-atlas quads to eliminate 1px vertical bleed seams at low zoom, and immediately re-queued evicted visible pages of resident cave regions in column order on layer activation.
+
+### Fixed
+- **Safe Underground & Cave Teleportation**: Fixed cave teleport height resolution and synced Paper/server cave permission states without race conditions on dimension change or respawn.
+- **Ocean Water Depth Seam**: Extended `waterFloorMinimum` lookup range in `.mca` cave slicing so distant ocean regions match live chunk water depth seamlessly.
+- **Settings UI Overlap**: Removed redundant `"Click & Drag"` / `"Drag to move"` hint overlays that overlapped the new `HUD Waypoints` button in `MapConfigScreen`.
+
+---
+
 ## [2.1.0] - 2026-11-24
 
 ### Added
