@@ -923,11 +923,26 @@ public class MinimapRenderer {
 
         int screenWidth = mc.getWindow().getGuiScaledWidth();
         int screenHeight = mc.getWindow().getGuiScaledHeight();
-        double camX = net.minecraft.util.Mth.lerp(partialTick, player.xo, player.getX());
-        double camY = net.minecraft.util.Mth.lerp(partialTick, player.yo, player.getY()) + player.getEyeHeight();
-        double camZ = net.minecraft.util.Mth.lerp(partialTick, player.zo, player.getZ());
-        float camYaw = net.minecraft.util.Mth.rotLerp(partialTick, player.yRotO, player.getYRot());
-        float camPitch = net.minecraft.util.Mth.rotLerp(partialTick, player.xRotO, player.getXRot());
+        net.minecraft.client.Camera camera = mc.gameRenderer != null ? mc.gameRenderer.getMainCamera() : null;
+        double camX;
+        double camY;
+        double camZ;
+        float camYaw;
+        float camPitch;
+        if (camera != null && camera.isInitialized()) {
+            net.minecraft.world.phys.Vec3 camPos = camera.getPosition();
+            camX = camPos.x;
+            camY = camPos.y;
+            camZ = camPos.z;
+            camYaw = camera.getYRot();
+            camPitch = camera.getXRot();
+        } else {
+            camX = net.minecraft.util.Mth.lerp(partialTick, player.xo, player.getX());
+            camY = net.minecraft.util.Mth.lerp(partialTick, player.yo, player.getY()) + player.getEyeHeight();
+            camZ = net.minecraft.util.Mth.lerp(partialTick, player.zo, player.getZ());
+            camYaw = net.minecraft.util.Mth.rotLerp(partialTick, player.yRotO, player.getYRot());
+            camPitch = net.minecraft.util.Mth.rotLerp(partialTick, player.xRotO, player.getXRot());
+        }
 
         if (mode == 1) {
             renderLocatorBarWaypoints(guiGraphics, mc, player, waypoints, hasPin,

@@ -98,6 +98,30 @@ public final class CaveTextureManager {
     private static final CaveTextureManager INSTANCE = new CaveTextureManager();
 
     private final CaveTextureAtlas atlas = new CaveTextureAtlas();
+    private final PageEntry[] slotPages = new PageEntry[CaveTextureAtlas.SLOT_COUNT];
+    private final BranchEntry[] slotBranches = new BranchEntry[CaveTextureAtlas.SLOT_COUNT];
+
+    private void bindPageSlot(int slot, PageEntry entry) {
+        if (slot >= 0 && slot < slotPages.length) {
+            slotPages[slot] = entry;
+            slotBranches[slot] = null;
+        }
+    }
+
+    private void bindBranchSlot(int slot, BranchEntry entry) {
+        if (slot >= 0 && slot < slotBranches.length) {
+            slotBranches[slot] = entry;
+            slotPages[slot] = null;
+        }
+    }
+
+    private void releaseAtlasSlot(int slot) {
+        if (slot >= 0 && slot < slotPages.length) {
+            slotPages[slot] = null;
+            slotBranches[slot] = null;
+        }
+        atlas.releaseSlot(slot);
+    }
     private final Map<PageKey, PageEntry> pages = new LinkedHashMap<>(256, 0.75f, true);
     private final Map<BranchKey, BranchEntry> branchPages = new LinkedHashMap<>(128, 0.75f, true);
     private final Set<PageKey> dirtyPageKeys = new LinkedHashSet<>();
@@ -174,7 +198,7 @@ public final class CaveTextureManager {
 
     private final Object uploadLock = new Object();
     private static final long NORMAL_UPLOAD_BUDGET_NANOS = 2_000_000L;
-    private static final long FORCE_UPLOAD_BUDGET_NANOS = 5_500_000L;
+    private static final long FORCE_UPLOAD_BUDGET_NANOS = 8_000_000L;
 
     public static CaveTextureManager getInstance() {
         return INSTANCE;
@@ -450,6 +474,51 @@ public final class CaveTextureManager {
             onLayerActivated(layerY);
         } else if (clampedScale >= 0.5f && (prevScale < 0.5f || boundsChanged)) {
             enqueueMissingVisiblePages(layerY, newMinPx, newMaxPx, newMinPz, newMaxPz);
+        } else if (clampedScale < 0.5f && (prevScale >= 0.5f || boundsChanged)) {
+            enqueueMissingVisibleBranches(layerY, newMinPx, newMaxPx, newMinPz, newMaxPz);
+        }
+    }
+
+    private void enqueueMissingVisibleBranches(int layerY, int minPx, int maxPx, int minPz, int maxPz) {
+        if (minPx == Integer.MIN_VALUE) return;
+        int minRx = Math.floorDiv(minPx, 8);
+        int maxRx = Math.floorDiv(maxPx, 8);
+        int minRz = Math.floorDiv(minPz, 8);
+        int maxRz = Math.floorDiv(maxPz, 8);
+        long regionSpan = (long) (maxRx - minRx + 1) * (long) (maxRz - minRz + 1);
+        if (regionSpan <= 0L || regionSpan > 256L) return;
+        String activeDim = currentDimensionId();
+        int activeBand = layerY == Integer.MIN_VALUE
+                ? Integer.MIN_VALUE
+                : CaveLayerBand.key(CaveView.LAYERED, layerY);
+        CaveMapManager cmm = CaveMapManager.getInstance();
+        synchronized (branchPages) {
+            for (int rx = minRx; rx <= maxRx; rx++) {
+                for (int rz = minRz; rz <= maxRz; rz++) {
+                    CaveMapManager.CaveRegion reg = cmm.getRegion(activeDim, layerY, rx, rz, false);
+                    if (reg == null || !reg.hasContent()) continue;
+                    if (layerY != Integer.MIN_VALUE && reg.hasAnvilSliceFlag()
+                            && reg.getWrittenAnvilLayerY() != layerY) continue;
+                    BranchKey k3 = new BranchKey(activeDim, activeBand, 3, rx, rz);
+                    BranchEntry l3 = branchPages.get(k3);
+                    if (l3 == null || l3.slot < 0) {
+                        BranchEntry entry = l3 != null ? l3 : branchPages.computeIfAbsent(k3, BranchEntry::new);
+                        entry.dirty = true;
+                        dirtyBranchKeys.add(k3);
+                    }
+                    for (int bx = 0; bx < 2; bx++) {
+                        for (int bz = 0; bz < 2; bz++) {
+                            BranchKey k2 = new BranchKey(activeDim, activeBand, 2, (rx << 1) + bx, (rz << 1) + bz);
+                            BranchEntry l2 = branchPages.get(k2);
+                            if (l2 == null || l2.slot < 0) {
+                                BranchEntry entry = l2 != null ? l2 : branchPages.computeIfAbsent(k2, BranchEntry::new);
+                                entry.dirty = true;
+                                dirtyBranchKeys.add(k2);
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1127,7 +1196,7 @@ public final class CaveTextureManager {
         synchronized (pages) {
             for (PageEntry entry : pages.values()) {
                 if (entry.slot != -1) {
-                    atlas.releaseSlot(entry.slot);
+                    releaseAtlasSlot(entry.slot);
                 }
             }
             pages.clear();
@@ -1136,7 +1205,7 @@ public final class CaveTextureManager {
         synchronized (branchPages) {
             for (BranchEntry entry : branchPages.values()) {
                 if (entry.slot != -1) {
-                    atlas.releaseSlot(entry.slot);
+                    releaseAtlasSlot(entry.slot);
                 }
             }
             branchPages.clear();
@@ -1144,6 +1213,8 @@ public final class CaveTextureManager {
         }
         residentPageMasks.clear();
         residentBranchMasks.clear();
+        Arrays.fill(slotPages, null);
+        Arrays.fill(slotBranches, null);
         atlas.resetSlots();
         activeLayerY = Integer.MIN_VALUE;
         previousLayerY = Integer.MIN_VALUE;
@@ -1281,7 +1352,7 @@ public final class CaveTextureManager {
         if (!hasContent) {
             updateBranchResidencyMask(entry.key, false);
             if (entry.slot != -1) {
-                atlas.releaseSlot(entry.slot);
+                releaseAtlasSlot(entry.slot);
                 entry.slot = -1;
                 MapMemoryBudgetPolicy.MapResidencyManager.getInstance().markTopologyChanged();
                 contentRevision.incrementAndGet();
@@ -1298,6 +1369,7 @@ public final class CaveTextureManager {
             }
             if (slot == -1) return false;
             entry.slot = slot;
+            bindBranchSlot(slot, entry);
         }
 
         // Branch textures (L1, L2, L3) are always sampled at lod 0 (64x64).
@@ -1327,7 +1399,7 @@ public final class CaveTextureManager {
             entry.hasContent = false;
             updatePageResidencyMask(entry.key, false);
             if (entry.slot != -1) {
-                atlas.releaseSlot(entry.slot);
+                releaseAtlasSlot(entry.slot);
                 entry.slot = -1;
                 MapMemoryBudgetPolicy.MapResidencyManager.getInstance().markTopologyChanged();
                 contentRevision.incrementAndGet();
@@ -1365,7 +1437,7 @@ public final class CaveTextureManager {
         if (!hasContent) {
             updatePageResidencyMask(entry.key, false);
             if (entry.slot != -1) {
-                atlas.releaseSlot(entry.slot);
+                releaseAtlasSlot(entry.slot);
                 entry.slot = -1;
                 MapMemoryBudgetPolicy.MapResidencyManager.getInstance().markTopologyChanged();
                 contentRevision.incrementAndGet();
@@ -1382,6 +1454,7 @@ public final class CaveTextureManager {
             }
             if (slot == -1) return false;
             entry.slot = slot;
+            bindPageSlot(slot, entry);
         }
 
         // Exact L0 pages sample lod 0 (64x64) with hardware GL_LINEAR + 1px gutter;
@@ -1421,9 +1494,10 @@ public final class CaveTextureManager {
         long oldestScore = Long.MAX_VALUE;
         boolean oldestInView = false;
 
-        synchronized (pages) {
-            for (PageEntry e : pages.values()) {
-                if (e.slot == -1) continue;
+        final boolean zoomedInExact = preferredCaveScale >= 0.5f;
+        for (int s = 0; s < slotPages.length; s++) {
+            PageEntry e = slotPages[s];
+            if (e != null && e.slot != -1) {
                 boolean inActiveBand = activeDim.equals(e.key.dimension()) && e.key.band() == activeBand;
                 boolean inView = inActiveBand
                         && e.key.globalPageX() >= minPx - 1 && e.key.globalPageX() <= maxPx + 1
@@ -1437,11 +1511,10 @@ public final class CaveTextureManager {
                     oldestBranch = null;
                     oldestInView = inView;
                 }
+                continue;
             }
-        }
-        synchronized (branchPages) {
-            for (BranchEntry b : branchPages.values()) {
-                if (b.slot == -1) continue;
+            BranchEntry b = slotBranches[s];
+            if (b != null && b.slot != -1) {
                 boolean inActiveBand = activeDim.equals(b.key.dimension()) && b.key.band() == activeBand;
                 int span = MapViewportCoordinator.MapLodPolicy.pageSpanForBranch(b.key.level());
                 int firstPx = b.key.nodeX() * span;
@@ -1451,16 +1524,16 @@ public final class CaveTextureManager {
                 boolean inView = inActiveBand
                         && lastPx >= minPx - 1 && firstPx <= maxPx + 1
                         && lastPz >= minPz - 1 && firstPz <= maxPz + 1;
-                boolean zoomedInExact = preferredCaveScale >= 0.5f;
+                boolean branchVisible = !zoomedInExact && inView;
                 long score = b.lastAccessTime
                         + (inActiveBand ? (zoomedInExact ? -300_000L : 600_000L) : 0L)
                         + (!zoomedInExact && b.key.level() == 3 && inActiveBand ? 300_000L : 0L)
-                        + (!zoomedInExact && inView ? 10_000_000L : 0L);
+                        + (branchVisible ? 10_000_000L : 0L);
                 if (score < oldestScore) {
                     oldestScore = score;
                     oldestBranch = b;
                     oldestPage = null;
-                    oldestInView = inView;
+                    oldestInView = branchVisible;
                 }
             }
         }
@@ -1473,7 +1546,7 @@ public final class CaveTextureManager {
 
         if (oldestPage != null && oldestPage.slot != -1) {
             updatePageResidencyMask(oldestPage.key, false);
-            atlas.releaseSlot(oldestPage.slot);
+            releaseAtlasSlot(oldestPage.slot);
             oldestPage.slot = -1;
             oldestPage.dirty = false;
             synchronized (pages) {
@@ -1484,7 +1557,7 @@ public final class CaveTextureManager {
             contentRevision.incrementAndGet();
         } else if (oldestBranch != null && oldestBranch.slot != -1) {
             updateBranchResidencyMask(oldestBranch.key, false);
-            atlas.releaseSlot(oldestBranch.slot);
+            releaseAtlasSlot(oldestBranch.slot);
             oldestBranch.slot = -1;
             oldestBranch.dirty = false;
             synchronized (branchPages) {
