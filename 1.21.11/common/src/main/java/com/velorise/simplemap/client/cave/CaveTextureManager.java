@@ -3350,6 +3350,8 @@ public final class CaveTextureManager {
                 String idVal = null;
                 String nameVal = null;
                 String lowerNameVal = null;
+                String wrappedVal = null;
+                int[] nestedPos = null;
                 while (pos < limit) {
                     int t = b[pos++] & 0xFF;
                     if (t == 0) {
@@ -3357,6 +3359,7 @@ public final class CaveTextureManager {
                         if (idVal != null && !idVal.isEmpty()) return idVal;
                         if (nameVal != null && !nameVal.isEmpty()) return nameVal;
                         if (lowerNameVal != null && !lowerNameVal.isEmpty()) return lowerNameVal;
+                        if (wrappedVal != null && !wrappedVal.isEmpty()) return wrappedVal;
                         return "minecraft:air";
                     }
                     if (pos + 2 > limit) return null;
@@ -3368,7 +3371,10 @@ public final class CaveTextureManager {
                         if (pos + 2 > limit) return null;
                         int sl = readU16(b, pos);
                         if (pos + 2 + sl > limit) return null;
-                        if (eqAscii(b, nameOff, nl, "id")) {
+                        if (nl == 0) {
+                            // Minecraft 1.21.5+ / 26.3 heterogeneous TAG_List wraps StringTag elements as {"": "minecraft:stone"}
+                            wrappedVal = readString(b, pos + 2, sl);
+                        } else if (eqAscii(b, nameOff, nl, "id")) {
                             idVal = readString(b, pos + 2, sl);
                         } else if (eqAscii(b, nameOff, nl, "Name")) {
                             nameVal = readString(b, pos + 2, sl);
@@ -3376,6 +3382,14 @@ public final class CaveTextureManager {
                             lowerNameVal = readString(b, pos + 2, sl);
                         }
                         pos += 2 + sl;
+                    } else if (t == 10 && nl == 0) {
+                        // Heterogeneous TAG_List double-wrapped compound {"": {id: "...", properties: ...}}
+                        if (nestedPos == null) nestedPos = new int[1];
+                        nestedPos[0] = pos;
+                        String nested = readPaletteCompoundBlockName(b, nestedPos, limit);
+                        if (nested == null) return null;
+                        wrappedVal = nested;
+                        pos = nestedPos[0];
                     } else {
                         pos = skipPayload(b, pos, limit, t);
                         if (pos < 0) return null;
@@ -3434,7 +3448,7 @@ public final class CaveTextureManager {
                                 pal[i] = readString(b, pos + 2, sl);
                                 pos += 2 + sl;
                             }
-                        } else if (isBlock && elemType == 10) {
+                        } else if (elemType == 10) {
                             pal = new String[count];
                             for (int i = 0; i < count; i++) {
                                 subPos[0] = pos;
