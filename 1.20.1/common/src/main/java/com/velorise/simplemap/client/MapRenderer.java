@@ -3425,6 +3425,10 @@ public class MapRenderer {
         poseStack.popPose();
     }
 
+    static void drawRedXIcon(GuiGraphics guiGraphics) {
+        guiGraphics.blit(RED_X_TEXTURE, -4, -4, 8, 8, 0.0f, 0.0f, 8, 8, 8, 8);
+    }
+
     public net.minecraft.world.item.ItemStack resolveWaypointIconStack(Waypoint wp) {
         String itemID = WaypointManager.resolveIconItemId(wp);
         net.minecraft.world.item.ItemStack iconStack = waypointItemStacks.get(itemID);
