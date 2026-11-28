@@ -331,5 +331,10 @@
   "gui.simplemap.value.frame_vanilla": "Vanilla Map",
   "gui.simplemap.value.frame_frameless": "Frameless",
   "gui.simplemap.tooltip.minimap_frame": "Switch between sleek minimal border, vanilla parchment map frame, and frameless mode.",
-  "gui.simplemap.msg.minimap_frame": "Minimap frame: %s"
+  "gui.simplemap.msg.minimap_frame": "Minimap frame: %s",
+  "gui.simplemap.option.hud_waypoints": "HUD 路径点：%s",
+  "gui.simplemap.hud_waypoints.off": "关闭",
+  "gui.simplemap.hud_waypoints.locator": "定位栏",
+  "gui.simplemap.hud_waypoints.world": "世界内",
+  "gui.simplemap.tooltip.hud_waypoints": "在小地图外显示路径点：显示在经验/定位栏上或直接透视显示在世界中（隐藏小地图时也生效）。"
 }

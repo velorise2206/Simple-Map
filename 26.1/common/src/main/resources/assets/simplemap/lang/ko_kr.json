@@ -332,5 +332,10 @@
   "gui.simplemap.value.frame_frameless": "Frameless",
   "gui.simplemap.tooltip.minimap_frame": "Switch between sleek minimal border, vanilla parchment map frame, and frameless mode.",
   "gui.simplemap.msg.minimap_frame": "Minimap frame: %s",
-  "key.category.simplemap.general": "Simple Map"
+  "key.category.simplemap.general": "Simple Map",
+  "gui.simplemap.option.hud_waypoints": "HUD 웨이포인트: %s",
+  "gui.simplemap.hud_waypoints.off": "끄기",
+  "gui.simplemap.hud_waypoints.locator": "위치 표시 바",
+  "gui.simplemap.hud_waypoints.world": "월드 내 표시",
+  "gui.simplemap.tooltip.hud_waypoints": "미니맵 밖(경험치/위치 표시 바 또는 월드 내)에 웨이포인트를 표시합니다 (미니맵을 숨겨도 작동)."
 }

@@ -331,5 +331,10 @@
   "gui.simplemap.value.frame_vanilla": "Vanilla Map",
   "gui.simplemap.value.frame_frameless": "Frameless",
   "gui.simplemap.tooltip.minimap_frame": "Switch between sleek minimal border, vanilla parchment map frame, and frameless mode.",
-  "gui.simplemap.msg.minimap_frame": "Minimap frame: %s"
+  "gui.simplemap.msg.minimap_frame": "Minimap frame: %s",
+  "gui.simplemap.option.hud_waypoints": "Метки на HUD: %s",
+  "gui.simplemap.hud_waypoints.off": "Выкл",
+  "gui.simplemap.hud_waypoints.locator": "Полоса локатора",
+  "gui.simplemap.hud_waypoints.world": "В мире",
+  "gui.simplemap.tooltip.hud_waypoints": "Отображает метки вне миникарты на полосе опыта/локатора или прямо в мире сквозь блоки (работает даже при скрытой миникарте)."
 }

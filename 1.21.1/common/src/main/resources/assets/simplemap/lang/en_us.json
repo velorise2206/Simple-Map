@@ -331,5 +331,10 @@
   "gui.simplemap.value.frame_vanilla": "Vanilla Map",
   "gui.simplemap.value.frame_frameless": "Frameless",
   "gui.simplemap.tooltip.minimap_frame": "Switch between sleek minimal border, vanilla parchment map frame, and frameless mode.",
-  "gui.simplemap.msg.minimap_frame": "Minimap frame: %s"
+  "gui.simplemap.msg.minimap_frame": "Minimap frame: %s",
+  "gui.simplemap.option.hud_waypoints": "HUD Waypoints: %s",
+  "gui.simplemap.hud_waypoints.off": "Off",
+  "gui.simplemap.hud_waypoints.locator": "Locator Bar",
+  "gui.simplemap.hud_waypoints.world": "In-World",
+  "gui.simplemap.tooltip.hud_waypoints": "Render waypoints outside the minimap on the XP/locator bar or directly in-world across blocks (works even when the minimap is hidden)."
 }

@@ -331,5 +331,10 @@
   "gui.simplemap.value.frame_vanilla": "Vanilla Map",
   "gui.simplemap.value.frame_frameless": "Frameless",
   "gui.simplemap.tooltip.minimap_frame": "Switch between sleek minimal border, vanilla parchment map frame, and frameless mode.",
-  "gui.simplemap.msg.minimap_frame": "Minimap frame: %s"
+  "gui.simplemap.msg.minimap_frame": "Minimap frame: %s",
+  "gui.simplemap.option.hud_waypoints": "HUD-Wegpunkte: %s",
+  "gui.simplemap.hud_waypoints.off": "Aus",
+  "gui.simplemap.hud_waypoints.locator": "Positionsleiste",
+  "gui.simplemap.hud_waypoints.world": "In der Welt",
+  "gui.simplemap.tooltip.hud_waypoints": "Zeigt Wegpunkte außerhalb der Minimap auf der XP-/Positionsleiste oder direkt in der Welt an (auch wenn die Minimap ausgeblendet ist)."
 }

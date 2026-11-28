@@ -332,5 +332,10 @@
   "gui.simplemap.value.frame_frameless": "Frameless",
   "gui.simplemap.tooltip.minimap_frame": "Switch between sleek minimal border, vanilla parchment map frame, and frameless mode.",
   "gui.simplemap.msg.minimap_frame": "Minimap frame: %s",
-  "key.category.simplemap.general": "Simple Map"
+  "key.category.simplemap.general": "Simple Map",
+  "gui.simplemap.option.hud_waypoints": "HUDウェイポイント: %s",
+  "gui.simplemap.hud_waypoints.off": "オフ",
+  "gui.simplemap.hud_waypoints.locator": "ロケーターバー",
+  "gui.simplemap.hud_waypoints.world": "ワールド内",
+  "gui.simplemap.tooltip.hud_waypoints": "ミニマップ外（XP/ロケーターバーまたはワールド内）にウェイポイントを表示します（ミニマップ非表示でも動作）。"
 }

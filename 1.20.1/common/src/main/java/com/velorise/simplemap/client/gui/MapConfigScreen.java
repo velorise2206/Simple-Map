@@ -100,6 +100,7 @@ private SimpleSlider coordsScaleSlider;
 private Button compassLettersToggleButton;
 private Button showInScreensButton;
 private Button minimapWaypointsButton;
+private Button hudWaypointsButton;
 private Button mapStyleButton;
 private Button displayFlowersButton;
 private Button cursorBiomeButton;
@@ -497,6 +498,17 @@ protected void init() {
             .build();
     this.addRenderableWidget(minimapWaypointsButton);
 
+    hudWaypointsButton = Button.builder(
+            getHudWaypointsMessage(),
+            button -> {
+                MapConfig.hudWaypointMode = (MapConfig.hudWaypointMode + 1) % 3;
+                MapConfig.save();
+                button.setMessage(getHudWaypointsMessage());
+            }).bounds(col1X, r7Y, gridWidth, 20)
+            .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.hud_waypoints")))
+            .build();
+    this.addRenderableWidget(hudWaypointsButton);
+
     // ==================== COORDS CONTROLS ====================
     coordsToggleButton = Button.builder(
             getCoordsToggleMessage(),
@@ -779,6 +791,8 @@ private void updateWidgetVisibility() {
         showInScreensButton.visible = showMap;
     if (minimapWaypointsButton != null)
         minimapWaypointsButton.visible = showMap;
+    if (hudWaypointsButton != null)
+        hudWaypointsButton.visible = showMap;
     if (mapStyleButton != null)
         mapStyleButton.visible = showColors;
 
@@ -889,6 +903,15 @@ private Component getShowInScreensMessage() {
 private Component getMinimapWaypointsMessage() {
     return Component.translatable("gui.simplemap.option.minimap_waypoints",
             onOffComponent(MapConfig.minimapWaypointsVisible));
+}
+
+private Component getHudWaypointsMessage() {
+    Component mode = switch (MapConfig.hudWaypointMode) {
+        case 1 -> Component.translatable("gui.simplemap.hud_waypoints.locator");
+        case 2 -> Component.translatable("gui.simplemap.hud_waypoints.world");
+        default -> Component.translatable("gui.simplemap.hud_waypoints.off");
+    };
+    return Component.translatable("gui.simplemap.option.hud_waypoints", mode);
 }
 
 private Component getMapStyleMessage() {

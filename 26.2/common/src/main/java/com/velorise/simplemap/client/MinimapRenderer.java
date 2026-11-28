@@ -217,12 +217,21 @@ public class MinimapRenderer {
             return;
         }
 
-        // Normal HUD rendering and screen-overlay rendering are dispatched separately to
-        // avoid drawing the minimap twice while a menu is open.
-        if (!MapConfig.minimapEnabled || mc.level == null || mc.player == null || mc.gui == null
+        if (mc.level == null || mc.player == null || mc.gui == null
                 || (mc.gui.hud != null && mc.gui.hud.isHidden())
                 || isDebugOverlayActive(mc)
-                || mc.gui.overlay() != null || mc.player.tickCount < 20
+                || mc.gui.overlay() != null || mc.player.tickCount < 20) {
+            return;
+        }
+        if (!screenOverlay && mc.gui.screen() == null
+                && MapConfig.hudWaypointMode != 0
+                && SimpleMap.isMapUnlocked(mc.player)) {
+            renderHudWaypoints(guiGraphics, mc, partialTick);
+        }
+
+        // Normal HUD rendering and screen-overlay rendering are dispatched separately to
+        // avoid drawing the minimap twice while a menu is open.
+        if (!MapConfig.minimapEnabled
                 || (!screenOverlay && mc.gui.screen() != null)
                 || (screenOverlay && (mc.gui.screen() == null || !MapConfig.showMinimapInScreens || !isAllowedScreenForMinimap(mc.gui.screen())))) {
             return;
@@ -765,6 +774,236 @@ public class MinimapRenderer {
     private void drawCircleRing(GuiGraphicsExtractor guiGraphics, float cx, float cy, float r1, float r2, int numSegments,
             int color) {
         MapScreen.drawCircleRing(guiGraphics, cx, cy, r1, r2, numSegments, color);
+    }
+
+
+    private void renderHudWaypoints(GuiGraphicsExtractor guiGraphics, Minecraft mc, float partialTick) {
+        int mode = MapConfig.hudWaypointMode;
+        if (mode <= 0 || !MapConfig.waypointsVisible) return;
+        Player player = mc.player;
+        if (player == null || mc.level == null) return;
+
+        String liveDim = MapManager.getInstance().getLiveDimensionResourceId();
+        java.util.List<com.velorise.simplemap.client.waypoint.PinNavigation.WaypointManager.Waypoint> waypoints =
+                com.velorise.simplemap.client.waypoint.PinNavigation.WaypointManager.getInstance()
+                        .getWaypointsForDimension(liveDim);
+        boolean hasPin = MapConfig.pinActive;
+        if ((waypoints == null || waypoints.isEmpty()) && !hasPin) return;
+
+        int screenWidth = mc.getWindow().getGuiScaledWidth();
+        int screenHeight = mc.getWindow().getGuiScaledHeight();
+        double camX = net.minecraft.util.Mth.lerp(partialTick, player.xo, player.getX());
+        double camY = net.minecraft.util.Mth.lerp(partialTick, player.yo, player.getY()) + player.getEyeHeight();
+        double camZ = net.minecraft.util.Mth.lerp(partialTick, player.zo, player.getZ());
+        float camYaw = net.minecraft.util.Mth.rotLerp(partialTick, player.yRotO, player.getYRot());
+        float camPitch = net.minecraft.util.Mth.rotLerp(partialTick, player.xRotO, player.getXRot());
+
+        if (mode == 1) {
+            renderLocatorBarWaypoints(guiGraphics, mc, player, waypoints, hasPin,
+                    screenWidth, screenHeight, camX, camZ, camYaw);
+        } else if (mode == 2) {
+            renderInWorldWaypoints(guiGraphics, mc, waypoints, hasPin,
+                    screenWidth, screenHeight, camX, camY, camZ, camYaw, camPitch);
+        }
+    }
+
+    private void renderLocatorBarWaypoints(GuiGraphicsExtractor guiGraphics, Minecraft mc, Player player,
+            java.util.List<com.velorise.simplemap.client.waypoint.PinNavigation.WaypointManager.Waypoint> waypoints,
+            boolean hasPin, int screenWidth, int screenHeight,
+            double camX, double camZ, float camYaw) {
+        int barWidth = 182;
+        int barX = (screenWidth - barWidth) / 2;
+        int barY = screenHeight - 29;
+        if (player.isCreative() || player.isSpectator()) {
+            guiGraphics.fill(barX, barY, barX + barWidth, barY + 5, 0x66000000);
+            guiGraphics.fill(barX, barY, barX + barWidth, barY + 1, 0x44FFFFFF);
+        }
+
+        float focusedAbsYaw = 11.0f;
+        String focusedLabel = null;
+        float focusedX = 0.0f;
+
+        if (waypoints != null) {
+            for (com.velorise.simplemap.client.waypoint.PinNavigation.WaypointManager.Waypoint wp : waypoints) {
+                double dx = wp.x - camX;
+                double dz = wp.z - camZ;
+                double dist = Math.hypot(dx, dz);
+                if (dist < 1.0) continue;
+                float targetYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+                float relYaw = net.minecraft.util.Mth.wrapDegrees(targetYaw - camYaw);
+                float absYaw = Math.abs(relYaw);
+                float clamped = Math.max(-90.0f, Math.min(90.0f, relYaw));
+                float markerX = barX + 4.0f + ((clamped + 90.0f) / 180.0f) * (barWidth - 8.0f);
+                float markerY = barY + 2.5f;
+                float iconScale = absYaw <= 10.0f ? 0.68f : (absYaw >= 88.0f ? 0.44f : 0.54f);
+                drawHudWaypointIcon(guiGraphics, wp, markerX, markerY, iconScale);
+                if (absYaw < focusedAbsYaw) {
+                    focusedAbsYaw = absYaw;
+                    String name = (wp.name != null && !wp.name.isBlank()) ? wp.name : "Waypoint";
+                    focusedLabel = name + " (" + Math.round(dist) + "m)";
+                    focusedX = markerX;
+                }
+            }
+        }
+
+        if (hasPin) {
+            double dx = MapConfig.pinWorldX - camX;
+            double dz = MapConfig.pinWorldZ - camZ;
+            double dist = Math.hypot(dx, dz);
+            if (dist >= 1.0) {
+                float targetYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+                float relYaw = net.minecraft.util.Mth.wrapDegrees(targetYaw - camYaw);
+                float absYaw = Math.abs(relYaw);
+                float clamped = Math.max(-90.0f, Math.min(90.0f, relYaw));
+                int px = Math.round(barX + 4.0f + ((clamped + 90.0f) / 180.0f) * (barWidth - 8.0f));
+                int py = barY + 2;
+                guiGraphics.fill(px - 3, py - 3, px + 3, py + 3, 0xDD000000);
+                guiGraphics.fill(px - 2, py - 2, px + 2, py + 2, 0xFF00E5FF);
+                if (absYaw < focusedAbsYaw) {
+                    focusedAbsYaw = absYaw;
+                    focusedLabel = "Pin (" + Math.round(dist) + "m)";
+                    focusedX = px;
+                }
+            }
+        }
+
+        if (focusedLabel != null) {
+            guiGraphics.pose().pushMatrix();
+            guiGraphics.pose().translate(focusedX, (float) (barY - 9));
+            guiGraphics.pose().scale(0.75f, 0.75f);
+            int tw = mc.font.width(focusedLabel);
+            int tx = -tw / 2;
+            guiGraphics.fill(tx - 2, -2, tx + tw + 2, 9, 0x99000000);
+            guiGraphics.text(mc.font, focusedLabel, tx, 0, 0xFFFFFFFF, false);
+            guiGraphics.pose().popMatrix();
+        }
+    }
+
+    private void renderInWorldWaypoints(GuiGraphicsExtractor guiGraphics, Minecraft mc,
+            java.util.List<com.velorise.simplemap.client.waypoint.PinNavigation.WaypointManager.Waypoint> waypoints,
+            boolean hasPin, int screenWidth, int screenHeight,
+            double camX, double camY, double camZ, float camYaw, float camPitch) {
+        double yawRad = Math.toRadians(camYaw);
+        double pitchRad = Math.toRadians(camPitch);
+        double sinYaw = Math.sin(yawRad);
+        double cosYaw = Math.cos(yawRad);
+        double sinPitch = Math.sin(pitchRad);
+        double cosPitch = Math.cos(pitchRad);
+
+        double lookX = -sinYaw * cosPitch;
+        double lookY = -sinPitch;
+        double lookZ = cosYaw * cosPitch;
+        double rightX = -cosYaw;
+        double rightZ = -sinYaw;
+        double upX = -sinYaw * sinPitch;
+        double upY = cosPitch;
+        double upZ = cosYaw * sinPitch;
+
+        double vFovRad = Math.toRadians(Math.max(30.0, Math.min(110.0, mc.options.fov().get())));
+        double tanHalfV = Math.tan(vFovRad * 0.5);
+        double aspect = (double) screenWidth / (double) Math.max(1, screenHeight);
+        double tanHalfH = tanHalfV * aspect;
+
+        float baseUserScale = Math.max(0.55f, Math.min(1.15f, MapConfig.waypointScale * 0.45f));
+        float centerScreenX = screenWidth * 0.5f;
+        float centerScreenY = screenHeight * 0.5f;
+
+        if (waypoints != null) {
+            for (com.velorise.simplemap.client.waypoint.PinNavigation.WaypointManager.Waypoint wp : waypoints) {
+                double wpY = wp.hasY ? (wp.y + 1.0) : camY;
+                double dx = wp.x - camX;
+                double dy = wpY - camY;
+                double dz = wp.z - camZ;
+                double forward = dx * lookX + dy * lookY + dz * lookZ;
+                if (forward <= 0.5) continue;
+                double right = dx * rightX + dz * rightZ;
+                double up = dx * upX + dy * upY + dz * upZ;
+                double ndcX = right / (forward * tanHalfH);
+                double ndcY = up / (forward * tanHalfV);
+                float sx = (float) ((ndcX * 0.5 + 0.5) * screenWidth);
+                float sy = (float) ((0.5 - ndcY * 0.5) * screenHeight);
+                if (sx < -24.0f || sx > screenWidth + 24.0f || sy < -24.0f || sy > screenHeight + 24.0f) continue;
+
+                double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                float distFactor = dist <= 64.0 ? 1.0f : (float) Math.max(0.68, 1.0 - (dist - 64.0) / 1100.0);
+                float iconScale = baseUserScale * distFactor;
+                drawHudWaypointIcon(guiGraphics, wp, sx, sy, iconScale);
+
+                float distToCrosshair = (float) Math.hypot(sx - centerScreenX, sy - centerScreenY);
+                boolean showName = distToCrosshair <= 56.0f || dist <= 160.0;
+                int halfIconPx = Math.max(5, Math.round(8.0f * iconScale));
+                String distText = Math.round(dist) + "m";
+                guiGraphics.pose().pushMatrix();
+                guiGraphics.pose().translate(sx, (float) (sy + halfIconPx + 2));
+                guiGraphics.pose().scale(0.72f, 0.72f);
+                int dw = mc.font.width(distText);
+                int dxText = -dw / 2;
+                guiGraphics.fill(dxText - 2, -1, dxText + dw + 2, 8, 0x80000000);
+                guiGraphics.text(mc.font, distText, dxText, 0, 0xFFE0E0E0, false);
+                guiGraphics.pose().popMatrix();
+
+                if (showName && wp.name != null && !wp.name.isBlank()) {
+                    guiGraphics.pose().pushMatrix();
+                    guiGraphics.pose().translate(sx, (float) (sy - halfIconPx - 9));
+                    guiGraphics.pose().scale(0.78f, 0.78f);
+                    int nw = mc.font.width(wp.name);
+                    int nxText = -nw / 2;
+                    guiGraphics.fill(nxText - 2, -1, nxText + nw + 2, 9, 0x90000000);
+                    guiGraphics.text(mc.font, wp.name, nxText, 0, 0xFFFFFFFF, false);
+                    guiGraphics.pose().popMatrix();
+                }
+            }
+        }
+
+        if (hasPin) {
+            double dx = MapConfig.pinWorldX - camX;
+            double dy = 0.0;
+            double dz = MapConfig.pinWorldZ - camZ;
+            double forward = dx * lookX + dy * lookY + dz * lookZ;
+            if (forward > 0.5) {
+                double right = dx * rightX + dz * rightZ;
+                double up = dx * upX + dy * upY + dz * upZ;
+                double ndcX = right / (forward * tanHalfH);
+                double ndcY = up / (forward * tanHalfV);
+                float sx = (float) ((ndcX * 0.5 + 0.5) * screenWidth);
+                float sy = (float) ((0.5 - ndcY * 0.5) * screenHeight);
+                if (sx >= -24.0f && sx <= screenWidth + 24.0f && sy >= -24.0f && sy <= screenHeight + 24.0f) {
+                    int px = Math.round(sx);
+                    int py = Math.round(sy);
+                    guiGraphics.fill(px - 4, py - 4, px + 4, py + 4, 0xCC000000);
+                    guiGraphics.fill(px - 3, py - 3, px + 3, py + 3, 0xFF00E5FF);
+                    String distText = Math.round(Math.hypot(dx, dz)) + "m";
+                    guiGraphics.pose().pushMatrix();
+                    guiGraphics.pose().translate(sx, (float) (py + 6));
+                    guiGraphics.pose().scale(0.72f, 0.72f);
+                    int dw = mc.font.width(distText);
+                    int dxText = -dw / 2;
+                    guiGraphics.fill(dxText - 2, -1, dxText + dw + 2, 8, 0x80000000);
+                    guiGraphics.text(mc.font, distText, dxText, 0, 0xFF80F0FF, false);
+                    guiGraphics.pose().popMatrix();
+                }
+            }
+        }
+    }
+
+    private void drawHudWaypointIcon(GuiGraphicsExtractor guiGraphics,
+            com.velorise.simplemap.client.waypoint.PinNavigation.WaypointManager.Waypoint wp,
+            float screenX, float screenY, float iconScale) {
+        guiGraphics.pose().pushMatrix();
+        guiGraphics.pose().translate(screenX, screenY);
+        guiGraphics.pose().scale(iconScale, iconScale);
+        if (wp.deathPoint) {
+            guiGraphics.fill(-5, -5, 5, 5, 0xAA000000);
+            guiGraphics.fill(-4, -4, -2, -2, 0xFFFF3333);
+            guiGraphics.fill(2, -4, 4, -2, 0xFFFF3333);
+            guiGraphics.fill(-2, -2, 2, 2, 0xFFFF3333);
+            guiGraphics.fill(-4, 2, -2, 4, 0xFFFF3333);
+            guiGraphics.fill(2, 2, 4, 4, 0xFFFF3333);
+        } else {
+            net.minecraft.world.item.ItemStack iconStack = MapRenderer.getInstance().resolveWaypointIconStack(wp);
+            guiGraphics.fakeItem(iconStack, -8, -8);
+        }
+        guiGraphics.pose().popMatrix();
     }
 
     public static final class MinimapService {

@@ -89,6 +89,7 @@ public class MapConfig {
     public static float waypointScale = 5.0f; // Global waypoint scale (1.0x to 10.0x)
     public static boolean waypointsVisible = true; // Toggle visibility of waypoints
     public static boolean minimapWaypointsVisible = true; // Toggle waypoint icons on minimap
+    public static int hudWaypointMode = 0; // 0 = Off, 1 = Locator Bar, 2 = In-World
     public static boolean createDeathWaypoint = true;
     public static int maxDeathWaypoints = 3;
 
@@ -273,6 +274,7 @@ public class MapConfig {
             pinScale = Math.max(0.1f, Math.min(1.0f, data.pinScale == 0.0f ? 0.5f : data.pinScale));
             waypointsVisible = data.waypointsVisible;
             minimapWaypointsVisible = data.minimapWaypointsVisible == null || data.minimapWaypointsVisible;
+            hudWaypointMode = data.hudWaypointMode == null ? 0 : Math.max(0, Math.min(2, data.hudWaypointMode));
             createDeathWaypoint = data.createDeathWaypoint == null || data.createDeathWaypoint;
             maxDeathWaypoints = data.maxDeathWaypoints == null
                     ? 3
@@ -455,6 +457,7 @@ public class MapConfig {
         data.autoClearPin = autoClearPin;
         data.waypointsVisible = waypointsVisible;
         data.minimapWaypointsVisible = minimapWaypointsVisible;
+        data.hudWaypointMode = hudWaypointMode;
         data.createDeathWaypoint = createDeathWaypoint;
         data.maxDeathWaypoints = maxDeathWaypoints;
 
@@ -572,6 +575,7 @@ public class MapConfig {
         waypointScale = 5.0f;
         waypointsVisible = true;
         minimapWaypointsVisible = true;
+        hudWaypointMode = 0;
         createDeathWaypoint = true;
         maxDeathWaypoints = 3;
         pinScale = 0.5f;
@@ -626,6 +630,7 @@ public class MapConfig {
         float pinScale = 0.5f;
         boolean waypointsVisible = true;
         Boolean minimapWaypointsVisible = true;
+        Integer hudWaypointMode = 0;
         Boolean createDeathWaypoint = true;
         Integer maxDeathWaypoints = 3;
         boolean autoClearPin = true;

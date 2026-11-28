@@ -332,5 +332,10 @@
   "gui.simplemap.value.frame_frameless": "Không viền",
   "gui.simplemap.tooltip.minimap_frame": "Chuyển đổi giữa viền tối giản thanh mảnh, viền giấy da bản đồ vanilla và chế độ không viền.",
   "gui.simplemap.msg.minimap_frame": "Kiểu viền minimap: %s",
-  "key.category.simplemap.general": "Bản Đồ Đơn Giản (Simple Map)"
+  "key.category.simplemap.general": "Bản Đồ Đơn Giản (Simple Map)",
+  "gui.simplemap.option.hud_waypoints": "Điểm đánh dấu HUD: %s",
+  "gui.simplemap.hud_waypoints.off": "Tắt",
+  "gui.simplemap.hud_waypoints.locator": "Thanh định vị",
+  "gui.simplemap.hud_waypoints.world": "Trong thế giới",
+  "gui.simplemap.tooltip.hud_waypoints": "Hiển thị điểm đánh dấu ngoài minimap trên thanh XP/định vị hoặc trực tiếp xuyên khối trong thế giới (hoạt động cả khi ẩn minimap)."
 }
