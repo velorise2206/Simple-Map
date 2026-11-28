@@ -1360,8 +1360,9 @@ public class MapManager {
                     }
                 }
                 if (!isLoadTargetCurrent(region, directory, generation)) return;
-                boolean ceilingDim = isCeilingDimension(currentDimensionResourceId, currentDimensionProfile);
-                boolean allowAnvilBackfill = ceilingDim || (!loaded && !hasAnySurfaceSmdatFiles(directory));
+                // Fill any unvisited/corner chunks from Singleplayer .mca on disk for all dimensions
+                // (never overwrites already-complete live chunks; exits immediately on Multiplayer).
+                boolean allowAnvilBackfill = true;
                 boolean backfilledFromAnvil = allowAnvilBackfill && backfillCeilingSurfaceFromAnvil(
                         region.rx, region.rz, currentDimensionResourceId,
                         pixels, tints, completeChunks, biomePalette, blockPalette);
@@ -1394,7 +1395,7 @@ public class MapManager {
     public void ensureCeilingSurfaceRegionsBackfilled() {
         File directory = currentDimensionDir;
         long generation = worldGeneration.get();
-        if (directory == null || !isCeilingDimension(currentDimensionResourceId, currentDimensionProfile)) {
+        if (directory == null || getMcaDirectory(currentDimensionResourceId) == null) {
             return;
         }
         List<Region> candidates = new ArrayList<>();

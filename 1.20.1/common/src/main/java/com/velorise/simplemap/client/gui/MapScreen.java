@@ -78,7 +78,8 @@ public class MapScreen extends Screen {
     private static final int POPUP_HEADER_HEIGHT = 20;
     private static final int POPUP_ROW_HEIGHT = 20;
     private static final double MOMENTUM_FRICTION = 7.5;
-    private static final double MAX_MOMENTUM_BLOCKS_PER_SECOND = 12_000.0;
+    private static final double MAX_MOMENTUM_SCREEN_PX_PER_SECOND = 4_800.0;
+    private static final double MOMENTUM_STOP_SCREEN_PX_PER_SECOND = 4.0;
     private static final double ZOOM_SMOOTH_SPEED = 18.0;
     private static float rememberedScale = Float.NaN;
     double centerX;
@@ -790,8 +791,8 @@ public class MapScreen extends Screen {
             if (Math.abs(stepX) > 1e-6 || Math.abs(stepZ) > 1e-6) {
                 double sampleDt = lastDragSampleNanos == 0L ? seconds
                         : Math.max(0.001, Math.min(0.050, (now - lastDragSampleNanos) / 1_000_000_000.0));
-                momentumX = clampMomentum(momentumX * 0.35 + (stepX / sampleDt) * 0.65);
-                momentumZ = clampMomentum(momentumZ * 0.35 + (stepZ / sampleDt) * 0.65);
+                momentumX = clampMomentum(momentumX * 0.35 + (stepX / sampleDt) * 0.65, activeScale);
+                momentumZ = clampMomentum(momentumZ * 0.35 + (stepZ / sampleDt) * 0.65, activeScale);
                 dragLastSampleCenterX = targetCenterX;
                 dragLastSampleCenterZ = targetCenterZ;
                 lastDragSampleNanos = now;
@@ -802,7 +803,8 @@ public class MapScreen extends Screen {
             }
             return;
         }
-        if (Math.abs(momentumX) < 0.5 && Math.abs(momentumZ) < 0.5) {
+        double stopThreshold = momentumStopThresholdBlocksPerSec();
+        if (Math.abs(momentumX) < stopThreshold && Math.abs(momentumZ) < stopThreshold) {
             momentumX = 0.0;
             momentumZ = 0.0;
             return;
@@ -2050,7 +2052,7 @@ public class MapScreen extends Screen {
     private boolean isViewportInteracting(long nowNanos) {
         return isDragging
                 || (caveLayerSlider != null && caveLayerSlider.isDragging())
-                || Math.abs(momentumX) > 0.5 || Math.abs(momentumZ) > 0.5
+                || Math.abs(momentumX) > momentumStopThresholdBlocksPerSec() || Math.abs(momentumZ) > momentumStopThresholdBlocksPerSec()
                 || Math.abs(visualScale - scale) > scale * 0.001f
                 || nowNanos - lastViewportInteractionNanos
                         < ACTIVE_PAN_SETTLE_NANOS;
@@ -2492,9 +2494,13 @@ public class MapScreen extends Screen {
                 * (double) this.minecraft.getWindow().getGuiScaledHeight() / (double) screenH;
     }
 
-    private static double clampMomentum(double value) {
-        return Math.max(-MAX_MOMENTUM_BLOCKS_PER_SECOND,
-                Math.min(MAX_MOMENTUM_BLOCKS_PER_SECOND, value));
+    private double momentumStopThresholdBlocksPerSec() {
+        return MOMENTUM_STOP_SCREEN_PX_PER_SECOND / Math.max(0.01, this.visualScale);
+    }
+
+    private static double clampMomentum(double value, double activeScale) {
+        double maxBlocksPerSec = MAX_MOMENTUM_SCREEN_PX_PER_SECOND / Math.max(0.01, activeScale);
+        return Math.max(-maxBlocksPerSec, Math.min(maxBlocksPerSec, value));
     }
 
     private float getMinimumStableScale() {
