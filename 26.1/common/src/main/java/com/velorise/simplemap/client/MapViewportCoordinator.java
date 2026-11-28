@@ -799,7 +799,7 @@ public final class MapViewportCoordinator {
                     minRx, maxRx, minRz, maxRz, focusRx, focusRz);
         }
 
-        int budget = layerRegionBudget(request.scale);
+        int budget = request.lane == MapRequestLane.MINIMAP ? 1 : layerRegionBudget(request.scale);
         CaveMapManager layers = CaveMapManager.getInstance();
         CaveTextureManager textures = CaveTextureManager.getInstance();
         int processed = 0;

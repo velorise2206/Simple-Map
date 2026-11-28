@@ -3951,8 +3951,11 @@ public class MapTextureManager {
         if (page == null) return false;
         if (page.authority == PageAuthority.EXACT) return true;
 
-        int[] leafPixels = new int[MapPageLayout.PAGE_SIZE * MapPageLayout.PAGE_SIZE];
-        int[] leafGlow = new int[MapPageLayout.PAGE_SIZE * MapPageLayout.PAGE_SIZE];
+        int expectedPixels = MapPageLayout.PAGE_SIZE * MapPageLayout.PAGE_SIZE;
+        int[] leafPixels = (page.colorPixels != null && page.colorPixels.length == expectedPixels)
+                ? page.colorPixels : new int[expectedPixels];
+        int[] leafGlow = (page.glowPixels != null && page.glowPixels.length == expectedPixels)
+                ? page.glowPixels : new int[expectedPixels];
         int startX = pageX * MapPageLayout.PAGE_SIZE;
         int startZ = pageZ * MapPageLayout.PAGE_SIZE;
         for (int z = 0; z < MapPageLayout.PAGE_SIZE; z++) {
@@ -3982,7 +3985,8 @@ public class MapTextureManager {
         // reuse leafPixels/leafGlow directly without allocating duplicate 32 KB copies.
         int[] coherentPixels = leafPixels;
         int[] coherentGlow = leafGlow;
-        long[] coherentRows = new long[MapPageLayout.PAGE_SIZE];
+        long[] coherentRows = (page.knownRows != null && page.knownRows.length == MapPageLayout.PAGE_SIZE)
+                ? page.knownRows : new long[MapPageLayout.PAGE_SIZE];
         java.util.Arrays.fill(coherentRows, -1L);
         int knownColumns = MapPageLayout.PAGE_SIZE * MapPageLayout.PAGE_SIZE;
 

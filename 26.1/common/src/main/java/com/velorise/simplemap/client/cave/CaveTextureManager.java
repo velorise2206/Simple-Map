@@ -1767,6 +1767,13 @@ public final class CaveTextureManager {
             final short[] loadBlockIds = new short[512 * 512];
             final byte[] loadBiomeIds = new byte[512 * 512];
             final byte[] ioByteBuffer = new byte[65536];
+            final byte[] mcaHeader = new byte[4096];
+            final byte[] neighborHeader = new byte[4096];
+            final byte[] chunkFullStatus = new byte[32 * 32];
+            final CompoundTag[] chunkTagCache = new CompoundTag[32 * 32];
+            final byte[] lz4Raw = new byte[LZ4_BLOCK_SIZE];
+            final byte[] lz4Comp = new byte[LZ4_BLOCK_SIZE];
+            final int[] lz4Hash = new int[1 << LZ4_HASH_BITS];
             byte[] chunkDataBuffer = new byte[65536];
         }
         private static final ThreadLocal<AnvilSliceBuffers> SLICE_BUFFERS = ThreadLocal.withInitial(AnvilSliceBuffers::new);
@@ -2427,7 +2434,7 @@ public final class CaveTextureManager {
                 region.unlock();
             }
 
-            try (DataOutputStream dos = new DataOutputStream(new Lz4ChunkOutputStream(new BufferedOutputStream(new FileOutputStream(temp), 32768)))) {
+            try (DataOutputStream dos = new DataOutputStream(new Lz4ChunkOutputStream(new BufferedOutputStream(new FileOutputStream(temp), 32768), buffers.lz4Raw, buffers.lz4Comp, buffers.lz4Hash))) {
                 dos.writeInt(SCDAT_MAGIC);
                 dos.writeUTF(region.dimensionResourceId);
                 dos.writeInt(band);
@@ -2507,7 +2514,7 @@ public final class CaveTextureManager {
         private static final int LZ4_MFLIMIT = 12;
         private static final int LZ4_LAST_LITERALS = 5;
 
-        private static InputStream openScdatInputStream(File file) throws IOException {
+        private static InputStream openScdatInputStream(File file, byte[] lz4Raw, byte[] lz4Comp) throws IOException {
             BufferedInputStream bis = new BufferedInputStream(new FileInputStream(file), 32768);
             bis.mark(4);
             int b0 = bis.read();
@@ -2515,7 +2522,7 @@ public final class CaveTextureManager {
             int b2 = bis.read();
             int b3 = bis.read();
             if (b0 == 0x53 && b1 == 0x43 && b2 == 0x4C && b3 == 0x5A) {
-                return new Lz4ChunkInputStream(bis);
+                return new Lz4ChunkInputStream(bis, lz4Raw, lz4Comp);
             }
             bis.reset();
             return new BufferedInputStream(new GZIPInputStream(bis, 32768), 32768);
@@ -2659,15 +2666,18 @@ public final class CaveTextureManager {
 
         private static final class Lz4ChunkOutputStream extends OutputStream {
             private final OutputStream out;
-            private final byte[] rawBuf = new byte[LZ4_BLOCK_SIZE];
-            private final byte[] compBuf = new byte[LZ4_BLOCK_SIZE];
-            private final int[] hashTable = new int[1 << LZ4_HASH_BITS];
+            private final byte[] rawBuf;
+            private final byte[] compBuf;
+            private final int[] hashTable;
             private int pos;
             private boolean headerWritten;
             private boolean closed;
 
-            Lz4ChunkOutputStream(OutputStream out) {
+            Lz4ChunkOutputStream(OutputStream out, byte[] rawBuf, byte[] compBuf, int[] hashTable) {
                 this.out = out;
+                this.rawBuf = rawBuf;
+                this.compBuf = compBuf;
+                this.hashTable = hashTable;
             }
 
             private void ensureHeader() throws IOException {
@@ -2747,14 +2757,16 @@ public final class CaveTextureManager {
 
         private static final class Lz4ChunkInputStream extends InputStream {
             private final InputStream in;
-            private final byte[] rawBuf = new byte[LZ4_BLOCK_SIZE];
-            private final byte[] compBuf = new byte[LZ4_BLOCK_SIZE];
+            private final byte[] rawBuf;
+            private final byte[] compBuf;
             private int pos;
             private int limit;
             private boolean eof;
 
-            Lz4ChunkInputStream(InputStream in) {
+            Lz4ChunkInputStream(InputStream in, byte[] rawBuf, byte[] compBuf) {
                 this.in = in;
+                this.rawBuf = rawBuf;
+                this.compBuf = compBuf;
             }
 
             private int readIntBE() throws IOException {
@@ -2842,7 +2854,7 @@ public final class CaveTextureManager {
             String[] loadedBlockPalette;
             String[] loadedBiomePalette;
             boolean hasContent = false;
-            try (DataInputStream dis = new DataInputStream(openScdatInputStream(file))) {
+            try (DataInputStream dis = new DataInputStream(openScdatInputStream(file, buffers.lz4Raw, buffers.lz4Comp))) {
                 int magic = dis.readInt();
                 if (magic != SCDAT_MAGIC) return false;
                 String savedDim = dis.readUTF();
@@ -3142,9 +3154,9 @@ public final class CaveTextureManager {
             boolean full = false;
             if (neighborMca.isFile() && neighborMca.length() >= 8192L) {
                 try (RandomAccessFile nRaf = new RandomAccessFile(neighborMca, "r")) {
-                    byte[] nHeader = new byte[4096];
-                    nRaf.readFully(nHeader);
                     AnvilSliceBuffers nBuf = new AnvilSliceBuffers();
+                    byte[] nHeader = nBuf.neighborHeader;
+                    nRaf.readFully(nHeader);
                     CompoundTag nTag = readCaveChunkTag(nRaf, nHeader, nBuf, (nCz << 5) | nCx);
                     full = isAuthoritativeFullCaveChunk(nTag);
                 } catch (Throwable ignored) {
@@ -3198,11 +3210,10 @@ public final class CaveTextureManager {
             long observedMcaMod = mcaFile.lastModified();
             long observedMcaLen = mcaFile.length();
 
+            AnvilSliceBuffers buffers = SLICE_BUFFERS.get();
             try (RandomAccessFile raf = new RandomAccessFile(mcaFile, "r")) {
-                byte[] header = new byte[4096];
+                byte[] header = buffers.mcaHeader;
                 raf.readFully(header);
-
-                AnvilSliceBuffers buffers = SLICE_BUFFERS.get();
                 short[] regionHeights = buffers.heights;
                 Arrays.fill(regionHeights, CaveRegion.NO_SURFACE);
                 int[] regionRawColors = buffers.rawColors;
@@ -3248,8 +3259,10 @@ public final class CaveTextureManager {
                 boolean hasAnyChunk = false;
                 boolean ceilingDim = (region.dimensionProfile != null && region.dimensionProfile.hasCeiling())
                         || "minecraft:the_nether".equals(region.dimensionResourceId);
-                byte[] chunkFullStatus = new byte[32 * 32];
-                CompoundTag[] chunkTagCache = new CompoundTag[32 * 32];
+                byte[] chunkFullStatus = buffers.chunkFullStatus;
+                Arrays.fill(chunkFullStatus, (byte) 0);
+                CompoundTag[] chunkTagCache = buffers.chunkTagCache;
+                Arrays.fill(chunkTagCache, null);
                 Map<Long, Boolean> crossRegionFullCache = ceilingDim ? null : new HashMap<>();
 
                 int[] regPixels = region.getPixelsDirect();
@@ -3350,6 +3363,8 @@ public final class CaveTextureManager {
                     region.unlock();
                 }
             } catch (Throwable ignored) {
+            } finally {
+                Arrays.fill(buffers.chunkTagCache, null);
             }
         }
 
