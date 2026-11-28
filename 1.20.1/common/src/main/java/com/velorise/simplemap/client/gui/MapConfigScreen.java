@@ -1406,10 +1406,7 @@ public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partia
     int panelCenterX = doneButton.getX() + doneButton.getWidth() / 2;
     int hintY = doneButton.getY() - 14;
 
-    String hint = activeTab == 2 ? Component.translatable("gui.simplemap.hint.color_tab").getString()
-            : ((selectedMinimap || selectedCoords)
-                    ? Component.translatable("gui.simplemap.hint.drag_move").getString()
-                    : (activeTab <= 1 ? Component.translatable("gui.simplemap.hint.click_drag").getString() : ""));
+    String hint = activeTab == 2 ? Component.translatable("gui.simplemap.hint.color_tab").getString() : "";
     if (!hint.isEmpty()) {
         guiGraphics.drawCenteredString(this.font, hint, panelCenterX, hintY, 0x808080);
     }
