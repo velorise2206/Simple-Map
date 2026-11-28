@@ -230,10 +230,12 @@ public final class MapRenderPlan {
                     || quads.size() >= MAX_QUADS) return false;
             float inverseWidth = 1.0f / textureWidth;
             float inverseHeight = 1.0f / textureHeight;
-            float u0 = u * inverseWidth;
-            float v0 = v * inverseHeight;
-            float u1 = (u + uWidth) * inverseWidth;
-            float v1 = (v + vHeight) * inverseHeight;
+            float insetU = (uWidth >= 4 && textureWidth > uWidth) ? 0.5f : 0.0f;
+            float insetV = (vHeight >= 4 && textureHeight > vHeight) ? 0.5f : 0.0f;
+            float u0 = (u + insetU) * inverseWidth;
+            float v0 = (v + insetV) * inverseHeight;
+            float u1 = (u + uWidth - insetU) * inverseWidth;
+            float v1 = (v + vHeight - insetV) * inverseHeight;
             quads.add(new Quad(texture, phase, x, y, width, height,
                     u0, v0, u1, v1));
             return true;

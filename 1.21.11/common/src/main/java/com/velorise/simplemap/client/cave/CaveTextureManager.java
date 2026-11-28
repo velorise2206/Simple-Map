@@ -480,6 +480,32 @@ public final class CaveTextureManager {
                     }
                 }
             }
+            int minPx = minVisiblePageX;
+            int maxPx = maxVisiblePageX;
+            int minPz = minVisiblePageZ;
+            int maxPz = maxVisiblePageZ;
+            if (minPx != Integer.MIN_VALUE && preferredCaveScale >= 0.5f
+                    && (long) (maxPx - minPx + 1) * (long) (maxPz - minPz + 1) <= 1024L) {
+                CaveMapManager cmm = CaveMapManager.getInstance();
+                for (int gpx = minPx; gpx <= maxPx; gpx++) {
+                    int rx = Math.floorDiv(gpx, 8);
+                    for (int gpz = minPz; gpz <= maxPz; gpz++) {
+                        PageKey key = new PageKey(activeDim, activeBand, gpx, gpz);
+                        PageEntry existing = pages.get(key);
+                        if (existing != null && existing.slot >= 0 && !needsIntraBandRefresh) continue;
+                        int rz = Math.floorDiv(gpz, 8);
+                        CaveMapManager.CaveRegion reg = cmm.getRegion(activeDim, layerY, rx, rz, false);
+                        if (reg != null && reg.hasContent()
+                                && (layerY == Integer.MIN_VALUE
+                                        || !reg.hasAnvilSliceFlag()
+                                        || reg.getWrittenAnvilLayerY() == layerY)) {
+                            PageEntry entry = existing != null ? existing : pages.computeIfAbsent(key, PageEntry::new);
+                            entry.dirty = true;
+                            dirtyPageKeys.add(key);
+                        }
+                    }
+                }
+            }
         }
         synchronized (branchPages) {
             for (BranchEntry entry : branchPages.values()) {
