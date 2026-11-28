@@ -3510,8 +3510,7 @@ public class MapRenderer {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
 
-        boolean depthWasEnabled = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
-        GL11.glDisable(GL11.GL_DEPTH_TEST);
+        RenderSystem.disableDepthTest();
         PoseStack poseStack = guiGraphics.pose();
         poseStack.pushPose();
         try {
@@ -3541,8 +3540,6 @@ public class MapRenderer {
             guiGraphics.flush();
         } finally {
             poseStack.popPose();
-            if (depthWasEnabled) GL11.glEnable(GL11.GL_DEPTH_TEST);
-            else GL11.glDisable(GL11.GL_DEPTH_TEST);
         }
     }
 
@@ -3874,7 +3871,6 @@ public class MapRenderer {
 
             graphics.flush();
 
-            boolean depthWasEnabled = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
             RenderSystem.disableDepthTest();
             try {
                 RenderSystem.setShader(GameRenderer::getPositionTexShader);
@@ -3898,8 +3894,7 @@ public class MapRenderer {
                 MapPipelineTelemetry.getInstance()
                         .recordRawBatchSubmissions(submissions);
             } finally {
-                if (depthWasEnabled) RenderSystem.enableDepthTest();
-                else RenderSystem.disableDepthTest();
+                RenderSystem.disableDepthTest();
             }
         }
     }

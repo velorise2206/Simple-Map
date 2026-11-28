@@ -369,17 +369,11 @@ public static final class MapGpuInstanceRenderer {
             MapGpuInstancePlan plan, boolean glow, Integer targetPhase) {
         if (graphics == null || plan == null || plan.size() == 0) return;
         graphics.flush();
-        boolean depthWasEnabled = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         RenderSystem.disableDepthTest();
-        try {
-            RenderSystem.setShader(GameRenderer::getPositionTexShader);
-            Matrix4f matrix = graphics.pose().last().pose();
-            drawPrepared(plan, glow, targetPhase == null ? -1 : targetPhase,
-                    matrix);
-        } finally {
-            if (depthWasEnabled) RenderSystem.enableDepthTest();
-            else RenderSystem.disableDepthTest();
-        }
+        RenderSystem.setShader(GameRenderer::getPositionTexShader);
+        Matrix4f matrix = graphics.pose().last().pose();
+        drawPrepared(plan, glow, targetPhase == null ? -1 : targetPhase,
+                matrix);
     }
 
     private static void drawPrepared(MapGpuInstancePlan plan, boolean glow,

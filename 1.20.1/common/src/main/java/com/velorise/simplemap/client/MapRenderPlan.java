@@ -107,15 +107,9 @@ public final class MapRenderPlan {
          * the same coarse-to-fine phase ordering inside it.
          */
         graphics.flush();
-        boolean depthWasEnabled = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         RenderSystem.disableDepthTest();
-        try {
-            RenderSystem.setShader(GameRenderer::getPositionTexShader);
-            drawOrderedPrepared(batches, phases, graphics.pose().last().pose());
-        } finally {
-            if (depthWasEnabled) RenderSystem.enableDepthTest();
-            else RenderSystem.disableDepthTest();
-        }
+        RenderSystem.setShader(GameRenderer::getPositionTexShader);
+        drawOrderedPrepared(batches, phases, graphics.pose().last().pose());
     }
 
     private void drawOrderedPrepared(List<Batch> batches,

@@ -741,7 +741,6 @@ public final class MinimapFramebufferRenderer {
         compositionYaw = yaw;
         compositionValid = true;
 
-        boolean cullWasEnabled = GL11.glIsEnabled(GL11.GL_CULL_FACE);
         RenderSystem.disableCull();
         guiGraphics.pose().pushPose();
         try {
@@ -798,8 +797,7 @@ public final class MinimapFramebufferRenderer {
         } finally {
             guiGraphics.pose().popPose();
             guiGraphics.disableScissor();
-            if (cullWasEnabled) RenderSystem.enableCull();
-            else RenderSystem.disableCull();
+            RenderSystem.enableCull();
         }
     }
 }
