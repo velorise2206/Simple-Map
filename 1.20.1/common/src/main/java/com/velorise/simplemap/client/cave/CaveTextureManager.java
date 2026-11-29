@@ -183,6 +183,11 @@ public final class CaveTextureManager {
         return 0x33 << baseBit;
     }
 
+    private record CachedBranchPixels(int layerY, long knownMask, long completeMask, int[] pixels) {
+    }
+    private final Map<BranchKey, CachedBranchPixels> branchDiskPixelCache = new ConcurrentHashMap<>();
+    private final Set<BranchKey> pendingBranchDiskLoads = ConcurrentHashMap.newKeySet();
+    private final Set<BranchKey> missingBranchDiskCache = ConcurrentHashMap.newKeySet();
     private volatile int activeLayerY = Integer.MIN_VALUE;
     private volatile int previousLayerY = Integer.MIN_VALUE;
 
@@ -496,24 +501,33 @@ public final class CaveTextureManager {
             for (int rx = minRx; rx <= maxRx; rx++) {
                 for (int rz = minRz; rz <= maxRz; rz++) {
                     CaveMapManager.CaveRegion reg = cmm.getRegion(activeDim, layerY, rx, rz, false);
-                    if (reg == null || !reg.hasContent()) continue;
-                    if (layerY != Integer.MIN_VALUE && reg.hasAnvilSliceFlag()
-                            && reg.getWrittenAnvilLayerY() != layerY) continue;
+                    boolean regionReady = reg != null && reg.hasContent()
+                            && (layerY == Integer.MIN_VALUE
+                                    || !reg.hasAnvilSliceFlag()
+                                    || reg.getWrittenAnvilLayerY() == layerY);
                     BranchKey k3 = new BranchKey(activeDim, activeBand, 3, rx, rz);
                     BranchEntry l3 = branchPages.get(k3);
                     if (l3 == null || l3.slot < 0) {
-                        BranchEntry entry = l3 != null ? l3 : branchPages.computeIfAbsent(k3, BranchEntry::new);
-                        entry.dirty = true;
-                        dirtyBranchKeys.add(k3);
+                        if (regionReady || branchDiskPixelCache.containsKey(k3)) {
+                            BranchEntry entry = l3 != null ? l3 : branchPages.computeIfAbsent(k3, BranchEntry::new);
+                            entry.dirty = true;
+                            dirtyBranchKeys.add(k3);
+                        } else if (!missingBranchDiskCache.contains(k3) && pendingBranchDiskLoads.add(k3)) {
+                            cmm.loadBranchCacheAsync(k3, layerY);
+                        }
                     }
                     for (int bx = 0; bx < 2; bx++) {
                         for (int bz = 0; bz < 2; bz++) {
                             BranchKey k2 = new BranchKey(activeDim, activeBand, 2, (rx << 1) + bx, (rz << 1) + bz);
                             BranchEntry l2 = branchPages.get(k2);
                             if (l2 == null || l2.slot < 0) {
-                                BranchEntry entry = l2 != null ? l2 : branchPages.computeIfAbsent(k2, BranchEntry::new);
-                                entry.dirty = true;
-                                dirtyBranchKeys.add(k2);
+                                if (regionReady || branchDiskPixelCache.containsKey(k2)) {
+                                    BranchEntry entry = l2 != null ? l2 : branchPages.computeIfAbsent(k2, BranchEntry::new);
+                                    entry.dirty = true;
+                                    dirtyBranchKeys.add(k2);
+                                } else if (!missingBranchDiskCache.contains(k2) && pendingBranchDiskLoads.add(k2)) {
+                                    cmm.loadBranchCacheAsync(k2, layerY);
+                                }
                             }
                         }
                     }
@@ -585,6 +599,10 @@ public final class CaveTextureManager {
         String activeDim = currentDimensionId();
         boolean needsIntraBandRefresh = (layerY != Integer.MIN_VALUE && oldLayer != Integer.MIN_VALUE
                 && CaveLayerBand.key(CaveView.LAYERED, oldLayer) == activeBand);
+        if (needsIntraBandRefresh) {
+            branchDiskPixelCache.clear();
+            missingBranchDiskCache.clear();
+        }
         synchronized (pages) {
             for (PageEntry entry : pages.values()) {
                 if (activeDim.equals(entry.key.dimension()) && entry.key.band() == activeBand) {
@@ -1190,6 +1208,8 @@ public final class CaveTextureManager {
 
     public void invalidateStyle() {
         CaveMapManager.getInstance().invalidateStyle();
+        branchDiskPixelCache.clear();
+        missingBranchDiskCache.clear();
         synchronized (pages) {
             for (PageEntry entry : pages.values()) {
                 entry.dirty = true;
@@ -1226,6 +1246,9 @@ public final class CaveTextureManager {
             branchPages.clear();
             dirtyBranchKeys.clear();
         }
+        branchDiskPixelCache.clear();
+        pendingBranchDiskLoads.clear();
+        missingBranchDiskCache.clear();
         residentPageMasks.clear();
         residentBranchMasks.clear();
         Arrays.fill(slotPages, null);
@@ -1251,7 +1274,58 @@ public final class CaveTextureManager {
         }
     }
 
+    void onBranchDiskLoaded(BranchKey key, int layerY, long knownMask, long completeMask, int[] pixels) {
+        if (pixels == null || pixels.length != 4096) return;
+        if (branchDiskPixelCache.size() >= 512) {
+            branchDiskPixelCache.clear();
+        }
+        branchDiskPixelCache.put(key, new CachedBranchPixels(layerY, knownMask, completeMask, pixels));
+        synchronized (branchPages) {
+            BranchEntry entry = branchPages.computeIfAbsent(key, BranchEntry::new);
+            entry.dirty = true;
+            dirtyBranchKeys.add(key);
+        }
+        contentRevision.incrementAndGet();
+    }
+
+    void onBranchDiskMiss(BranchKey key) {
+        if (missingBranchDiskCache.size() >= 4096) {
+            missingBranchDiskCache.clear();
+        }
+        missingBranchDiskCache.add(key);
+    }
+
+    void finishBranchDiskLoad(BranchKey key) {
+        pendingBranchDiskLoads.remove(key);
+    }
+
     private boolean uploadBranchNodeLocked(BranchEntry entry, int layerY, int level, int nodeX, int nodeZ) {
+        CachedBranchPixels diskCached = branchDiskPixelCache.remove(entry.key);
+        if (diskCached != null && diskCached.layerY() == layerY
+                && diskCached.pixels() != null && diskCached.pixels().length == 4096) {
+            RenderSystem.assertOnRenderThread();
+            if (entry.slot == -1) {
+                int slot = atlas.acquireSlot();
+                if (slot == -1) {
+                    evictOldestPage();
+                    slot = atlas.acquireSlot();
+                }
+                if (slot == -1) return false;
+                entry.slot = slot;
+                bindBranchSlot(slot, entry);
+            }
+            int branchSize = CaveTextureAtlas.lodSize(0);
+            atlas.upload(entry.slot, 0, diskCached.pixels(),
+                    new CaveTextureAtlas.DirtyRect(0, 0, branchSize - 1, branchSize - 1));
+            entry.hasContent = true;
+            entry.knownMask = diskCached.knownMask();
+            entry.completeMask = diskCached.completeMask();
+            entry.lastAccessTime = System.currentTimeMillis();
+            updateBranchResidencyMask(entry.key, true);
+            entry.dirty = false;
+            return true;
+        }
+
         int pageSpan = MapViewportCoordinator.MapLodPolicy.pageSpanForBranch(level);
         int firstPageX = nodeX * pageSpan;
         int firstPageZ = nodeZ * pageSpan;
@@ -1395,6 +1469,12 @@ public final class CaveTextureManager {
         entry.lastAccessTime = System.currentTimeMillis();
         updateBranchResidencyMask(entry.key, true);
         entry.dirty = false;
+        if (level >= 2 && hasContent) {
+            missingBranchDiskCache.remove(entry.key);
+            int[] snap = Arrays.copyOf(uploadBuffers[0], 4096);
+            CaveMapManager.getInstance().saveBranchCacheAsync(
+                    entry.key, layerY, knownMask, completeMask, snap);
+        }
         return true;
     }
 
@@ -1823,8 +1903,9 @@ public final class CaveTextureManager {
     public static final class CaveMapManager {
         private static final CaveMapManager INSTANCE = new CaveMapManager();
         private static final int MAX_COMPAT_REGIONS_COMFORT = 224;
-        private static final int MAX_COMPAT_REGIONS_MODERATE = 160;
-        private static final int MAX_COMPAT_REGIONS_PRESSURE = 96;
+        private static final int MAX_COMPAT_REGIONS_MODERATE = 144;
+        private static final int MAX_COMPAT_REGIONS_PRESSURE = 80;
+        private static final int SCBR_MAGIC = 0x53434252; // 'SCBR' Cave L2/L3 branch disk cache
 
         private static int effectiveMaxCompatRegions() {
             Runtime rt = Runtime.getRuntime();
@@ -1832,8 +1913,8 @@ public final class CaveTextureManager {
             if (maxMem <= 0L || maxMem == Long.MAX_VALUE) return MAX_COMPAT_REGIONS_MODERATE;
             long usedMem = rt.totalMemory() - rt.freeMemory();
             double ratio = (double) usedMem / (double) maxMem;
-            if (ratio >= 0.78D) return MAX_COMPAT_REGIONS_PRESSURE;
-            if (ratio >= 0.65D) return MAX_COMPAT_REGIONS_MODERATE;
+            if (ratio >= 0.74D) return MAX_COMPAT_REGIONS_PRESSURE;
+            if (ratio >= 0.62D) return MAX_COMPAT_REGIONS_MODERATE;
             return MAX_COMPAT_REGIONS_COMFORT;
         }
         private static final int SCDAT_MAGIC = 0x53434448; // 'SCDG' (canonical cave lighting + lava/water ceiling-penetration fix)
@@ -1842,7 +1923,7 @@ public final class CaveTextureManager {
         private final ExecutorService diskExecutor = createCenterOutDiskExecutor();
 
         private static ExecutorService createCenterOutDiskExecutor() {
-            int threads = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
+            int threads = Math.max(2, Math.min(6, Math.max(2, Runtime.getRuntime().availableProcessors() - 2)));
             return new java.util.concurrent.ThreadPoolExecutor(
                     threads, threads, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
                     new java.util.concurrent.PriorityBlockingQueue<>(16, (a, b) -> {
@@ -2656,6 +2737,104 @@ public final class CaveTextureManager {
 
         public File getRegionDiskFile(int layerY, int rx, int rz) {
             return getRegionDiskFile(this.baseDirectory, layerY, rx, rz);
+        }
+
+        private File getBranchCacheFile(File targetBaseDir, int band, int level, int nodeX, int nodeZ) {
+            if (targetBaseDir == null) return null;
+            String bandFolder = (band == Integer.MIN_VALUE) ? "full" : ("y" + band);
+            File dir = new File(new File(targetBaseDir, "branches"), bandFolder);
+            return new File(dir, "L" + level + "_" + nodeX + "_" + nodeZ + ".scbr");
+        }
+
+        public void saveBranchCacheAsync(BranchKey key, int layerY, long knownMask, long completeMask, int[] pixels) {
+            File targetBase = this.baseDirectory;
+            if (targetBase == null || key == null || pixels == null || pixels.length != 4096) return;
+            diskExecutor.execute(() -> {
+                File file = getBranchCacheFile(targetBase, key.band(), key.level(), key.nodeX(), key.nodeZ());
+                if (file == null) return;
+                File parent = file.getParentFile();
+                if (parent != null && !parent.exists()) parent.mkdirs();
+                File temp = new File(parent, file.getName() + "." + System.nanoTime() + ".tmp");
+                AnvilSliceBuffers buffers = SLICE_BUFFERS.get();
+                byte[] ioBuf = buffers.ioByteBuffer;
+                boolean ok = false;
+                try (DataOutputStream dos = new DataOutputStream(new Lz4ChunkOutputStream(
+                        new BufferedOutputStream(new FileOutputStream(temp), 8192),
+                        buffers.lz4Raw, buffers.lz4Comp, buffers.lz4Hash))) {
+                    dos.writeInt(SCBR_MAGIC);
+                    dos.writeInt(layerY);
+                    dos.writeLong(knownMask);
+                    dos.writeLong(completeMask);
+                    int bPos = 0;
+                    for (int i = 0; i < 4096; i++) {
+                        int p = pixels[i];
+                        ioBuf[bPos++] = (byte) (p >>> 24);
+                        ioBuf[bPos++] = (byte) (p >>> 16);
+                        ioBuf[bPos++] = (byte) (p >>> 8);
+                        ioBuf[bPos++] = (byte) p;
+                    }
+                    dos.write(ioBuf, 0, 16384);
+                    ok = true;
+                } catch (Exception ignored) {
+                }
+                if (ok) {
+                    try {
+                        java.nio.file.Files.move(temp.toPath(), file.toPath(),
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                                java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                    } catch (Exception e) {
+                        if (file.exists()) file.delete();
+                        if (!temp.renameTo(file)) temp.delete();
+                    }
+                } else {
+                    temp.delete();
+                }
+            });
+        }
+
+        public void loadBranchCacheAsync(BranchKey key, int layerY) {
+            File targetBase = this.baseDirectory;
+            if (targetBase == null || key == null) {
+                if (key != null) CaveTextureManager.getInstance().finishBranchDiskLoad(key);
+                return;
+            }
+            diskExecutor.execute(() -> {
+                CaveTextureManager tex = CaveTextureManager.getInstance();
+                try {
+                    File file = getBranchCacheFile(targetBase, key.band(), key.level(), key.nodeX(), key.nodeZ());
+                    if (file == null || !file.isFile() || file.length() < 24L) {
+                        tex.onBranchDiskMiss(key);
+                        return;
+                    }
+                    AnvilSliceBuffers buffers = SLICE_BUFFERS.get();
+                    byte[] ioBuf = buffers.ioByteBuffer;
+                    try (DataInputStream dis = new DataInputStream(
+                            openScdatInputStream(file, buffers.lz4Raw, buffers.lz4Comp))) {
+                        int magic = dis.readInt();
+                        int savedLayerY = dis.readInt();
+                        if (magic != SCBR_MAGIC || savedLayerY != layerY) {
+                            tex.onBranchDiskMiss(key);
+                            return;
+                        }
+                        long knownMask = dis.readLong();
+                        long completeMask = dis.readLong();
+                        dis.readFully(ioBuf, 0, 16384);
+                        int[] pixels = new int[4096];
+                        int bPos = 0;
+                        for (int i = 0; i < 4096; i++) {
+                            pixels[i] = ((ioBuf[bPos++] & 0xFF) << 24)
+                                    | ((ioBuf[bPos++] & 0xFF) << 16)
+                                    | ((ioBuf[bPos++] & 0xFF) << 8)
+                                    | (ioBuf[bPos++] & 0xFF);
+                        }
+                        tex.onBranchDiskLoaded(key, layerY, knownMask, completeMask, pixels);
+                    }
+                } catch (Exception ignored) {
+                    tex.onBranchDiskMiss(key);
+                } finally {
+                    tex.finishBranchDiskLoad(key);
+                }
+            });
         }
 
         public File getRegionDiskFile(File targetBaseDir, int layerY, int rx, int rz) {
