@@ -146,8 +146,14 @@ public final class CaveTextureAtlas {
                 && dirty.maxY() == pageSize - 1) {
             int[] guttered = gutteredUploads[lod];
             AtlasGutter.copyOnePixelBorder(pixels, pageSize, guttered);
-            uploader.upload(textures[lod].getTexture(), atlasX, atlasY,
-                    pitch, pitch, guttered, pitch, 0, 0);
+            int glId = textures[lod].getId();
+            if (glId > 0) {
+                uploader.upload(glId, atlasX, atlasY,
+                        pitch, pitch, guttered, pitch, 0, 0);
+            } else {
+                uploader.upload(textures[lod].getTexture(), atlasX, atlasY,
+                        pitch, pitch, guttered, pitch, 0, 0);
+            }
             return;
         }
 
@@ -163,18 +169,33 @@ public final class CaveTextureAtlas {
         if (touchesEdge) {
             int[] guttered = gutteredUploads[lod];
             AtlasGutter.copyOnePixelBorder(pixels, pageSize, guttered);
-            uploader.upload(textures[lod].getTexture(), atlasX, atlasY,
-                    pitch, pitch, guttered, pitch, 0, 0);
+            int glId = textures[lod].getId();
+            if (glId > 0) {
+                uploader.upload(glId, atlasX, atlasY,
+                        pitch, pitch, guttered, pitch, 0, 0);
+            } else {
+                uploader.upload(textures[lod].getTexture(), atlasX, atlasY,
+                        pitch, pitch, guttered, pitch, 0, 0);
+            }
             return;
         }
 
         int width = dirty.maxX() - dirty.minX() + 1;
         int height = dirty.maxY() - dirty.minY() + 1;
-        uploader.upload(textures[lod].getTexture(),
-                atlasX + 1 + dirty.minX(),
-                atlasY + 1 + dirty.minY(),
-                width, height, pixels, pageSize,
-                dirty.minX(), dirty.minY());
+        int glId = textures[lod].getId();
+        if (glId > 0) {
+            uploader.upload(glId,
+                    atlasX + 1 + dirty.minX(),
+                    atlasY + 1 + dirty.minY(),
+                    width, height, pixels, pageSize,
+                    dirty.minX(), dirty.minY());
+        } else {
+            uploader.upload(textures[lod].getTexture(),
+                    atlasX + 1 + dirty.minX(),
+                    atlasY + 1 + dirty.minY(),
+                    width, height, pixels, pageSize,
+                    dirty.minX(), dirty.minY());
+        }
     }
 
     public static int lodSize(int lod) {

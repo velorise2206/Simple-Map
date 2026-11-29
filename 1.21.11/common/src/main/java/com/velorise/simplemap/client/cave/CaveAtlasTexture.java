@@ -70,6 +70,7 @@ public final class CaveAtlasTexture extends AbstractTexture {
             this.texture.close();
             this.texture = null;
         }
+        this.cachedGlId = -1;
         this.texture = RenderSystem.getDevice().createTexture(
                 () -> "SimpleMap Atlas " + size,
                 GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING,
@@ -82,10 +83,54 @@ public final class CaveAtlasTexture extends AbstractTexture {
         if (storageAllocatedCallback != null) storageAllocatedCallback.run();
     }
 
-    public int getId() {
-        if (this.texture instanceof GlTexture glTexture) {
-            return glTexture.glId();
+    private int cachedGlId = -1;
+
+    private static int resolveGlId(GpuTexture tex) {
+        GpuTexture current = tex;
+        for (int depth = 0; depth < 6 && current != null; depth++) {
+            if (current instanceof GlTexture glTexture) {
+                return glTexture.glId();
+            }
+            GpuTexture next = null;
+            for (String methodName : new String[] { "getRealTexture", "realTexture", "delegate", "unwrap" }) {
+                try {
+                    java.lang.reflect.Method m = current.getClass().getMethod(methodName);
+                    if (m.getParameterCount() == 0 && GpuTexture.class.isAssignableFrom(m.getReturnType())) {
+                        Object val = m.invoke(current);
+                        if (val instanceof GpuTexture unwrapped && unwrapped != current) {
+                            next = unwrapped;
+                            break;
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            if (next == null) {
+                for (Class<?> cls = current.getClass(); cls != null && cls != Object.class && next == null; cls = cls.getSuperclass()) {
+                    for (java.lang.reflect.Field f : cls.getDeclaredFields()) {
+                        if (GpuTexture.class.isAssignableFrom(f.getType())) {
+                            try {
+                                f.setAccessible(true);
+                                Object val = f.get(current);
+                                if (val instanceof GpuTexture unwrapped && unwrapped != current) {
+                                    next = unwrapped;
+                                    break;
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    }
+                }
+            }
+            current = next;
         }
         return 0;
+    }
+
+    public int getId() {
+        if (cachedGlId >= 0) return cachedGlId;
+        int id = resolveGlId(this.texture);
+        cachedGlId = id;
+        return id;
     }
 }

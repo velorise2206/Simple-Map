@@ -670,15 +670,25 @@ public final class CaveTextureManager {
             entry = pages.get(key);
             if (entry == null) {
                 CaveMapManager.CaveRegion region = CaveMapManager.getInstance().getRegion(layerY, rx, rz, false);
-                if (region == null || !region.hasContent()) {
+                if (region == null || !region.hasNodeContent(pageX, pageZ, 1)) {
                     return null;
                 }
                 entry = new PageEntry(key);
+                entry.hasContent = true;
                 pages.put(key, entry);
                 dirtyPageKeys.add(key);
-            } else if (entry.slot == -1 && entry.hasContent && !entry.dirty) {
-                entry.dirty = true;
-                dirtyPageKeys.add(key);
+            } else if (entry.slot == -1 && !entry.dirty) {
+                if (entry.hasContent) {
+                    entry.dirty = true;
+                    dirtyPageKeys.add(key);
+                } else {
+                    CaveMapManager.CaveRegion region = CaveMapManager.getInstance().getRegion(layerY, rx, rz, false);
+                    if (region != null && region.hasNodeContent(pageX, pageZ, 1)) {
+                        entry.hasContent = true;
+                        entry.dirty = true;
+                        dirtyPageKeys.add(key);
+                    }
+                }
             }
             if (entry.slot >= 0) {
                 entry.lastAccessTime = System.currentTimeMillis();
@@ -1023,32 +1033,23 @@ public final class CaveTextureManager {
                         && b.key.globalPageZ() >= minPz && b.key.globalPageZ() <= maxPz;
                 if (inViewA != inViewB) return inViewA ? -1 : 1;
 
-                // Publish region-by-region from viewport center outward, row-by-row inside each region
-                int focusRegX = fpx >> 3;
-                int focusRegZ = fpz >> 3;
-                int regAx = a.key.globalPageX() >> 3;
-                int regAz = a.key.globalPageZ() >> 3;
-                int regBx = b.key.globalPageX() >> 3;
-                int regBz = b.key.globalPageZ() >> 3;
+                // Publish strictly center-out from viewport focus page so the center fills first
+                // in a smooth radial wave without leaving black holes in the middle.
+                int dxA = a.key.globalPageX() - fpx;
+                int dzA = a.key.globalPageZ() - fpz;
+                int ringA = Math.max(Math.abs(dxA), Math.abs(dzA));
+                int dxB = b.key.globalPageX() - fpx;
+                int dzB = b.key.globalPageZ() - fpz;
+                int ringB = Math.max(Math.abs(dxB), Math.abs(dzB));
+                if (ringA != ringB) return Integer.compare(ringA, ringB);
 
-                int rdxA = Math.abs(regAx - focusRegX);
-                int rdzA = Math.abs(regAz - focusRegZ);
-                int rRingA = Math.max(rdxA, rdzA);
-                int rdxB = Math.abs(regBx - focusRegX);
-                int rdzB = Math.abs(regBz - focusRegZ);
-                int rRingB = Math.max(rdxB, rdzB);
-                if (rRingA != rRingB) return Integer.compare(rRingA, rRingB);
+                long distSqA = (long) dxA * dxA + (long) dzA * dzA;
+                long distSqB = (long) dxB * dxB + (long) dzB * dzB;
+                if (distSqA != distSqB) return Long.compare(distSqA, distSqB);
 
-                long rDistSqA = (long) rdxA * rdxA + (long) rdzA * rdzA;
-                long rDistSqB = (long) rdxB * rdxB + (long) rdzB * rdzB;
-                if (rDistSqA != rDistSqB) return Long.compare(rDistSqA, rDistSqB);
-
-                if (regAz != regBz) return Integer.compare(regAz, regBz);
-                if (regAx != regBx) return Integer.compare(regAx, regBx);
-
-                int cmpX = Integer.compare(a.key.globalPageX(), b.key.globalPageX());
-                if (cmpX != 0) return cmpX;
-                return Integer.compare(a.key.globalPageZ(), b.key.globalPageZ());
+                int cmpZ = Integer.compare(a.key.globalPageZ(), b.key.globalPageZ());
+                if (cmpZ != 0) return cmpZ;
+                return Integer.compare(a.key.globalPageX(), b.key.globalPageX());
             });
         }
 
@@ -1108,15 +1109,26 @@ public final class CaveTextureManager {
         }
         boolean exactOnlyZoom = preferredCaveScale >= 0.5f;
         if (exactOnlyZoom) {
-            // Zoomed-in view: stream ONLY sharp 64x64 leaves (column-by-column per region)
-            // and keep atlas slots free for exact leaves of recent Y layers instead of
-            // uploading blurry L1/L2/L3 branch nodes that are not displayed at >= 0.5x.
+            // Zoomed-in view: stream ONLY sharp 64x64 leaves (center-out from focus)
+            // and skip allocating new atlas slots for far off-screen pages so they cannot
+            // evict warm slots from recent Y layers.
             for (PageEntry entry : dirtyList) {
                 if (uploadedCount >= limit || (uploadedCount > 0 && System.nanoTime() >= deadlineNanos)) break;
-                int rx = Math.floorDiv(entry.key.globalPageX(), 8);
-                int rz = Math.floorDiv(entry.key.globalPageZ(), 8);
-                int px = Math.floorMod(entry.key.globalPageX(), 8);
-                int pz = Math.floorMod(entry.key.globalPageZ(), 8);
+                int gpx = entry.key.globalPageX();
+                int gpz = entry.key.globalPageZ();
+                if (entry.slot == -1 && minPx != Integer.MIN_VALUE
+                        && (gpx < minPx - 1 || gpx > maxPx + 1
+                                || gpz < minPz - 1 || gpz > maxPz + 1)) {
+                    entry.dirty = false;
+                    synchronized (pages) {
+                        dirtyPageKeys.remove(entry.key);
+                    }
+                    continue;
+                }
+                int rx = Math.floorDiv(gpx, 8);
+                int rz = Math.floorDiv(gpz, 8);
+                int px = Math.floorMod(gpx, 8);
+                int pz = Math.floorMod(gpz, 8);
                 if (uploadPage(entry, rx, rz, px, pz)) {
                     uploadedCount++;
                 }
@@ -1127,9 +1139,10 @@ public final class CaveTextureManager {
                 }
             }
         } else {
-            int branchLimit = dirtyList.isEmpty() ? limit : Math.max(2, limit >> 1);
+            // Far/overview zoom: give branches 100% of the upload budget first (like Xaero's
+            // leveled branch loader) so switching Y layers at far zoom never starves L2/L3 behind L0.
             for (BranchEntry entry : dirtyBranches) {
-                if (uploadedCount >= branchLimit || (uploadedCount > 0 && System.nanoTime() >= deadlineNanos)) break;
+                if (uploadedCount >= limit || (uploadedCount > 0 && System.nanoTime() >= deadlineNanos)) break;
                 int targetLayer = entry.key.band() != Integer.MIN_VALUE && activeLayerY != Integer.MIN_VALUE
                         && CaveLayerBand.key(CaveView.LAYERED, activeLayerY) == entry.key.band()
                         ? activeLayerY
@@ -1144,8 +1157,10 @@ public final class CaveTextureManager {
                 }
             }
 
-            // 2. Upload visible/near-viewport exact 64x64 pages within remaining budget.
-            for (PageEntry entry : dirtyList) {
+            // 2. At mid zoom (0.25x..0.5x), upload visible exact 64x64 pages within remaining budget;
+            // at very far branch-only zoom (<0.25x), skip L0 leaf uploads so they don't crowd out branches.
+            boolean allowMidZoomLeaves = preferredCaveScale >= 0.25f;
+            for (PageEntry entry : allowMidZoomLeaves ? dirtyList : java.util.Collections.<PageEntry>emptyList()) {
                 if (uploadedCount >= limit || (uploadedCount > 0 && System.nanoTime() >= deadlineNanos)) break;
                 int rx = Math.floorDiv(entry.key.globalPageX(), 8);
                 int rz = Math.floorDiv(entry.key.globalPageZ(), 8);
@@ -1377,6 +1392,7 @@ public final class CaveTextureManager {
         atlas.upload(entry.slot, 0, uploadBuffers[0],
                 new CaveTextureAtlas.DirtyRect(0, 0, branchSize - 1, branchSize - 1));
 
+        entry.lastAccessTime = System.currentTimeMillis();
         updateBranchResidencyMask(entry.key, true);
         entry.dirty = false;
         return true;
@@ -1471,6 +1487,7 @@ public final class CaveTextureManager {
                     new CaveTextureAtlas.DirtyRect(0, 0, size - 1, size - 1));
         }
 
+        entry.lastAccessTime = System.currentTimeMillis();
         updatePageResidencyMask(entry.key, true);
         entry.dirty = false;
         return true;
@@ -1491,7 +1508,8 @@ public final class CaveTextureManager {
 
         PageEntry oldestPage = null;
         BranchEntry oldestBranch = null;
-        long oldestScore = Long.MAX_VALUE;
+        int oldestTier = Integer.MAX_VALUE;
+        long oldestAccess = Long.MAX_VALUE;
         boolean oldestInView = false;
 
         final boolean zoomedInExact = preferredCaveScale >= 0.5f;
@@ -1502,11 +1520,10 @@ public final class CaveTextureManager {
                 boolean inView = inActiveBand
                         && e.key.globalPageX() >= minPx - 1 && e.key.globalPageX() <= maxPx + 1
                         && e.key.globalPageZ() >= minPz - 1 && e.key.globalPageZ() <= maxPz + 1;
-                long score = e.lastAccessTime
-                        + (inActiveBand ? 600_000L : 0L)
-                        + (inView ? 10_000_000L : 0L);
-                if (score < oldestScore) {
-                    oldestScore = score;
+                int tier = !inActiveBand ? 0 : (inView ? 3 : 2);
+                if (tier < oldestTier || (tier == oldestTier && e.lastAccessTime < oldestAccess)) {
+                    oldestTier = tier;
+                    oldestAccess = e.lastAccessTime;
                     oldestPage = e;
                     oldestBranch = null;
                     oldestInView = inView;
@@ -1525,12 +1542,22 @@ public final class CaveTextureManager {
                         && lastPx >= minPx - 1 && firstPx <= maxPx + 1
                         && lastPz >= minPz - 1 && firstPz <= maxPz + 1;
                 boolean branchVisible = !zoomedInExact && inView;
-                long score = b.lastAccessTime
-                        + (inActiveBand ? (zoomedInExact ? -300_000L : 600_000L) : 0L)
-                        + (!zoomedInExact && b.key.level() == 3 && inActiveBand ? 300_000L : 0L)
-                        + (branchVisible ? 10_000_000L : 0L);
-                if (score < oldestScore) {
-                    oldestScore = score;
+                int tier;
+                if (!inActiveBand) {
+                    tier = 0;
+                } else if (zoomedInExact) {
+                    tier = 1;
+                } else if (branchVisible) {
+                    tier = 3;
+                } else {
+                    tier = 2;
+                }
+                long access = (!zoomedInExact && b.key.level() == 3 && inActiveBand)
+                        ? b.lastAccessTime + 300_000L
+                        : b.lastAccessTime;
+                if (tier < oldestTier || (tier == oldestTier && access < oldestAccess)) {
+                    oldestTier = tier;
+                    oldestAccess = access;
                     oldestBranch = b;
                     oldestPage = null;
                     oldestInView = branchVisible;
@@ -1628,6 +1655,7 @@ public final class CaveTextureManager {
 
         PageEntry(PageKey key) {
             this.key = key;
+            this.lastAccessTime = System.currentTimeMillis();
         }
     }
 
@@ -1645,6 +1673,7 @@ public final class CaveTextureManager {
 
         BranchEntry(BranchKey key) {
             this.key = key;
+            this.lastAccessTime = System.currentTimeMillis();
         }
     }
 
@@ -1793,7 +1822,20 @@ public final class CaveTextureManager {
      */
     public static final class CaveMapManager {
         private static final CaveMapManager INSTANCE = new CaveMapManager();
-        private static final int MAX_COMPAT_REGIONS = 128;
+        private static final int MAX_COMPAT_REGIONS_COMFORT = 224;
+        private static final int MAX_COMPAT_REGIONS_MODERATE = 160;
+        private static final int MAX_COMPAT_REGIONS_PRESSURE = 96;
+
+        private static int effectiveMaxCompatRegions() {
+            Runtime rt = Runtime.getRuntime();
+            long maxMem = rt.maxMemory();
+            if (maxMem <= 0L || maxMem == Long.MAX_VALUE) return MAX_COMPAT_REGIONS_MODERATE;
+            long usedMem = rt.totalMemory() - rt.freeMemory();
+            double ratio = (double) usedMem / (double) maxMem;
+            if (ratio >= 0.78D) return MAX_COMPAT_REGIONS_PRESSURE;
+            if (ratio >= 0.65D) return MAX_COMPAT_REGIONS_MODERATE;
+            return MAX_COMPAT_REGIONS_COMFORT;
+        }
         private static final int SCDAT_MAGIC = 0x53434448; // 'SCDG' (canonical cave lighting + lava/water ceiling-penetration fix)
 
         private final AtomicLong ioTaskSequence = new AtomicLong(0L);
@@ -1898,6 +1940,56 @@ public final class CaveTextureManager {
         /** Reusable block classification cache by name: false = solid terrain, true = passable/foliage */
         private static final Map<String, Boolean> FOLIAGE_KIND_CACHE = new ConcurrentHashMap<>();
 
+        private static final int MAX_BULK_MCA_BYTES = 24 * 1024 * 1024;
+
+        private static final class ResolvedBlockMeta {
+            final byte kind;
+            final int untintedArgb;
+            final byte tintKind;
+            final byte emission;
+
+            ResolvedBlockMeta(byte kind, int untintedArgb, byte tintKind, byte emission) {
+                this.kind = kind;
+                this.untintedArgb = untintedArgb;
+                this.tintKind = tintKind;
+                this.emission = emission;
+            }
+        }
+
+        private static final Map<String, ResolvedBlockMeta> BLOCK_META_CACHE = new ConcurrentHashMap<>();
+        private static volatile int cachedMetaColourMode = -1;
+
+        private static ResolvedBlockMeta resolveBlockMeta(String name) {
+            int mode = MapConfig.blockColourMode;
+            if (cachedMetaColourMode != mode) {
+                cachedMetaColourMode = mode;
+                BLOCK_META_CACHE.clear();
+            }
+            if (!MapConfig.blockColorOverrides.isEmpty() && MapConfig.blockColorOverrides.containsKey(name)) {
+                byte classifiedKind = DecodedSection.classifyBlockNameKind(name);
+                int argb = classifiedKind == DecodedSection.KIND_INVISIBLE_PASS ? 0 : resolveUntintedBlockArgb(name, null, null);
+                byte tk = classifiedKind == DecodedSection.KIND_INVISIBLE_PASS ? TINT_NONE : resolveBlockTintKind(name, null, null);
+                byte em = DecodedSection.resolveBlockNameEmission(name);
+                return new ResolvedBlockMeta(classifiedKind, argb, tk, em);
+            }
+            ResolvedBlockMeta cached = BLOCK_META_CACHE.get(name);
+            if (cached != null) return cached;
+            byte classifiedKind = DecodedSection.classifyBlockNameKind(name);
+            int argb;
+            byte tk;
+            if (classifiedKind == DecodedSection.KIND_INVISIBLE_PASS) {
+                argb = 0;
+                tk = TINT_NONE;
+            } else {
+                argb = resolveUntintedBlockArgb(name, null, null);
+                tk = resolveBlockTintKind(name, null, null);
+            }
+            byte em = DecodedSection.resolveBlockNameEmission(name);
+            ResolvedBlockMeta created = new ResolvedBlockMeta(classifiedKind, argb, tk, em);
+            BLOCK_META_CACHE.put(name, created);
+            return created;
+        }
+
         private static final class AnvilSliceBuffers {
             final short[] heights = new short[512 * 512];
             final int[] rawColors = new int[512 * 512];
@@ -1913,11 +2005,14 @@ public final class CaveTextureManager {
             final byte[] ioByteBuffer = new byte[65536];
             final byte[] mcaHeader = new byte[4096];
             final byte[] neighborHeader = new byte[4096];
+            final byte[] chunkHeader5 = new byte[5];
+            final String[] asciiInternTable = new String[2048];
             final RawAnvilChunk[] rawChunkCache = new RawAnvilChunk[32 * 32];
             final java.util.zip.Inflater inflater = new java.util.zip.Inflater();
             final byte[] lz4Raw = new byte[LZ4_BLOCK_SIZE];
             final byte[] lz4Comp = new byte[LZ4_BLOCK_SIZE];
             final int[] lz4Hash = new int[1 << LZ4_HASH_BITS];
+            byte[] mcaFileBuffer;
             byte[] chunkDataBuffer = new byte[65536];
             byte[] neighborChunkDataBuffer = new byte[65536];
             byte[] inflatedChunkBuffer = new byte[131072];
@@ -1925,6 +2020,7 @@ public final class CaveTextureManager {
         private static final ThreadLocal<AnvilSliceBuffers> SLICE_BUFFERS = ThreadLocal.withInitial(AnvilSliceBuffers::new);
 
         public static void clearColorCache() {
+            BLOCK_META_CACHE.clear();
             BLOCK_UNTINTED_ARGB_CACHE.clear();
             BLOCK_TINT_KIND_CACHE.clear();
             BLOCK_KIND_CACHE.clear();
@@ -2093,6 +2189,16 @@ public final class CaveTextureManager {
             int band = layerY == Integer.MIN_VALUE
                     ? Integer.MIN_VALUE
                     : CaveLayerBand.key(CaveView.LAYERED, layerY);
+            CaveTextureManager tex = CaveTextureManager.getInstance();
+            int minPx = tex.minVisiblePageX;
+            int maxPx = tex.maxVisiblePageX;
+            int minPz = tex.minVisiblePageZ;
+            int maxPz = tex.maxVisiblePageZ;
+            boolean hasBounds = minPx != Integer.MIN_VALUE;
+            int minVisRx = hasBounds ? Math.floorDiv(minPx, 8) - 1 : Integer.MIN_VALUE;
+            int maxVisRx = hasBounds ? Math.floorDiv(maxPx, 8) + 1 : Integer.MAX_VALUE;
+            int minVisRz = hasBounds ? Math.floorDiv(minPz, 8) - 1 : Integer.MIN_VALUE;
+            int maxVisRz = hasBounds ? Math.floorDiv(maxPz, 8) + 1 : Integer.MAX_VALUE;
             List<CaveRegion> toReslice = new ArrayList<>();
             List<CaveRegion> toDirty = new ArrayList<>();
             synchronized (regions) {
@@ -2104,15 +2210,29 @@ public final class CaveTextureManager {
                         if (!reg.isAnvilSliced()
                                 || (layerY != Integer.MIN_VALUE && reg.getWrittenAnvilLayerY() != layerY)
                                 || isMcaUpdatedSinceSlice(reg, reg.rx, reg.rz)) {
-                            toReslice.add(reg);
+                            if (!hasBounds || (reg.rx >= minVisRx && reg.rx <= maxVisRx
+                                    && reg.rz >= minVisRz && reg.rz <= maxVisRz)) {
+                                toReslice.add(reg);
+                            }
                         } else if (reg.hasContent()) {
                             toDirty.add(reg);
                         }
+                    } else if (reg != null && !reg.isClosed()) {
+                        // Xaero MapRegion.clean()-style compaction: drop 1.25 MiB of raw
+                        // heights/blockIds/biomeIds on clean inactive layers while keeping
+                        // pixels hot in RAM for instant 0ms layer switching.
+                        reg.compactMetadataIfClean();
                     }
                 }
+                trimCompatRegions();
             }
             for (CaveRegion reg : toDirty) {
-                CaveTextureManager.getInstance().markRegionTextureDirty(layerY, reg.rx, reg.rz);
+                tex.markRegionTextureDirty(layerY, reg.rx, reg.rz);
+            }
+            if (toReslice.size() > 1) {
+                toReslice.sort((a, b) -> Long.compare(
+                        regionFocusDistanceSq(a.rx, a.rz),
+                        regionFocusDistanceSq(b.rx, b.rz)));
             }
             for (CaveRegion reg : toReslice) {
                 materialize(layerY, reg.rx, reg.rz, false, true);
@@ -2388,11 +2508,11 @@ public final class CaveTextureManager {
                 }
             }
             Boolean cachedScdat = scdatExistsCache.get(key);
-            if (cachedScdat == null) {
-                cachedScdat = scdatRegionsForBand(dimId, band).contains(packRegionCoords(rx, rz));
-                scdatExistsCache.put(key, cachedScdat);
+            if (Boolean.TRUE.equals(cachedScdat)) return true;
+            if (scdatRegionsForBand(dimId, band).contains(packRegionCoords(rx, rz))) {
+                scdatExistsCache.put(key, Boolean.TRUE);
+                return true;
             }
-            if (cachedScdat) return true;
 
             return hasMcaFile(rx, rz);
         }
@@ -2401,10 +2521,12 @@ public final class CaveTextureManager {
             String dimId = currentDimensionId();
             String mcaKey = dimId + ":" + rx + "," + rz;
             Boolean cachedMca = mcaExistsCache.get(mcaKey);
-            if (cachedMca != null) return cachedMca;
+            if (Boolean.TRUE.equals(cachedMca)) return true;
 
             boolean exists = mcaRegionsForDimension(dimId).contains(packRegionCoords(rx, rz));
-            mcaExistsCache.put(mcaKey, exists);
+            if (exists) {
+                mcaExistsCache.put(mcaKey, Boolean.TRUE);
+            }
             return exists;
         }
 
@@ -2569,9 +2691,24 @@ public final class CaveTextureManager {
             region.lock();
             try {
                 System.arraycopy(region.getPixelsDirect(), 0, snapPixels, 0, 512 * 512);
-                System.arraycopy(region.getHeightsDirect(), 0, snapHeights, 0, 512 * 512);
-                System.arraycopy(region.getBlockIdsDirect(), 0, snapBlockIds, 0, 512 * 512);
-                System.arraycopy(region.getBiomeIdsDirect(), 0, snapBiomeIds, 0, 512 * 512);
+                short[] srcHeights = region.getHeightsOrNull();
+                if (srcHeights != null) {
+                    System.arraycopy(srcHeights, 0, snapHeights, 0, 512 * 512);
+                } else {
+                    Arrays.fill(snapHeights, CaveRegion.NO_SURFACE);
+                }
+                short[] srcBlockIds = region.getBlockIdsOrNull();
+                if (srcBlockIds != null) {
+                    System.arraycopy(srcBlockIds, 0, snapBlockIds, 0, 512 * 512);
+                } else {
+                    Arrays.fill(snapBlockIds, (short) 0);
+                }
+                byte[] srcBiomeIds = region.getBiomeIdsOrNull();
+                if (srcBiomeIds != null) {
+                    System.arraycopy(srcBiomeIds, 0, snapBiomeIds, 0, 512 * 512);
+                } else {
+                    Arrays.fill(snapBiomeIds, (byte) 0);
+                }
                 snapBlockPalette = region.snapshotBlockPaletteLocked();
                 snapBiomePalette = region.snapshotBiomePaletteLocked();
                 anvilSliced = region.hasAnvilSliceFlag();
@@ -2649,6 +2786,12 @@ public final class CaveTextureManager {
                 String bandKey = region.dimensionResourceId + ":" + (band == Integer.MIN_VALUE ? "full" : String.valueOf(band));
                 Set<Long> bandSet = indexedScdatRegions.get(bandKey);
                 if (bandSet != null) bandSet.add(packRegionCoords(rx, rz));
+                int currentActiveBand = activeLayerY == Integer.MIN_VALUE
+                        ? Integer.MIN_VALUE
+                        : CaveLayerBand.key(CaveView.LAYERED, activeLayerY);
+                if (region.band != currentActiveBand) {
+                    region.compactMetadataIfClean();
+                }
             } else {
                 temp.delete();
             }
@@ -3143,11 +3286,11 @@ public final class CaveTextureManager {
             }
 
             int[] pixels = region.getPixelsDirect();
-            short[] heights = region.getHeightsDirect();
-            short[] blockIds = region.getBlockIdsDirect();
-            byte[] biomeIds = region.getBiomeIdsDirect();
             region.lock();
             try {
+                short[] heights = region.ensureHeightsLocked();
+                short[] blockIds = region.ensureBlockIdsLocked();
+                byte[] biomeIds = region.ensureBiomeIdsLocked();
                 short[] blockRemap = new short[loadedBlockPalette.length + 1];
                 for (int i = 0; i < loadedBlockPalette.length; i++) {
                     blockRemap[i + 1] = region.getOrAddBlockIndexLocked(loadedBlockPalette[i]);
@@ -3322,6 +3465,36 @@ public final class CaveTextureManager {
                 return new String(b, off, len, java.nio.charset.StandardCharsets.UTF_8);
             }
 
+            private static String readInternedString(byte[] b, int off, int len, String[] internTable) {
+                if (len <= 0) return "";
+                if (internTable == null || len > 128) {
+                    return new String(b, off, len, java.nio.charset.StandardCharsets.UTF_8);
+                }
+                int h = 0x811C9DC5;
+                for (int i = 0; i < len; i++) {
+                    int c = b[off + i] & 0xFF;
+                    if ((c & 0x80) != 0) {
+                        return new String(b, off, len, java.nio.charset.StandardCharsets.UTF_8);
+                    }
+                    h = (h ^ c) * 0x01000193;
+                }
+                int slot = (h ^ (h >>> 16)) & (internTable.length - 1);
+                String cached = internTable[slot];
+                if (cached != null && cached.length() == len) {
+                    boolean match = true;
+                    for (int i = 0; i < len; i++) {
+                        if (cached.charAt(i) != (char) (b[off + i] & 0xFF)) {
+                            match = false;
+                            break;
+                        }
+                    }
+                    if (match) return cached;
+                }
+                String created = new String(b, off, len, java.nio.charset.StandardCharsets.UTF_8);
+                internTable[slot] = created;
+                return created;
+            }
+
             private static int skipPayload(byte[] b, int pos, int limit, int type) {
                 if (pos < 0 || pos > limit) return -1;
                 switch (type) {
@@ -3417,7 +3590,7 @@ public final class CaveTextureManager {
                 return null;
             }
 
-            private static String readPaletteCompoundBlockName(byte[] b, int[] posRef, int limit) {
+            private static String readPaletteCompoundBlockName(byte[] b, int[] posRef, int limit, String[] internTable) {
                 int pos = posRef[0];
                 String idVal = null;
                 String nameVal = null;
@@ -3445,20 +3618,20 @@ public final class CaveTextureManager {
                         if (pos + 2 + sl > limit) return null;
                         if (nl == 0) {
                             // Minecraft 1.21.5+ / 26.3 heterogeneous TAG_List wraps StringTag elements as {"": "minecraft:stone"}
-                            wrappedVal = readString(b, pos + 2, sl);
+                            wrappedVal = readInternedString(b, pos + 2, sl, internTable);
                         } else if (eqAscii(b, nameOff, nl, "id")) {
-                            idVal = readString(b, pos + 2, sl);
+                            idVal = readInternedString(b, pos + 2, sl, internTable);
                         } else if (eqAscii(b, nameOff, nl, "Name")) {
-                            nameVal = readString(b, pos + 2, sl);
+                            nameVal = readInternedString(b, pos + 2, sl, internTable);
                         } else if (eqAscii(b, nameOff, nl, "name")) {
-                            lowerNameVal = readString(b, pos + 2, sl);
+                            lowerNameVal = readInternedString(b, pos + 2, sl, internTable);
                         }
                         pos += 2 + sl;
                     } else if (t == 10 && nl == 0) {
                         // Heterogeneous TAG_List double-wrapped compound {"": {id: "...", properties: ...}}
                         if (nestedPos == null) nestedPos = new int[1];
                         nestedPos[0] = pos;
-                        String nested = readPaletteCompoundBlockName(b, nestedPos, limit);
+                        String nested = readPaletteCompoundBlockName(b, nestedPos, limit, internTable);
                         if (nested == null) return null;
                         wrappedVal = nested;
                         pos = nestedPos[0];
@@ -3486,7 +3659,7 @@ public final class CaveTextureManager {
             }
 
             private static boolean readPaletteContainer(byte[] b, int[] posRef, int limit, boolean isBlock,
-                    String[][] paletteOut, long[][] dataOut) {
+                    String[][] paletteOut, long[][] dataOut, String[] internTable) {
                 int pos = posRef[0];
                 String[] pal = null;
                 long[] data = null;
@@ -3517,14 +3690,14 @@ public final class CaveTextureManager {
                                 if (pos + 2 > limit) return false;
                                 int sl = readU16(b, pos);
                                 if (pos + 2 + sl > limit) return false;
-                                pal[i] = readString(b, pos + 2, sl);
+                                pal[i] = readInternedString(b, pos + 2, sl, internTable);
                                 pos += 2 + sl;
                             }
                         } else if (elemType == 10) {
                             pal = new String[count];
                             for (int i = 0; i < count; i++) {
                                 subPos[0] = pos;
-                                String name = readPaletteCompoundBlockName(b, subPos, limit);
+                                String name = readPaletteCompoundBlockName(b, subPos, limit, internTable);
                                 if (name == null) return false;
                                 pal[i] = name;
                                 pos = subPos[0];
@@ -3594,6 +3767,11 @@ public final class CaveTextureManager {
             }
 
             static RawAnvilChunk parseChunk(byte[] b, int limit, int minSecY, int maxSecY) {
+                return parseChunk(b, limit, minSecY, maxSecY, true, null);
+            }
+
+            static RawAnvilChunk parseChunk(byte[] b, int limit, int minSecY, int maxSecY,
+                    boolean needSkyLight, String[] internTable) {
                 if (limit < 4 || (b[0] & 0xFF) != 10) return null;
                 int rootNameLen = readU16(b, 1);
                 int pos = 3 + rootNameLen;
@@ -3691,7 +3869,7 @@ public final class CaveTextureManager {
                                     subPos[0] = pos;
                                     palHolder[0] = null;
                                     dataHolder[0] = null;
-                                    if (!readPaletteContainer(b, subPos, limit, true, palHolder, dataHolder)) return null;
+                                    if (!readPaletteContainer(b, subPos, limit, true, palHolder, dataHolder, internTable)) return null;
                                     blockPalette = palHolder[0];
                                     blockData = dataHolder[0];
                                     pos = subPos[0];
@@ -3699,7 +3877,7 @@ public final class CaveTextureManager {
                                     subPos[0] = pos;
                                     palHolder[0] = null;
                                     dataHolder[0] = null;
-                                    if (!readPaletteContainer(b, subPos, limit, false, palHolder, dataHolder)) return null;
+                                    if (!readPaletteContainer(b, subPos, limit, false, palHolder, dataHolder, internTable)) return null;
                                     biomePalette = palHolder[0];
                                     biomeData = dataHolder[0];
                                     pos = subPos[0];
@@ -3717,7 +3895,7 @@ public final class CaveTextureManager {
                                     int slLen = readI32(b, pos);
                                     pos += 4;
                                     if (slLen < 0 || pos + slLen > limit) return null;
-                                    if (slLen == 2048) {
+                                    if (needSkyLight && slLen == 2048) {
                                         skyLight = Arrays.copyOfRange(b, pos, pos + 2048);
                                     }
                                     pos += slLen;
@@ -3751,38 +3929,12 @@ public final class CaveTextureManager {
             }
         }
 
-        private static int inflateCaveChunkToBuffer(RandomAccessFile raf, byte[] header,
-                AnvilSliceBuffers buffers, int chunkIdx, boolean isNeighbor) throws java.io.IOException {
-            int offset = chunkIdx * 4;
-            int sectorOffset = ((header[offset] & 0xFF) << 16)
-                    | ((header[offset + 1] & 0xFF) << 8)
-                    | (header[offset + 2] & 0xFF);
-            int sectorCount = header[offset + 3] & 0xFF;
-            if (sectorOffset < 2 || sectorCount == 0) return -1;
-            long byteOffset = (long) sectorOffset * 4096L;
-            if (byteOffset + 5 > raf.length()) return -1;
-            raf.seek(byteOffset);
-            int length = raf.readInt();
-            if (length <= 1 || length > sectorCount * 4096) return -1;
-            byte compressionType = raf.readByte();
-            int dataLength = length - 1;
-            byte[] data;
-            if (isNeighbor) {
-                if (buffers.neighborChunkDataBuffer.length < dataLength) {
-                    buffers.neighborChunkDataBuffer = new byte[Math.max(dataLength, buffers.neighborChunkDataBuffer.length * 2)];
-                }
-                data = buffers.neighborChunkDataBuffer;
-            } else {
-                if (buffers.chunkDataBuffer.length < dataLength) {
-                    buffers.chunkDataBuffer = new byte[Math.max(dataLength, buffers.chunkDataBuffer.length * 2)];
-                }
-                data = buffers.chunkDataBuffer;
-            }
-            raf.readFully(data, 0, dataLength);
+        private static int inflateCompressedChunkPayload(byte[] src, int srcOff, int dataLength,
+                byte compressionType, AnvilSliceBuffers buffers) {
             if (compressionType == 2) {
                 java.util.zip.Inflater inf = buffers.inflater;
                 inf.reset();
-                inf.setInput(data, 0, dataLength);
+                inf.setInput(src, srcOff, dataLength);
                 int total = 0;
                 try {
                     while (!inf.finished()) {
@@ -3803,7 +3955,7 @@ public final class CaveTextureManager {
                     return -1;
                 }
             } else if (compressionType == 1) {
-                try (GZIPInputStream gis = new GZIPInputStream(new ByteArrayInputStream(data, 0, dataLength))) {
+                try (GZIPInputStream gis = new GZIPInputStream(new ByteArrayInputStream(src, srcOff, dataLength))) {
                     int total = 0;
                     while (true) {
                         if (total >= buffers.inflatedChunkBuffer.length) {
@@ -3823,28 +3975,92 @@ public final class CaveTextureManager {
                 if (buffers.inflatedChunkBuffer.length < dataLength) {
                     buffers.inflatedChunkBuffer = new byte[Math.max(dataLength, buffers.inflatedChunkBuffer.length * 2)];
                 }
-                System.arraycopy(data, 0, buffers.inflatedChunkBuffer, 0, dataLength);
+                System.arraycopy(src, srcOff, buffers.inflatedChunkBuffer, 0, dataLength);
                 return dataLength;
             }
             return -1;
         }
 
-        private static RawAnvilChunk readCaveChunkRaw(RandomAccessFile raf, byte[] header,
-                AnvilSliceBuffers buffers, int chunkIdx, int minSecY, int maxSecY) throws java.io.IOException {
-            int inflatedLen = inflateCaveChunkToBuffer(raf, header, buffers, chunkIdx, false);
-            if (inflatedLen <= 0) return null;
-            return FastAnvilNbtReader.parseChunk(buffers.inflatedChunkBuffer, inflatedLen, minSecY, maxSecY);
+        private static int inflateCaveChunkFromBytes(byte[] mcaBytes, int mcaLen,
+                AnvilSliceBuffers buffers, int chunkIdx) {
+            int offset = chunkIdx << 2;
+            int sectorOffset = ((mcaBytes[offset] & 0xFF) << 16)
+                    | ((mcaBytes[offset + 1] & 0xFF) << 8)
+                    | (mcaBytes[offset + 2] & 0xFF);
+            int sectorCount = mcaBytes[offset + 3] & 0xFF;
+            if (sectorOffset < 2 || sectorCount == 0) return -1;
+            int byteOffset = sectorOffset << 12;
+            if (byteOffset < 0 || byteOffset + 5 > mcaLen) return -1;
+            int length = ((mcaBytes[byteOffset] & 0xFF) << 24)
+                    | ((mcaBytes[byteOffset + 1] & 0xFF) << 16)
+                    | ((mcaBytes[byteOffset + 2] & 0xFF) << 8)
+                    | (mcaBytes[byteOffset + 3] & 0xFF);
+            if (length <= 1 || length > (sectorCount << 12)) return -1;
+            byte compressionType = mcaBytes[byteOffset + 4];
+            int dataLength = length - 1;
+            if (byteOffset + 5 + dataLength > mcaLen) return -1;
+            return inflateCompressedChunkPayload(mcaBytes, byteOffset + 5, dataLength, compressionType, buffers);
         }
 
-        private static boolean isInRegionCaveChunkFull(RandomAccessFile raf, byte[] header,
+        private static int inflateCaveChunkToBuffer(RandomAccessFile raf, long fileLen, byte[] header,
+                AnvilSliceBuffers buffers, int chunkIdx, boolean isNeighbor) throws java.io.IOException {
+            int offset = chunkIdx << 2;
+            int sectorOffset = ((header[offset] & 0xFF) << 16)
+                    | ((header[offset + 1] & 0xFF) << 8)
+                    | (header[offset + 2] & 0xFF);
+            int sectorCount = header[offset + 3] & 0xFF;
+            if (sectorOffset < 2 || sectorCount == 0) return -1;
+            long byteOffset = (long) sectorOffset * 4096L;
+            if (byteOffset + 5 > fileLen) return -1;
+            raf.seek(byteOffset);
+            byte[] hdr5 = buffers.chunkHeader5;
+            raf.readFully(hdr5, 0, 5);
+            int length = ((hdr5[0] & 0xFF) << 24)
+                    | ((hdr5[1] & 0xFF) << 16)
+                    | ((hdr5[2] & 0xFF) << 8)
+                    | (hdr5[3] & 0xFF);
+            if (length <= 1 || length > sectorCount * 4096) return -1;
+            byte compressionType = hdr5[4];
+            int dataLength = length - 1;
+            byte[] data;
+            if (isNeighbor) {
+                if (buffers.neighborChunkDataBuffer.length < dataLength) {
+                    buffers.neighborChunkDataBuffer = new byte[Math.max(dataLength, buffers.neighborChunkDataBuffer.length * 2)];
+                }
+                data = buffers.neighborChunkDataBuffer;
+            } else {
+                if (buffers.chunkDataBuffer.length < dataLength) {
+                    buffers.chunkDataBuffer = new byte[Math.max(dataLength, buffers.chunkDataBuffer.length * 2)];
+                }
+                data = buffers.chunkDataBuffer;
+            }
+            raf.readFully(data, 0, dataLength);
+            return inflateCompressedChunkPayload(data, 0, dataLength, compressionType, buffers);
+        }
+
+        private static RawAnvilChunk readCaveChunkRaw(byte[] mcaBytes, int mcaLen,
+                RandomAccessFile raf, long rafLen, byte[] header,
+                AnvilSliceBuffers buffers, int chunkIdx, int minSecY, int maxSecY,
+                boolean needSkyLight) throws java.io.IOException {
+            int inflatedLen = (mcaBytes != null)
+                    ? inflateCaveChunkFromBytes(mcaBytes, mcaLen, buffers, chunkIdx)
+                    : inflateCaveChunkToBuffer(raf, rafLen, header, buffers, chunkIdx, false);
+            if (inflatedLen <= 0) return null;
+            return FastAnvilNbtReader.parseChunk(buffers.inflatedChunkBuffer, inflatedLen,
+                    minSecY, maxSecY, needSkyLight, buffers.asciiInternTable);
+        }
+
+        private static boolean isInRegionCaveChunkFull(byte[] mcaBytes, int mcaLen,
+                RandomAccessFile raf, long rafLen, byte[] header,
                 AnvilSliceBuffers buffers, byte[] statusCache, RawAnvilChunk[] rawCache,
-                int cx, int cz, int minSecY, int maxSecY) {
+                int cx, int cz, int minSecY, int maxSecY, boolean needSkyLight) {
             int chunkIdx = (cz << 5) | cx;
             byte cached = statusCache[chunkIdx];
             if (cached != 0) return cached > 0;
             RawAnvilChunk parsed = null;
             try {
-                parsed = readCaveChunkRaw(raf, header, buffers, chunkIdx, minSecY, maxSecY);
+                parsed = readCaveChunkRaw(mcaBytes, mcaLen, raf, rafLen, header, buffers,
+                        chunkIdx, minSecY, maxSecY, needSkyLight);
             } catch (Throwable ignored) {
             }
             boolean full = parsed != null && parsed.full;
@@ -3855,33 +4071,61 @@ public final class CaveTextureManager {
             return full;
         }
 
+        private static final class NeighborMcaHandle {
+            final RandomAccessFile raf;
+            final long length;
+            final byte[] header;
+            final byte[] statusMap;
+
+            NeighborMcaHandle(RandomAccessFile raf, long length, byte[] header, byte[] statusMap) {
+                this.raf = raf;
+                this.length = length;
+                this.header = header;
+                this.statusMap = statusMap;
+            }
+        }
+
         private static boolean isCrossRegionCaveChunkFull(File mcaDir, int nRx, int nRz,
-                int nCx, int nCz, Map<Long, Boolean> cache, AnvilSliceBuffers buffers) {
+                int nCx, int nCz, Map<Long, Boolean> cache,
+                Map<Long, NeighborMcaHandle> neighborHandles, AnvilSliceBuffers buffers) {
             long key = (((long) ((nRx << 5) + nCx)) << 32) | (((nRz << 5) + nCz) & 0xFFFFFFFFL);
             Boolean cached = cache.get(key);
             if (cached != null) return cached;
-            File neighborMca = new File(mcaDir, "r." + nRx + "." + nRz + ".mca");
-            boolean full = false;
-            if (neighborMca.isFile()) {
-                long nLen = neighborMca.length();
-                if (nLen >= 8192L) {
-                    long nMod = neighborMca.lastModified();
-                    byte[] nStatusMap = getOrCreateRegionFullStatusCache(neighborMca, nMod, nLen);
-                    int nChunkIdx = (nCz << 5) | nCx;
-                    byte known = nStatusMap[nChunkIdx];
-                    if (known != 0) {
-                        full = known > 0;
-                    } else {
-                        try (RandomAccessFile nRaf = new RandomAccessFile(neighborMca, "r")) {
-                            byte[] nHeader = buffers.neighborHeader;
+            long regKey = (((long) nRx) << 32) | (nRz & 0xFFFFFFFFL);
+            NeighborMcaHandle handle = neighborHandles.get(regKey);
+            if (handle == null && !neighborHandles.containsKey(regKey)) {
+                File neighborMca = new File(mcaDir, "r." + nRx + "." + nRz + ".mca");
+                if (neighborMca.isFile()) {
+                    long nLen = neighborMca.length();
+                    if (nLen >= 8192L) {
+                        long nMod = neighborMca.lastModified();
+                        byte[] nStatusMap = getOrCreateRegionFullStatusCache(neighborMca, nMod, nLen);
+                        try {
+                            RandomAccessFile nRaf = new RandomAccessFile(neighborMca, "r");
+                            byte[] nHeader = new byte[4096];
                             nRaf.readFully(nHeader);
-                            int inflatedLen = inflateCaveChunkToBuffer(nRaf, nHeader, buffers, nChunkIdx, true);
-                            full = inflatedLen > 0
-                                    && FastAnvilNbtReader.parseStatusOnly(buffers.inflatedChunkBuffer, inflatedLen);
+                            handle = new NeighborMcaHandle(nRaf, nLen, nHeader, nStatusMap);
                         } catch (Throwable ignored) {
                         }
-                        nStatusMap[nChunkIdx] = full ? (byte) 1 : (byte) -1;
                     }
+                }
+                neighborHandles.put(regKey, handle);
+            }
+            boolean full = false;
+            if (handle != null) {
+                int nChunkIdx = (nCz << 5) | nCx;
+                byte known = handle.statusMap[nChunkIdx];
+                if (known != 0) {
+                    full = known > 0;
+                } else {
+                    try {
+                        int inflatedLen = inflateCaveChunkToBuffer(handle.raf, handle.length, handle.header,
+                                buffers, nChunkIdx, true);
+                        full = inflatedLen > 0
+                                && FastAnvilNbtReader.parseStatusOnly(buffers.inflatedChunkBuffer, inflatedLen);
+                    } catch (Throwable ignored) {
+                    }
+                    handle.statusMap[nChunkIdx] = full ? (byte) 1 : (byte) -1;
                 }
             }
             cache.put(key, full);
@@ -3889,10 +4133,12 @@ public final class CaveTextureManager {
         }
 
         private static boolean isCaveChunkAndNeighborsFull(File mcaDir, int rx, int rz,
-                RandomAccessFile raf, byte[] header, AnvilSliceBuffers buffers,
-                byte[] statusCache, RawAnvilChunk[] rawCache, Map<Long, Boolean> crossCache,
-                int cx, int cz, int minSecY, int maxSecY) {
-            if (!isInRegionCaveChunkFull(raf, header, buffers, statusCache, rawCache, cx, cz, minSecY, maxSecY)) {
+                byte[] mcaBytes, int mcaLen, RandomAccessFile raf, long rafLen, byte[] header,
+                AnvilSliceBuffers buffers, byte[] statusCache, RawAnvilChunk[] rawCache,
+                Map<Long, Boolean> crossCache, Map<Long, NeighborMcaHandle> neighborHandles,
+                int cx, int cz, int minSecY, int maxSecY, boolean needSkyLight) {
+            if (!isInRegionCaveChunkFull(mcaBytes, mcaLen, raf, rafLen, header, buffers,
+                    statusCache, rawCache, cx, cz, minSecY, maxSecY, needSkyLight)) {
                 return false;
             }
             for (int dz = -1; dz <= 1; dz++) {
@@ -3901,7 +4147,8 @@ public final class CaveTextureManager {
                     int nx = cx + dx;
                     int nz = cz + dz;
                     if (nx >= 0 && nx < 32 && nz >= 0 && nz < 32) {
-                        if (!isInRegionCaveChunkFull(raf, header, buffers, statusCache, rawCache, nx, nz, minSecY, maxSecY)) {
+                        if (!isInRegionCaveChunkFull(mcaBytes, mcaLen, raf, rafLen, header, buffers,
+                                statusCache, rawCache, nx, nz, minSecY, maxSecY, needSkyLight)) {
                             return false;
                         }
                     } else {
@@ -3909,7 +4156,8 @@ public final class CaveTextureManager {
                         int nRz = rz + (nz >> 5);
                         int lCx = nx & 31;
                         int lCz = nz & 31;
-                        if (!isCrossRegionCaveChunkFull(mcaDir, nRx, nRz, lCx, lCz, crossCache, buffers)) {
+                        if (!isCrossRegionCaveChunkFull(mcaDir, nRx, nRz, lCx, lCz,
+                                crossCache, neighborHandles, buffers)) {
                             return false;
                         }
                     }
@@ -3933,9 +4181,28 @@ public final class CaveTextureManager {
             long observedMcaLen = mcaFile.length();
 
             AnvilSliceBuffers buffers = SLICE_BUFFERS.get();
-            try (RandomAccessFile raf = new RandomAccessFile(mcaFile, "r")) {
+            RandomAccessFile fallbackRaf = null;
+            Map<Long, NeighborMcaHandle> neighborHandles = null;
+            try {
+                byte[] mcaBytes = null;
+                int mcaLen = 0;
                 byte[] header = buffers.mcaHeader;
-                raf.readFully(header);
+                if (observedMcaLen <= MAX_BULK_MCA_BYTES) {
+                    int fileLen = (int) observedMcaLen;
+                    if (buffers.mcaFileBuffer == null || buffers.mcaFileBuffer.length < fileLen) {
+                        int alloc = Math.min(MAX_BULK_MCA_BYTES, Math.max(fileLen, 1024 * 1024));
+                        buffers.mcaFileBuffer = new byte[alloc];
+                    }
+                    try (RandomAccessFile bulkRaf = new RandomAccessFile(mcaFile, "r")) {
+                        bulkRaf.readFully(buffers.mcaFileBuffer, 0, fileLen);
+                    }
+                    mcaBytes = buffers.mcaFileBuffer;
+                    mcaLen = fileLen;
+                } else {
+                    fallbackRaf = new RandomAccessFile(mcaFile, "r");
+                    fallbackRaf.readFully(header);
+                }
+
                 short[] regionHeights = buffers.heights;
                 Arrays.fill(regionHeights, CaveRegion.NO_SURFACE);
                 int[] regionRawColors = buffers.rawColors;
@@ -3957,17 +4224,19 @@ public final class CaveTextureManager {
                 Map<String, Byte> localBiomeMap = new HashMap<>();
 
                 // Seed heights from already-live chunks so border slope calculations are seamless
-                short[] existingHeights = region.getHeightsDirect();
                 region.lock();
                 try {
-                    for (int cz = 0; cz < 32; cz++) {
-                        for (int cx = 0; cx < 32; cx++) {
-                            if (region.isChunkLiveAtLayerLocked(cx, cz, layerY)) {
-                                int basePx = cx << 4;
-                                int basePz = cz << 4;
-                                for (int lz = 0; lz < 16; lz++) {
-                                    int srcOff = (basePz + lz) * 512 + basePx;
-                                    System.arraycopy(existingHeights, srcOff, regionHeights, srcOff, 16);
+                    short[] existingHeights = region.getHeightsOrNull();
+                    if (existingHeights != null) {
+                        for (int cz = 0; cz < 32; cz++) {
+                            for (int cx = 0; cx < 32; cx++) {
+                                if (region.isChunkLiveAtLayerLocked(cx, cz, layerY)) {
+                                    int basePx = cx << 4;
+                                    int basePz = cz << 4;
+                                    for (int lz = 0; lz < 16; lz++) {
+                                        int srcOff = (basePz + lz) * 512 + basePx;
+                                        System.arraycopy(existingHeights, srcOff, regionHeights, srcOff, 16);
+                                    }
                                 }
                             }
                         }
@@ -3987,19 +4256,23 @@ public final class CaveTextureManager {
                 int worldMinY = profile.minY();
                 int maxBuildY = profile.maxY();
                 boolean isFullCave = (layerY == Integer.MIN_VALUE);
+                boolean needSkyLight = !isFullCave && profile.hasSkyLight() && !hasCeiling;
                 int dimensionCeilingCap = hasCeiling ? Math.min(122, maxBuildY) : maxBuildY;
                 int clampedLayerY = Math.max(worldMinY, Math.min(dimensionCeilingCap, layerY));
                 int scanMaximum = isFullCave ? dimensionCeilingCap : clampedLayerY;
                 int scanMinimum = isFullCave ? worldMinY : Math.max(worldMinY, clampedLayerY - 31);
                 if (scanMaximum < scanMinimum) return;
                 int waterFloorMinimum = Math.max(worldMinY, scanMinimum - 48);
-                int minSecY = Math.max(worldMinY, waterFloorMinimum - 16) >> 4;
+                int minSecY = Math.max(worldMinY, waterFloorMinimum) >> 4;
                 int maxSecY = Math.min(maxBuildY, scanMaximum + 1) >> 4;
 
                 byte[] chunkFullStatus = getOrCreateRegionFullStatusCache(mcaFile, observedMcaMod, observedMcaLen);
                 RawAnvilChunk[] rawChunkCache = buffers.rawChunkCache;
                 Arrays.fill(rawChunkCache, null);
                 Map<Long, Boolean> crossRegionFullCache = ceilingDim ? null : new HashMap<>();
+                if (!ceilingDim) {
+                    neighborHandles = new HashMap<>(8);
+                }
 
                 int[] regPixels = region.getPixelsDirect();
                 short[] regHeights = region.getHeightsDirect();
@@ -4008,42 +4281,46 @@ public final class CaveTextureManager {
                 int worldBaseX = rx << 9;
                 int worldBaseZ = rz << 9;
                 boolean anyModified = false;
-                boolean[] stripHasContent = new boolean[8];
 
-                // Stream column-by-column (64px-wide vertical strips, left-to-right) with a 1-column
-                // lookahead so slope shading and 5-block glow propagation across strip borders are exact
-                // while visible columns sweep cleanly onto screen in real time like Xaero.
-                for (int pageX = 0; pageX < 8; pageX++) {
+                // Sweep strips starting from the side nearest the viewport focus (right-to-left when
+                // focus is in the right half of this region, left-to-right otherwise) with a 1-strip
+                // lookahead so border slope shading & 5-block glow propagation stay exact while the
+                // strips directly under the player/viewport center appear first.
+                int focusLocalPageX = CaveTextureManager.getInstance().focusPageX - (rx << 3);
+                boolean rightToLeft = focusLocalPageX >= 4;
+                for (int step = 0; step < 8; step++) {
+                    int pageX = rightToLeft ? (7 - step) : step;
                     if (region.isClosed() || region.hasNewerPendingAnvilSlice(layerY)
                             || (layerY != Integer.MIN_VALUE && layerY != activeLayerY)) return;
                     int minCx = pageX << 2;
                     int maxCx = minCx + 4;
-                    boolean stripChunkFound = false;
                     for (int cx = minCx; cx < maxCx; cx++) {
                         if (region.isClosed() || region.hasNewerPendingAnvilSlice(layerY)
                                 || (layerY != Integer.MIN_VALUE && layerY != activeLayerY)) return;
                         for (int cz = 0; cz < 32; cz++) {
                             if (region.isChunkLiveAtLayer(cx, cz, layerY)) {
                                 hasAnyChunk = true;
-                                stripChunkFound = true;
                                 continue;
                             }
                             int chunkIdx = (cz << 5) | cx;
                             if (ceilingDim) {
-                                if (!isInRegionCaveChunkFull(raf, header, buffers,
-                                        chunkFullStatus, rawChunkCache, cx, cz, minSecY, maxSecY)) {
+                                if (!isInRegionCaveChunkFull(mcaBytes, mcaLen, fallbackRaf, observedMcaLen, header, buffers,
+                                        chunkFullStatus, rawChunkCache, cx, cz, minSecY, maxSecY, needSkyLight)) {
                                     continue;
                                 }
                             } else {
-                                if (!isCaveChunkAndNeighborsFull(mcaDir, rx, rz, raf, header, buffers,
-                                        chunkFullStatus, rawChunkCache, crossRegionFullCache, cx, cz, minSecY, maxSecY)) {
+                                if (!isCaveChunkAndNeighborsFull(mcaDir, rx, rz, mcaBytes, mcaLen,
+                                        fallbackRaf, observedMcaLen, header, buffers,
+                                        chunkFullStatus, rawChunkCache, crossRegionFullCache, neighborHandles,
+                                        cx, cz, minSecY, maxSecY, needSkyLight)) {
                                     continue;
                                 }
                             }
                             RawAnvilChunk parsed = rawChunkCache[chunkIdx];
                             if (parsed == null) {
                                 try {
-                                    parsed = readCaveChunkRaw(raf, header, buffers, chunkIdx, minSecY, maxSecY);
+                                    parsed = readCaveChunkRaw(mcaBytes, mcaLen, fallbackRaf, observedMcaLen, header,
+                                            buffers, chunkIdx, minSecY, maxSecY, needSkyLight);
                                 } catch (Throwable ignored) {
                                 }
                             }
@@ -4055,15 +4332,14 @@ public final class CaveTextureManager {
                                         localBlockPalette, localBlockMap, localBiomePalette, localBiomeMap,
                                         parsed, cx, cz, chunkX, chunkZ, layerY, mc.level)) {
                                     hasAnyChunk = true;
-                                    stripChunkFound = true;
                                 }
                             }
                             rawChunkCache[chunkIdx] = null;
                         }
                     }
-                    stripHasContent[pageX] = stripChunkFound;
-                    if (pageX > 0) {
-                        if (publishAnvilStrip(region, rx, rz, layerY, pageX - 1,
+                    if (step > 0) {
+                        int prevPageX = rightToLeft ? (pageX + 1) : (pageX - 1);
+                        if (publishAnvilStrip(region, rx, rz, layerY, prevPageX,
                                 regionHeights, regionRawColors, regionKinds,
                                 regionBlockLights, regionSkyLights, regionBlockIds, regionBiomeIds,
                                 localBlockPalette, localBiomePalette,
@@ -4080,7 +4356,8 @@ public final class CaveTextureManager {
                 }
 
                 {
-                    if (publishAnvilStrip(region, rx, rz, layerY, 7,
+                    int lastPageX = rightToLeft ? 0 : 7;
+                    if (publishAnvilStrip(region, rx, rz, layerY, lastPageX,
                             regionHeights, regionRawColors, regionKinds,
                             regionBlockLights, regionSkyLights, regionBlockIds, regionBiomeIds,
                             localBlockPalette, localBiomePalette,
@@ -4106,6 +4383,16 @@ public final class CaveTextureManager {
                 }
             } catch (Throwable ignored) {
             } finally {
+                if (fallbackRaf != null) {
+                    try { fallbackRaf.close(); } catch (Throwable ignored) {}
+                }
+                if (neighborHandles != null) {
+                    for (NeighborMcaHandle h : neighborHandles.values()) {
+                        if (h != null && h.raf != null) {
+                            try { h.raf.close(); } catch (Throwable ignored) {}
+                        }
+                    }
+                }
                 Arrays.fill(buffers.rawChunkCache, null);
             }
         }
@@ -4773,20 +5060,14 @@ public final class CaveTextureManager {
                         tintKinds[i] = TINT_NONE;
                         emissions[i] = 15;
                     } else {
-                        byte classifiedKind = classifyBlockNameKind(name);
-                        kinds[i] = classifiedKind;
-                        if (classifiedKind == KIND_INVISIBLE_PASS) {
-                            untintedArgb[i] = 0;
-                            tintKinds[i] = TINT_NONE;
-                        } else {
-                            untintedArgb[i] = resolveUntintedBlockArgb(name, null, null);
-                            byte tk = resolveBlockTintKind(name, null, null);
-                            tintKinds[i] = tk;
-                            if (tk != TINT_NONE) {
-                                needsBiomes = true;
-                            }
+                        ResolvedBlockMeta meta = resolveBlockMeta(name);
+                        kinds[i] = meta.kind;
+                        untintedArgb[i] = meta.untintedArgb;
+                        tintKinds[i] = meta.tintKind;
+                        emissions[i] = meta.emission;
+                        if (meta.tintKind != TINT_NONE) {
+                            needsBiomes = true;
                         }
-                        emissions[i] = resolveBlockNameEmission(name);
                     }
                 }
 
@@ -4896,20 +5177,14 @@ public final class CaveTextureManager {
                         tintKinds[i] = TINT_NONE;
                         emissions[i] = 15;
                     } else {
-                        byte classifiedKind = classifyBlockNameKind(name);
-                        kinds[i] = classifiedKind;
-                        if (classifiedKind == KIND_INVISIBLE_PASS) {
-                            untintedArgb[i] = 0;
-                            tintKinds[i] = TINT_NONE;
-                        } else {
-                            untintedArgb[i] = resolveUntintedBlockArgb(name, null, null);
-                            byte tk = resolveBlockTintKind(name, null, null);
-                            tintKinds[i] = tk;
-                            if (tk != TINT_NONE) {
-                                needsBiomes = true;
-                            }
+                        ResolvedBlockMeta meta = resolveBlockMeta(name);
+                        kinds[i] = meta.kind;
+                        untintedArgb[i] = meta.untintedArgb;
+                        tintKinds[i] = meta.tintKind;
+                        emissions[i] = meta.emission;
+                        if (meta.tintKind != TINT_NONE) {
+                            needsBiomes = true;
                         }
-                        emissions[i] = resolveBlockNameEmission(name);
                     }
                 }
 
@@ -5630,11 +5905,16 @@ public final class CaveTextureManager {
                             }
                         }
                     }
-                    if (!slicedThisRun
-                            && asyncTarget.hasContent()
+                    if (asyncTarget.hasContent()
                             && asyncTarget.dimensionResourceId.equals(currentDimensionId())
                             && !asyncTarget.isClosed()) {
-                        CaveTextureManager.getInstance().markRegionTextureDirty(dirtyLayerY, rx, rz);
+                        if (!slicedThisRun) {
+                            CaveTextureManager.getInstance().markRegionTextureDirty(dirtyLayerY, rx, rz);
+                        } else {
+                            // Bump contentRevision so MapRenderer re-polls peekPageRegion()
+                            // for any visible page whose strip finished after an earlier empty poll.
+                            CaveTextureManager.getInstance().contentRevision.incrementAndGet();
+                        }
                     }
                 } finally {
                     asyncTarget.markLoaded();
@@ -5649,17 +5929,36 @@ public final class CaveTextureManager {
         }
 
         private void trimCompatRegions() {
-            while (regions.size() > MAX_COMPAT_REGIONS) {
-                var iterator = regions.entrySet().iterator();
-                if (!iterator.hasNext()) break;
-                RegionHolder holder = iterator.next().getValue();
-                iterator.remove();
-                if (holder.region.isDirty() && holder.region.hasContent()) {
-                    holder.region.setDirty(false);
-                    CaveRegion toSave = holder.region;
+            final int activeBand = activeLayerY == Integer.MIN_VALUE
+                    ? Integer.MIN_VALUE
+                    : CaveLayerBand.key(CaveView.LAYERED, activeLayerY);
+            int maxCompat = effectiveMaxCompatRegions();
+            while (regions.size() > maxCompat) {
+                String victimKey = null;
+                RegionHolder victimHolder = null;
+                // Prefer evicting inactive-band regions first so switching Y layers at far zoom
+                // never closes and re-slices regions currently needed for the active layer.
+                for (var entry : regions.entrySet()) {
+                    if (entry.getValue().region.band != activeBand) {
+                        victimKey = entry.getKey();
+                        victimHolder = entry.getValue();
+                        break;
+                    }
+                }
+                if (victimKey == null) {
+                    var iterator = regions.entrySet().iterator();
+                    if (!iterator.hasNext()) break;
+                    var first = iterator.next();
+                    victimKey = first.getKey();
+                    victimHolder = first.getValue();
+                }
+                regions.remove(victimKey);
+                if (victimHolder.region.isDirty() && victimHolder.region.hasContent()) {
+                    victimHolder.region.setDirty(false);
+                    CaveRegion toSave = victimHolder.region;
                     diskExecutor.execute(() -> saveRegionToDisk(toSave, toSave.band, toSave.rx, toSave.rz));
                 }
-                holder.region.close();
+                victimHolder.region.close();
             }
         }
 
@@ -5710,9 +6009,9 @@ public final class CaveTextureManager {
             public final DimensionMapProfile dimensionProfile;
             private final long generation;
             private final int[] pixels = new int[512 * 512];
-            private final short[] heights = new short[512 * 512];
-            private final short[] blockIds = new short[512 * 512];
-            private final byte[] biomeIds = new byte[512 * 512];
+            private short[] heights;
+            private short[] blockIds;
+            private byte[] biomeIds;
             private final List<String> blockPalette = new ArrayList<>();
             private final Map<String, Short> blockIndex = new HashMap<>();
             private final List<String> biomePalette = new ArrayList<>();
@@ -5765,7 +6064,6 @@ public final class CaveTextureManager {
                 this.mcaDir = mcaDir;
                 this.dimensionProfile = dimensionProfile != null
                         ? dimensionProfile : DimensionMapProfile.fallback(this.dimensionResourceId);
-                Arrays.fill(this.heights, NO_SURFACE);
                 Arrays.fill(this.writtenChunkLayerY, UNWRITTEN_LAYER);
             }
 
@@ -5871,9 +6169,70 @@ public final class CaveTextureManager {
             public void unlock() { lock.unlock(); }
             public void close() { closed = true; }
             public int[] getPixelsDirect() { return pixels; }
-            public short[] getHeightsDirect() { return heights; }
-            public short[] getBlockIdsDirect() { return blockIds; }
-            public byte[] getBiomeIdsDirect() { return biomeIds; }
+            public short[] getHeightsOrNull() { return heights; }
+            public short[] getBlockIdsOrNull() { return blockIds; }
+            public byte[] getBiomeIdsOrNull() { return biomeIds; }
+
+            public short[] ensureHeightsLocked() {
+                if (heights == null) {
+                    heights = new short[512 * 512];
+                    Arrays.fill(heights, NO_SURFACE);
+                }
+                return heights;
+            }
+
+            public short[] ensureBlockIdsLocked() {
+                if (blockIds == null) {
+                    blockIds = new short[512 * 512];
+                }
+                return blockIds;
+            }
+
+            public byte[] ensureBiomeIdsLocked() {
+                if (biomeIds == null) {
+                    biomeIds = new byte[512 * 512];
+                }
+                return biomeIds;
+            }
+
+            public short[] getHeightsDirect() {
+                lock.lock();
+                try { return ensureHeightsLocked(); }
+                finally { lock.unlock(); }
+            }
+
+            public short[] getBlockIdsDirect() {
+                lock.lock();
+                try { return ensureBlockIdsLocked(); }
+                finally { lock.unlock(); }
+            }
+
+            public byte[] getBiomeIdsDirect() {
+                lock.lock();
+                try { return ensureBiomeIdsLocked(); }
+                finally { lock.unlock(); }
+            }
+
+            /**
+             * Drops the 1.25 MiB raw metadata arrays (heights, blockIds, biomeIds) and palettes
+             * once this region is clean on disk and idle, keeping only pixels (1 MiB) for fast redraws.
+             */
+            public void compactMetadataIfClean() {
+                if (dirty || ioRunning.get() || anvilSlicing.get()) return;
+                if (!lock.tryLock()) return;
+                try {
+                    if (dirty || ioRunning.get() || anvilSlicing.get()) return;
+                    heights = null;
+                    blockIds = null;
+                    biomeIds = null;
+                    blockPalette.clear();
+                    blockIndex.clear();
+                    biomePalette.clear();
+                    biomeIndex.clear();
+                } finally {
+                    lock.unlock();
+                }
+            }
 
             short getOrAddBlockIndexLocked(String blockId) {
                 if (blockId == null || blockId.isBlank() || "minecraft:air".equals(blockId)) return 0;
@@ -5953,7 +6312,7 @@ public final class CaveTextureManager {
                         if (!livePixels.get(i) && pixels[i] == 0 && source[i] != 0) {
                             pixels[i] = source[i];
                             if (sourceHeights != null && i < sourceHeights.length) {
-                                heights[i] = sourceHeights[i];
+                                ensureHeightsLocked()[i] = sourceHeights[i];
                             }
                             int px = i & 511;
                             int pz = i >>> 9;
@@ -5975,13 +6334,14 @@ public final class CaveTextureManager {
 
             public int getHeight(int px, int pz) {
                 lock.lock();
-                try { return heights[pz * 512 + px]; }
+                try { return heights != null ? heights[pz * 512 + px] : NO_SURFACE; }
                 finally { lock.unlock(); }
             }
 
             public String getBlockId(int px, int pz) {
                 lock.lock();
                 try {
+                    if (blockIds == null) return null;
                     int idx = blockIds[pz * 512 + px] & 0xFFFF;
                     if (idx <= 0 || idx > blockPalette.size()) return null;
                     return blockPalette.get(idx - 1);
@@ -5993,6 +6353,7 @@ public final class CaveTextureManager {
             public String getBiomeId(int px, int pz) {
                 lock.lock();
                 try {
+                    if (biomeIds == null) return null;
                     int idx = biomeIds[pz * 512 + px] & 0xFF;
                     if (idx <= 0 || idx > biomePalette.size()) return null;
                     return biomePalette.get(idx - 1);
@@ -6034,6 +6395,9 @@ public final class CaveTextureManager {
                     int basePz = czInRegion << 4;
                     boolean anyChanged = false;
                     boolean chunkHasContent = false;
+                    short[] localHeights = ensureHeightsLocked();
+                    short[] localBlockIds = chunkBlockIds != null ? ensureBlockIdsLocked() : blockIds;
+                    byte[] localBiomeIds = chunkBiomeIds != null ? ensureBiomeIdsLocked() : biomeIds;
 
                     for (int lz = 0; lz < 16; lz++) {
                         int rowOffset = (basePz + lz) * 512 + basePx;
@@ -6050,19 +6414,19 @@ public final class CaveTextureManager {
                                 livePixels.set(index);
                                 chunkHasContent = true;
                                 if (chunkBlockIds != null && p < chunkBlockIds.length) {
-                                    blockIds[index] = getOrAddBlockIndexLocked(chunkBlockIds[p]);
+                                    localBlockIds[index] = getOrAddBlockIndexLocked(chunkBlockIds[p]);
                                 }
                                 if (chunkBiomeIds != null && p < chunkBiomeIds.length) {
-                                    biomeIds[index] = getOrAddBiomeIndexLocked(chunkBiomeIds[p]);
+                                    localBiomeIds[index] = getOrAddBiomeIndexLocked(chunkBiomeIds[p]);
                                 }
                             } else {
                                 livePixels.clear(index);
-                                blockIds[index] = 0;
-                                biomeIds[index] = 0;
+                                if (localBlockIds != null) localBlockIds[index] = 0;
+                                if (localBiomeIds != null) localBiomeIds[index] = 0;
                             }
-                            if (pixels[index] != abgrColor || heights[index] != clampedHeight) {
+                            if (pixels[index] != abgrColor || localHeights[index] != clampedHeight) {
                                 pixels[index] = abgrColor;
-                                heights[index] = clampedHeight;
+                                localHeights[index] = clampedHeight;
                                 anyChanged = true;
                             }
                         }
@@ -6115,24 +6479,25 @@ public final class CaveTextureManager {
                     } else if (abgrColor == 0) {
                         livePixels.clear(index);
                     }
+                    short[] localHeights = ensureHeightsLocked();
                     if (abgrColor != 0) {
                         hasContent = true;
                         loaded = true;
                         pageContentMask |= (1L << (((pz >> 6) << 3) | (px >> 6)));
                         if (blockId != null) {
-                            blockIds[index] = getOrAddBlockIndexLocked(blockId);
+                            ensureBlockIdsLocked()[index] = getOrAddBlockIndexLocked(blockId);
                         }
                         if (biomeId != null) {
-                            biomeIds[index] = getOrAddBiomeIndexLocked(biomeId);
+                            ensureBiomeIdsLocked()[index] = getOrAddBiomeIndexLocked(biomeId);
                         }
                     } else {
-                        blockIds[index] = 0;
-                        biomeIds[index] = 0;
+                        if (blockIds != null) blockIds[index] = 0;
+                        if (biomeIds != null) biomeIds[index] = 0;
                     }
                     boolean colorChanged = pixels[index] != abgrColor;
-                    boolean heightChanged = heights[index] != clampedHeight;
+                    boolean heightChanged = localHeights[index] != clampedHeight;
                     pixels[index] = abgrColor;
-                    heights[index] = clampedHeight;
+                    localHeights[index] = clampedHeight;
                     if (colorChanged || heightChanged) {
                         dirty = true;
                     }

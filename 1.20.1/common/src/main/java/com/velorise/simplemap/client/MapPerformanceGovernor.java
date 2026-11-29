@@ -436,7 +436,7 @@ public final class MapPerformanceGovernor {
         return new ObservationProfile(mutationColumnBudget, mutationChunkBudget,
                 mutationBudget,
                 movingFast ? 0.80 : 1.0,
-                40_000_000L, 50_000_000L,
+                80_000_000L, 50_000_000L,
                 true, true, !movingFast, true, !movingFast);
     }
 

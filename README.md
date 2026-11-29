@@ -121,5 +121,10 @@ When launched via any of the debug scripts:
 
 ---
 
+## Development Note
+This project uses AI-assisted development tools to help speed up implementation, debugging, and multi-version/multi-loader porting. All features, architectural decisions, and releases are reviewed and manually tested in-game by the author.
+
+---
+
 ## 📄 License
 Licensed under the [MIT License](LICENSE).

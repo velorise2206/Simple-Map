@@ -1684,13 +1684,15 @@ public class MapRenderer {
                             }
                             continue;
                         }
-                        if (!traversalBudget.emitQuad()) return;
-                        if (collectCaveLeaf(builder, source, pageX, pageZ, scale,
-                                drawnRegions,
-                                MapRenderPlan.PHASE_L1_EXACT_UNDERLAY)) {
-                            continue;
+                        if (scale >= 0.125f) {
+                            if (!traversalBudget.emitQuad()) return;
+                            if (collectCaveLeaf(builder, source, pageX, pageZ, scale,
+                                    drawnRegions,
+                                    MapRenderPlan.PHASE_L1_EXACT_UNDERLAY)) {
+                                continue;
+                            }
+                            traversalBudget.refundQuad();
                         }
-                        traversalBudget.refundQuad();
                         CaveAtlasRegion fallback = (branch != null && branch.childKnown(childIndex))
                                 ? branch : ancestor;
                         if (fallback != null && traversalBudget.emitQuad()) {

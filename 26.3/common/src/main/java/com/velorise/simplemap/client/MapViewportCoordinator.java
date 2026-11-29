@@ -522,9 +522,8 @@ public final class MapViewportCoordinator {
             if (full) {
                 publication.requestFullCave(focus);
             } else if (cave) {
-                // Layer publication remains zoom-paced, but it is drained only once.
-                long uploadInterval = layerUploadIntervalNanos(fullscreen.scale);
-                if (now - lastLayerUploadRun >= uploadInterval) {
+                long uploadInterval = focus ? 0L : layerUploadIntervalNanos(fullscreen.scale);
+                if (uploadInterval == 0L || now - lastLayerUploadRun >= uploadInterval) {
                     lastLayerUploadRun = now;
                     publication.requestLayeredCave(focus);
                 }
