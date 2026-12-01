@@ -106,4 +106,35 @@ public final class MapUiIcons {
                 drawWidth, drawHeight,
                 icon.width, icon.height, ATLAS_SIZE, ATLAS_SIZE, argb);
     }
+
+    /**
+     * Draws the dynamic layered-cave icon (Option A: fills CAVE_OFF from the bottom up
+     * inside the hollow CAVE_ON frame according to the current Y slice ratio).
+     */
+    public static void drawCaveLayeredScaled(net.minecraft.client.gui.GuiGraphicsExtractor graphics,
+            int centerX, int centerY, boolean enabled, float scale, float fillRatio) {
+        float safeScale = Math.max(0.25f, Math.min(2.0f, scale));
+        int drawWidth = Math.max(1, Math.round(Icon.CAVE_ON.width * safeScale));
+        int drawHeight = Math.max(1, Math.round(Icon.CAVE_ON.height * safeScale));
+        int drawX = centerX - drawWidth / 2;
+        int drawY = centerY - drawHeight / 2;
+        float clamped = Math.max(0.0f, Math.min(1.0f, fillRatio));
+        int minFillH = 2;
+        int maxFillH = Icon.CAVE_OFF.height - 2;
+        int srcFillH = minFillH + Math.round(clamped * (maxFillH - minFillH));
+        int srcOffsetY = Icon.CAVE_OFF.height - srcFillH;
+        int dstFillH = Math.max(1, Math.round(srcFillH * safeScale));
+        int dstOffsetY = drawHeight - dstFillH;
+        float alpha = enabled ? 1.0f : 0.42f;
+        int argb = ((Math.round(alpha * 255.0f) & 0xFF) << 24) | 0x00FFFFFF;
+        graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, ATLAS,
+                drawX, drawY, (float) Icon.CAVE_ON.u, (float) Icon.CAVE_ON.v,
+                drawWidth, drawHeight, Icon.CAVE_ON.width, Icon.CAVE_ON.height,
+                ATLAS_SIZE, ATLAS_SIZE, argb);
+        graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, ATLAS,
+                drawX, drawY + dstOffsetY,
+                (float) Icon.CAVE_OFF.u, (float) (Icon.CAVE_OFF.v + srcOffsetY),
+                drawWidth, dstFillH, Icon.CAVE_OFF.width, srcFillH,
+                ATLAS_SIZE, ATLAS_SIZE, argb);
+    }
 }

@@ -1083,18 +1083,43 @@ public class MapScreen extends Screen {
                     case 2 -> MapUiIcons.Icon.MOON;
                     default -> MapUiIcons.Icon.SUN;
                 };
-            } else if (icon == MapUiIcons.Icon.CAVE_ON || icon == MapUiIcons.Icon.CAVE_OFF) {
-                // The hollow cave icon means cave view is active; the solid icon means OFF.
-                displayedIcon = CaveMode.getCaveType(Minecraft.getInstance()) == CaveMode.CaveType.OFF
-                        ? MapUiIcons.Icon.CAVE_OFF
-                        : MapUiIcons.Icon.CAVE_ON;
+            }
+            boolean drawDynamicLayeredCave = false;
+            float caveFillRatio = 0.5f;
+            if (icon == MapUiIcons.Icon.CAVE_ON || icon == MapUiIcons.Icon.CAVE_OFF) {
+                Minecraft mc = Minecraft.getInstance();
+                CaveMode.CaveType caveType = CaveMode.getCaveType(mc);
+                if (MapConfig.getEffectiveCaveMapMode() == 0 || caveType == CaveMode.CaveType.OFF) {
+                    displayedIcon = MapUiIcons.Icon.CAVE_OFF;
+                } else if (caveType == CaveMode.CaveType.FULL) {
+                    displayedIcon = MapUiIcons.Icon.CAVE_ON;
+                } else {
+                    drawDynamicLayeredCave = true;
+                    DimensionMapProfile profile = MapManager.getInstance().getCurrentDimensionProfile();
+                    boolean hasCeiling = profile != null ? profile.hasCeiling()
+                            : (mc.level != null && mc.level.dimensionType().hasCeiling());
+                    int minY = profile != null ? profile.minY() : (mc.level != null ? mc.level.getMinBuildHeight() : -64);
+                    int maxY = profile != null ? profile.maxY() : (mc.level != null ? (mc.level.getMaxBuildHeight() - 1) : 319);
+                    int effectiveMaxY = hasCeiling
+                            ? Math.min(122, maxY)
+                            : Math.min(maxY, minY + Math.max(128, (maxY - minY) / 2));
+                    int topY = CaveMode.getSelectedTopY(mc);
+                    int span = Math.max(1, effectiveMaxY - minY);
+                    caveFillRatio = Math.max(0.0f, Math.min(1.0f, (topY - minY) / (float) span));
+                }
             }
             if (isHoveredOrFocused()) {
                 graphics.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), 0x12FFFFFF);
             }
-            MapUiIcons.drawScaled(graphics, displayedIcon,
-                    getX() + getWidth() / 2, getY() + getHeight() / 2,
-                    active, TOOLBAR_ICON_SCALE);
+            if (drawDynamicLayeredCave) {
+                MapUiIcons.drawCaveLayeredScaled(graphics,
+                        getX() + getWidth() / 2, getY() + getHeight() / 2,
+                        active, TOOLBAR_ICON_SCALE, caveFillRatio);
+            } else {
+                MapUiIcons.drawScaled(graphics, displayedIcon,
+                        getX() + getWidth() / 2, getY() + getHeight() / 2,
+                        active, TOOLBAR_ICON_SCALE);
+            }
         }
     }
 
