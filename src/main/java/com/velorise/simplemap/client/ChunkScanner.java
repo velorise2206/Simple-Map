@@ -2167,22 +2167,45 @@ public class ChunkScanner {
             // 4. Water column encountered below air: walk down to solid basin floor.
             if (state.getFluidState().is(net.minecraft.tags.FluidTags.WATER)) {
                 int waterSurfaceY = y;
-                WaterFloor floor = resolveWaterFloor(level, chunk, colorPos, waterSurfaceY, minimumY);
+                // When Layered Cave starts slicing mid-water (e.g. Top Y = 54 inside a Y = 62 ocean),
+                // walk up to the real water surface so depth and skylight match SCVR projection seamlessly.
+                if (!fullView && !passedSolidRoof && y == scanMaximum) {
+                    int maxWaterTop = Math.min(level.getMaxY(), y + 48);
+                    for (int wy = y + 1; wy <= maxWaterTop; wy++) {
+                        BlockState above = null;
+                        if (sections != null) {
+                            int sIdx = (wy - minimumY) >> 4;
+                            if (sIdx >= 0 && sIdx < sections.length) {
+                                LevelChunkSection sec = sections[sIdx];
+                                above = (sec == null || sec.hasOnlyAir()) ? null : sec.getBlockState(localX, wy & 15, localZ);
+                            }
+                        } else {
+                            probePos.setY(wy);
+                            above = chunk != null ? chunk.getBlockState(probePos) : level.getBlockState(probePos);
+                        }
+                        if (above == null || !above.getFluidState().is(net.minecraft.tags.FluidTags.WATER)) {
+                            break;
+                        }
+                        waterSurfaceY = wy;
+                    }
+                }
+                int extraDepthAboveSlice = waterSurfaceY - y;
+                WaterFloor floor = resolveWaterFloor(level, chunk, colorPos, y, minimumY);
                 BlockState colorState;
                 int floorY;
                 int waterDepth;
                 boolean waterCoveredFloor;
                 if (floor == null) {
-                    colorPos.setY(waterSurfaceY);
+                    colorPos.setY(y);
                     colorState = state;
-                    floorY = waterSurfaceY;
-                    waterDepth = 1;
+                    floorY = y;
+                    waterDepth = 1 + extraDepthAboveSlice;
                     waterCoveredFloor = false;
                 } else {
                     floorY = floor.y();
                     colorPos.setY(floorY);
                     colorState = floor.state();
-                    waterDepth = floor.depth();
+                    waterDepth = floor.depth() + extraDepthAboveSlice;
                     waterCoveredFloor = true;
                 }
                 int baseColor = getCaveBlockColor(level, chunk, colorPos, colorState);

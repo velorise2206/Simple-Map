@@ -5192,8 +5192,9 @@ public final class CaveTextureManager {
 
                         // 4. Water column inside cave or surface layer (underair == true): resolve down to basin floor.
                         if (kind == DecodedSection.KIND_WATER) {
+                            boolean slicedMidWater = !isFullCave && !passedSolidRoof && y == scanMaximum;
                             resolveWaterColumn(sectionArray, rawSectionTags, sectionDecoded, level, minSecY, secSpan, lx, lz, y, maxBuildY, waterFloorMinimum,
-                                    exposedToSky, hasSkyLight && !isFullCave, regionHeights, regionRawColors, regionKinds,
+                                    exposedToSky, hasSkyLight && !isFullCave, slicedMidWater, regionHeights, regionRawColors, regionKinds,
                                     regionBlockLights, regionSkyLights, regionBlockIds, regionBiomeIds,
                                     localBlockPalette, localBlockMap, localBiomePalette, localBiomeMap, regIdx);
                             chunkHadContent = true;
@@ -5305,13 +5306,27 @@ public final class CaveTextureManager {
         private static void resolveWaterColumn(DecodedSection[] sectionArray, RawAnvilSection[] rawSectionTags,
                 boolean[] sectionDecoded, Level level, int minSecY, int secSpan, int lx, int lz,
                 int waterSurfaceY, int maxBuildY, int scanMinimum, boolean exposedToSky, boolean sampleSkyLight,
+                boolean slicedMidWater,
                 short[] regionHeights, int[] regionRawColors, byte[] regionKinds,
                 byte[] regionBlockLights, byte[] regionSkyLights, short[] regionBlockIds, byte[] regionBiomeIds,
                 List<String> localBlockPalette, Map<String, Short> localBlockMap,
                 List<String> localBiomePalette, Map<String, Byte> localBiomeMap, int regIdx) {
+            int actualWaterTopY = waterSurfaceY;
+            if (slicedMidWater) {
+                int maxWaterTop = Math.min(maxBuildY, waterSurfaceY + 48);
+                for (int wy = waterSurfaceY + 1; wy <= maxWaterTop; wy++) {
+                    DecodedSection upSec = getOrDecodeSection(sectionArray, rawSectionTags, sectionDecoded,
+                            (wy >> 4) - minSecY, secSpan, level);
+                    int uk = (upSec == null) ? DecodedSection.KIND_AIR : upSec.getKind(lx, wy & 15, lz);
+                    if (uk != DecodedSection.KIND_WATER) {
+                        break;
+                    }
+                    actualWaterTopY = wy;
+                }
+            }
             int floorY = CaveRegion.NO_SURFACE;
             int floorRawColor = 0;
-            int depth = 1;
+            int depth = 1 + (actualWaterTopY - waterSurfaceY);
             String floorBlockName = "minecraft:water";
 
             int surfSecIdx = (waterSurfaceY >> 4) - minSecY;
@@ -5351,7 +5366,7 @@ public final class CaveTextureManager {
 
             int waterBlended = blendCaveWater(floorRawColor, depth, waterTintArgb);
 
-            int lightY = Math.min(maxBuildY, waterSurfaceY + 1);
+            int lightY = Math.min(maxBuildY, actualWaterTopY + 1);
             int lightSecY = lightY >> 4;
             int lightSecIdx = lightSecY - minSecY;
             DecodedSection lightSec = getOrDecodeSection(sectionArray, rawSectionTags, sectionDecoded, lightSecIdx, secSpan, level);
