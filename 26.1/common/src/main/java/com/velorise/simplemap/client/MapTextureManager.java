@@ -193,6 +193,16 @@ public class MapTextureManager {
     private int renderBatchDepth;
     /** Monotonic render batch epoch used to protect the current/previous frame. */
     private long renderEpoch;
+    private volatile long minimapVisibleEpoch;
+    private volatile int minimapVisibleMinPageX;
+    private volatile int minimapVisibleMaxPageX;
+    private volatile int minimapVisibleMinPageZ;
+    private volatile int minimapVisibleMaxPageZ;
+    private volatile long fullscreenVisibleEpoch;
+    private volatile int fullscreenVisibleMinPageX;
+    private volatile int fullscreenVisibleMaxPageX;
+    private volatile int fullscreenVisibleMinPageZ;
+    private volatile int fullscreenVisibleMaxPageZ;
     private final Map<String, Integer> blockColorsCache = new ConcurrentHashMap<>();
     private final Map<String, Integer> vanillaBlockColorsCache = new ConcurrentHashMap<>();
     private final Map<String, BlockTintPolicy> tintPolicyCache = new ConcurrentHashMap<>();
@@ -2224,9 +2234,47 @@ public class MapTextureManager {
                 || lane == MapRequestLane.FULLSCREEN;
     }
 
+    public void markVisiblePageWindow(boolean isMinimap,
+            int minGlobalPageX, int maxGlobalPageX,
+            int minGlobalPageZ, int maxGlobalPageZ) {
+        if (isMinimap) {
+            minimapVisibleMinPageX = minGlobalPageX;
+            minimapVisibleMaxPageX = maxGlobalPageX;
+            minimapVisibleMinPageZ = minGlobalPageZ;
+            minimapVisibleMaxPageZ = maxGlobalPageZ;
+            minimapVisibleEpoch = renderEpoch;
+        } else {
+            fullscreenVisibleMinPageX = minGlobalPageX;
+            fullscreenVisibleMaxPageX = maxGlobalPageX;
+            fullscreenVisibleMinPageZ = minGlobalPageZ;
+            fullscreenVisibleMaxPageZ = maxGlobalPageZ;
+            fullscreenVisibleEpoch = renderEpoch;
+        }
+    }
+
     private boolean isRecentlyRenderVisible(PageTextureInfo page) {
-        return page != null && page.lastVisibleRenderEpoch > 0L
-                && renderEpoch - page.lastVisibleRenderEpoch <= 1L;
+        if (page == null) return false;
+        if (page.lastVisibleRenderEpoch > 0L
+                && renderEpoch - page.lastVisibleRenderEpoch <= 1L) {
+            return true;
+        }
+        boolean minimapActive = minimapVisibleEpoch > 0L
+                && renderEpoch - minimapVisibleEpoch <= 4L;
+        boolean fullscreenActive = fullscreenVisibleEpoch > 0L
+                && renderEpoch - fullscreenVisibleEpoch <= 4L;
+        if (!minimapActive && !fullscreenActive) return false;
+        PageAddress addr = parsePageKey(page.key);
+        if (addr == null) return false;
+        int gpx = addr.regionX() * MapPageLayout.PAGES_PER_REGION + addr.pageX();
+        int gpz = addr.regionZ() * MapPageLayout.PAGES_PER_REGION + addr.pageZ();
+        if (minimapActive
+                && gpx >= minimapVisibleMinPageX && gpx <= minimapVisibleMaxPageX
+                && gpz >= minimapVisibleMinPageZ && gpz <= minimapVisibleMaxPageZ) {
+            return true;
+        }
+        return fullscreenActive
+                && gpx >= fullscreenVisibleMinPageX && gpx <= fullscreenVisibleMaxPageX
+                && gpz >= fullscreenVisibleMinPageZ && gpz <= fullscreenVisibleMaxPageZ;
     }
 
     private boolean hasActiveForegroundDemand(String leafKey, long nowMs) {

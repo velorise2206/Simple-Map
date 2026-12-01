@@ -77,13 +77,16 @@ public final class MapRenderPlan {
      * eviction are resolved at replay time without rebuilding world geometry.
      */
     private final boolean logicalExactCoverage;
+    private final int originX;
+    private final int originZ;
 
     private MapRenderPlan(List<Batch> baseBatches, List<Batch> glowBatches,
             MapGpuInstancePlan instancePlan,
             int[] basePhases, int[] glowPhases,
             long[] pendingRegions, MapDrawResult result,
             long topologyRevision, long builtAtNanos,
-            int quadCount, int batchCount, boolean logicalExactCoverage) {
+            int quadCount, int batchCount, boolean logicalExactCoverage,
+            int originX, int originZ) {
         this.baseBatches = baseBatches;
         this.glowBatches = glowBatches;
         this.instancePlan = instancePlan;
@@ -96,6 +99,16 @@ public final class MapRenderPlan {
         this.quadCount = quadCount;
         this.batchCount = batchCount;
         this.logicalExactCoverage = logicalExactCoverage;
+        this.originX = originX;
+        this.originZ = originZ;
+    }
+
+    public int originX() {
+        return originX;
+    }
+
+    public int originZ() {
+        return originZ;
     }
 
     void drawBase(GuiGraphics graphics) {
@@ -219,6 +232,17 @@ public final class MapRenderPlan {
         private int branchNodes;
         private int legacyFallbacks;
         private boolean logicalExactCoverage;
+        private final int originX;
+        private final int originZ;
+
+        Builder() {
+            this(0, 0);
+        }
+
+        Builder(int originX, int originZ) {
+            this.originX = originX;
+            this.originZ = originZ;
+        }
 
         boolean add(Identifier texture, int phase,
                 int x, int y, int width, int height,
@@ -236,7 +260,7 @@ public final class MapRenderPlan {
             float v0 = (v + insetV) * inverseHeight;
             float u1 = (u + uWidth - insetU) * inverseWidth;
             float v1 = (v + vHeight - insetV) * inverseHeight;
-            quads.add(new Quad(texture, phase, x, y, width, height,
+            quads.add(new Quad(texture, phase, x - originX, y - originZ, width, height,
                     u0, v0, u1, v1));
             return true;
         }
@@ -253,7 +277,7 @@ public final class MapRenderPlan {
                 int requiredCoverageMask) {
             if (key == null || width <= 0 || height <= 0
                     || quads.size() + instanceCount >= MAX_QUADS) return false;
-            boolean added = instances.add(key, phase, x, y, width, height,
+            boolean added = instances.add(key, phase, x - originX, y - originZ, width, height,
                     localU0, localV0, localU1, localV1,
                     requiredCoverageMask);
             if (added) instanceCount++;
@@ -392,7 +416,7 @@ public final class MapRenderPlan {
                     topologyRevision, System.nanoTime(),
                     quads.size() + instancePlan.size(),
                     base.size() + glow.size() + (instancePlan.size() == 0 ? 0 : 1),
-                    logicalExactCoverage);
+                    logicalExactCoverage, originX, originZ);
         }
 
         private static int[] collectPhases(List<Batch> batches,

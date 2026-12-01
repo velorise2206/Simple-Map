@@ -316,16 +316,18 @@ public final class CircularMinimapFbo {
             float cos, float sin, float brightness, float alpha, float z) {
         int[] phases = glow ? plan.glowPhases() : plan.basePhases();
         if (phases == null || phases.length == 0) return;
+        double relCenterX = centerX - plan.originX();
+        double relCenterZ = centerZ - plan.originZ();
         GpuPageTable.MapGpuInstancePlan instancePlan = plan.instancePlan();
         List<MapRenderPlan.Batch> batches = glow ? plan.glowBatches() : plan.baseBatches();
         for (int phase : phases) {
             if (instancePlan != null) {
                 emitInstancePhase(bb, instancePlan, pageTable, mc, phase,
-                        centerX, centerZ, effectiveScale, cos, sin, brightness, alpha, z);
+                        relCenterX, relCenterZ, effectiveScale, cos, sin, brightness, alpha, z);
             }
             if (batches != null && !batches.isEmpty()) {
                 emitBatchPhase(bb, batches, mc, phase,
-                        centerX, centerZ, effectiveScale, cos, sin, brightness, alpha, z);
+                        relCenterX, relCenterZ, effectiveScale, cos, sin, brightness, alpha, z);
             }
         }
     }

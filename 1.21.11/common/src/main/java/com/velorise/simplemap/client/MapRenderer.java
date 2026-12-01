@@ -250,9 +250,11 @@ public class MapRenderer {
         guiGraphics.enableScissor(viewportX, viewportY,
                 viewportX + width, viewportY + height);
         try {
+            int anchorX = (int) (Math.floor(centerX / 512.0) * 512.0);
+            int anchorZ = (int) (Math.floor(centerZ / 512.0) * 512.0);
             poseStack.translate((float)(viewportX + width / 2.0), (float)(viewportY + height / 2.0));
             poseStack.scale((float)(scale), (float)(scale));
-            poseStack.translate((float)(-centerX), (float)(-centerZ));
+            poseStack.translate((float)(-(centerX - anchorX)), (float)(-(centerZ - anchorZ)));
 
             double halfW = (width / 2.0) / scale;
             double halfH = (height / 2.0) / scale;
@@ -264,13 +266,13 @@ public class MapRenderer {
             if (activePlan != null) {
                 drawLoadingIndicators(guiGraphics,
                         activePlan.plan().pendingRegions(), scale,
-                        caveMode, fullCaveView, caveLayerY);
+                        caveMode, fullCaveView, caveLayerY, anchorX, anchorZ);
             }
             drawMapOverlays(guiGraphics, mc, poseStack,
                     centerX - halfW, centerX + halfW,
                     centerZ - halfH, centerZ + halfH,
                     scale, false, mouseWorldX, mouseWorldZ,
-                    partialTick, 1.0f, true, drawPlayer);
+                    partialTick, 1.0f, true, drawPlayer, anchorX, anchorZ);
         } finally {
             guiGraphics.disableScissor();
             poseStack.popMatrix();
@@ -330,10 +332,12 @@ public class MapRenderer {
             poseStack.rotate((float) Math.toRadians(-playerYaw - 180.0f));
         }
 
+        int anchorX = (int) (Math.floor(centerX / 512.0) * 512.0);
+        int anchorZ = (int) (Math.floor(centerZ / 512.0) * 512.0);
         // - Scale according to zoom level
         poseStack.scale((float)(scale), (float)(scale));
-        // - Translate by the negative center coordinates in world space
-        poseStack.translate((float)(-centerX), (float)(-centerZ));
+        // - Translate by the camera-relative offset so float32 stays exact even at +/-30M
+        poseStack.translate((float)(-(centerX - anchorX)), (float)(-(centerZ - anchorZ)));
 
         // 4. Calculate bounds of visible world coordinates in the viewport
         // Expand bounds by sqrt(2) (1.415x) when rotated to prevent region clipping at
@@ -468,6 +472,11 @@ public class MapRenderer {
                     attentionPageX, attentionPageZ);
         }
         surfaceTextures.beginRenderBatch();
+        if (!caveMode) {
+            surfaceTextures.markVisiblePageWindow(isMinimap,
+                    minVisiblePageX, maxVisiblePageX,
+                    minVisiblePageZ, maxVisiblePageZ);
+        }
         overviewTextures.beginRenderBatch();
         caveTextures.beginRenderBatch();
         try {
@@ -639,8 +648,8 @@ public class MapRenderer {
              */
             try {
                 if (caveMode && !(isMinimap && MapConfig.minimapCircle)) {
-                    guiGraphics.fill(minRegionX * 512, minRegionZ * 512,
-                            (maxRegionX + 1) * 512, (maxRegionZ + 1) * 512,
+                    guiGraphics.fill(minRegionX * 512 - anchorX, minRegionZ * 512 - anchorZ,
+                            (maxRegionX + 1) * 512 - anchorX, (maxRegionZ + 1) * 512 - anchorZ,
                             0xFF080A0C);
                 }
                 // Flush the buffered cave backdrop/earlier GUI exactly once before
@@ -678,7 +687,7 @@ public class MapRenderer {
                         poseStack.rotate(rotRad);
                     }
                     poseStack.scale((float)(scale), (float)(scale));
-                    poseStack.translate((float)(-centerX), (float)(-centerZ));
+                    poseStack.translate((float)(-(centerX - anchorX)), (float)(-(centerZ - anchorZ)));
                 }
 
                 if (!renderedCircularFbo) {
@@ -688,17 +697,17 @@ public class MapRenderer {
                         baseTint = 0xFF000000 | (c << 16) | (c << 8) | c;
                     }
                     if (useFallbackPlan) {
-                        fallbackPlan.plan().drawBase(guiGraphics, baseTint);
+                        drawPlanBaseDeferred(guiGraphics, fallbackPlan.plan(), baseTint, anchorX, anchorZ);
                         if (!isMinimap) guiGraphics.nextStratum();
                     }
-                    cachedPlan.plan().drawBase(guiGraphics, baseTint);
+                    drawPlanBaseDeferred(guiGraphics, cachedPlan.plan(), baseTint, anchorX, anchorZ);
 
                     if (!caveMode && baseBrightness < 0.995f) {
                         int darkAlpha = Math.max(0, Math.min(220, Math.round((1.0f - baseBrightness) * 255.0f)));
                         if (darkAlpha > 0) {
                             if (!isMinimap) guiGraphics.nextStratum();
-                            guiGraphics.fill(minRegionX * 512, minRegionZ * 512,
-                                    (maxRegionX + 1) * 512, (maxRegionZ + 1) * 512,
+                            guiGraphics.fill(minRegionX * 512 - anchorX, minRegionZ * 512 - anchorZ,
+                                    (maxRegionX + 1) * 512 - anchorX, (maxRegionZ + 1) * 512 - anchorZ,
                                     darkAlpha << 24);
                         }
                     }
@@ -708,9 +717,9 @@ public class MapRenderer {
                         int glowTint = (glowAlpha << 24) | 0x00FFFFFF;
                         if (!isMinimap) guiGraphics.nextStratum();
                         if (useFallbackPlan && cachedPlan.plan().quadCount() == 0) {
-                            fallbackPlan.plan().drawGlow(guiGraphics, glowTint);
+                            drawPlanGlowDeferred(guiGraphics, fallbackPlan.plan(), glowTint, anchorX, anchorZ);
                         }
-                        cachedPlan.plan().drawGlow(guiGraphics, glowTint);
+                        drawPlanGlowDeferred(guiGraphics, cachedPlan.plan(), glowTint, anchorX, anchorZ);
                     }
                 }
             } finally {
@@ -721,7 +730,7 @@ public class MapRenderer {
             if (drawOverlayContent && !isMinimap) {
                 drawLoadingIndicators(guiGraphics,
                         cachedPlan.plan().pendingRegions(), scale,
-                        caveMode, fullCaveView, caveLayerY);
+                        caveMode, fullCaveView, caveLayerY, anchorX, anchorZ);
             }
             if (fallbackPlan != null) renderStats.accept(fallbackPlan.plan().result());
             renderStats.accept(cachedPlan.plan().result());
@@ -735,7 +744,7 @@ public class MapRenderer {
             drawMapOverlays(guiGraphics, mc, poseStack,
                     minX, maxX, minZ, maxZ, scale, isMinimap,
                     mouseWorldX, mouseWorldZ, partialTick,
-                    fixedOverlayScale, drawPinContent, drawPlayer);
+                    fixedOverlayScale, drawPinContent, drawPlayer, anchorX, anchorZ);
         }
 
         // 8. Disable scissor and pop pose
@@ -756,12 +765,42 @@ public class MapRenderer {
         }
     }
 
+    private static void drawPlanBaseDeferred(GuiGraphics guiGraphics,
+            MapRenderPlan plan, int tintColor, int anchorX, int anchorZ) {
+        int dx = plan.originX() - anchorX;
+        int dz = plan.originZ() - anchorZ;
+        if (dx == 0 && dz == 0) {
+            plan.drawBase(guiGraphics, tintColor);
+        } else {
+            var pose = guiGraphics.pose();
+            pose.pushMatrix();
+            pose.translate((float) dx, (float) dz);
+            plan.drawBase(guiGraphics, tintColor);
+            pose.popMatrix();
+        }
+    }
+
+    private static void drawPlanGlowDeferred(GuiGraphics guiGraphics,
+            MapRenderPlan plan, int tintColor, int anchorX, int anchorZ) {
+        int dx = plan.originX() - anchorX;
+        int dz = plan.originZ() - anchorZ;
+        if (dx == 0 && dz == 0) {
+            plan.drawGlow(guiGraphics, tintColor);
+        } else {
+            var pose = guiGraphics.pose();
+            pose.pushMatrix();
+            pose.translate((float) dx, (float) dz);
+            plan.drawGlow(guiGraphics, tintColor);
+            pose.popMatrix();
+        }
+    }
+
     private void drawMapOverlays(GuiGraphics guiGraphics, Minecraft mc,
             Matrix3x2fStack poseStack, double minX, double maxX,
             double minZ, double maxZ, float scale, boolean isMinimap,
             double mouseWorldX, double mouseWorldZ, float partialTick,
             float fixedOverlayScale, boolean drawPinContent,
-            boolean drawPlayer) {
+            boolean drawPlayer, int anchorX, int anchorZ) {
         // 6.5. Draw waypoints for the current dimension on the fullscreen map if enabled
         // (Minimap waypoints are rendered in screen space by MinimapRenderer like Pin)
         if (MapConfig.waypointsVisible && !isMinimap) {
@@ -772,7 +811,7 @@ public class MapRenderer {
                 double hoverRadius = waypointHitRadiusWorld(wp, scale);
                 boolean isHovered = Math.abs(mouseWorldX - wp.x) <= hoverRadius
                         && Math.abs(mouseWorldZ - wp.z) <= hoverRadius;
-                drawWaypointMarker(guiGraphics, wp, scale, false, isHovered);
+                drawWaypointMarker(guiGraphics, wp, scale, false, isHovered, anchorX, anchorZ);
             }
         }
 
@@ -804,9 +843,9 @@ public class MapRenderer {
                     for (int index = dots.firstIndex();
                             index <= dots.lastIndex(); index += dots.stride()) {
                         int bx = (int) Math.floor(
-                                PinNavigation.dotWorldX(route, index));
+                                PinNavigation.dotWorldX(route, index)) - anchorX;
                         int bz = (int) Math.floor(
-                                PinNavigation.dotWorldZ(route, index));
+                                PinNavigation.dotWorldZ(route, index)) - anchorZ;
                         guiGraphics.fill(bx, bz, bx + 1, bz + 1, lineColor);
                     }
                 }
@@ -819,7 +858,7 @@ public class MapRenderer {
                     MapConfig.pinWorldZ >= minZ && MapConfig.pinWorldZ <= maxZ) {
 
                 poseStack.pushMatrix();
-                poseStack.translate((float)(MapConfig.pinWorldX), (float)(MapConfig.pinWorldZ));
+                poseStack.translate((float)(MapConfig.pinWorldX - anchorX), (float)(MapConfig.pinWorldZ - anchorZ));
 
                 float baseFactor = isMinimap ? 1.0f : 2.0f;
                 float pinScaleFactor = (baseFactor / scale) * MapConfig.pinScale * fixedOverlayScale;
@@ -863,7 +902,7 @@ public class MapRenderer {
             float playerYaw = net.minecraft.util.Mth.rotLerp(partialTick, mc.player.yRotO, mc.player.getYRot())
                     + 180.0f;
 
-            drawPlayerMarker(guiGraphics, playerX, playerZ, playerYaw, scale, fixedOverlayScale);
+            drawPlayerMarker(guiGraphics, playerX - anchorX, playerZ - anchorZ, playerYaw, scale, fixedOverlayScale);
         }
 
     }
@@ -1169,7 +1208,9 @@ public class MapRenderer {
             MapOverviewTextureManager overviewTextures,
             CaveTextureManager caveTextures,
             MapRequestLane renderLane, long topologyRevision) {
-        MapRenderPlan.Builder builder = new MapRenderPlan.Builder();
+        int planOriginX = ((minRegionX + maxRegionX) >> 1) * 512;
+        int planOriginZ = ((minRegionZ + maxRegionZ) >> 1) * 512;
+        MapRenderPlan.Builder builder = new MapRenderPlan.Builder(planOriginX, planOriginZ);
         boolean pageTableCoverage = logicalExactCoverage
                 && !caveMode
                 && hierarchyLevel == 0
@@ -3192,7 +3233,8 @@ public class MapRenderer {
      */
     private void drawLoadingIndicators(GuiGraphics guiGraphics,
             long[] pendingRegions, float mapScale,
-            boolean caveMode, boolean fullCaveView, int caveLayerY) {
+            boolean caveMode, boolean fullCaveView, int caveLayerY,
+            int anchorX, int anchorZ) {
         if (pendingRegions == null || pendingRegions.length == 0
                 || mapScale <= 0.0f) return;
         int cellBlocks = 512;
@@ -3221,8 +3263,8 @@ public class MapRenderer {
             int cellX = (int) (packed >> 32);
             int cellZ = (int) packed;
             drawLoadingSpinner(guiGraphics,
-                    cellX + cellBlocks * 0.5,
-                    cellZ + cellBlocks * 0.5,
+                    cellX + cellBlocks * 0.5 - anchorX,
+                    cellZ + cellBlocks * 0.5 - anchorZ,
                     mapScale);
         }
     }
@@ -3393,13 +3435,13 @@ public class MapRenderer {
      * Draws a waypoint marker at the specified world coordinates.
      */
     private void drawWaypointMarker(GuiGraphics guiGraphics, Waypoint wp, float mapScale,
-            boolean isMinimap, boolean isHovered) {
+            boolean isMinimap, boolean isHovered, int anchorX, int anchorZ) {
         Minecraft mc = Minecraft.getInstance();
         Matrix3x2fStack poseStack = guiGraphics.pose();
         poseStack.pushMatrix();
 
         // Translate to the waypoint's position in world space
-        poseStack.translate((float)(wp.x), (float)(wp.z));
+        poseStack.translate((float)(wp.x - anchorX), (float)(wp.z - anchorZ));
 
         // Item icons are screen overlays anchored in world space. Compensating the
         // camera zoom keeps a 0.48x fullscreen icon visible instead of shrinking it
