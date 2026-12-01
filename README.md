@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/github/v/release/velorise2206/Simple-Map?label=Latest%20Release&color=brightgreen" alt="Latest Release" />
+  <img src="https://img.shields.io/github/v/tag/velorise2206/Simple-Map?label=Release&color=brightgreen" alt="Latest Release" />
   <img src="https://img.shields.io/badge/Minecraft-1.20.1%20%E2%80%A2%201.21.1%20%E2%80%A2%201.21.11%20%E2%80%A2%2026.1%E2%80%9326.3-blue" alt="Minecraft Versions" />
   <img src="https://img.shields.io/badge/Loaders-Fabric%20%7C%20NeoForge%20%7C%20Forge%20%7C%20Paper-orange" alt="Loaders" />
 </p>

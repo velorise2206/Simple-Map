@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [2.3.0] - 2026-12-01
+## [2.3.0] - Unreleased
 
 ### Added
 - **PNG Map Export**: Added an **Export PNG** toolbar button and right-click drag area selection (`Selection`, `Current View`, or `Full Map`) to export Surface or Cave maps as high-resolution PNG images (up to `8192×8192` px), with offline `.mca` region fallback for full-map surface exports.
