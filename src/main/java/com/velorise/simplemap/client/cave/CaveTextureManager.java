@@ -1924,7 +1924,7 @@ public final class CaveTextureManager {
             if (ratio >= 0.62D) return MAX_COMPAT_REGIONS_MODERATE;
             return MAX_COMPAT_REGIONS_COMFORT;
         }
-        private static final int SCDAT_MAGIC = 0x53434448; // 'SCDG' (canonical cave lighting + lava/water ceiling-penetration fix)
+        private static final int SCDAT_MAGIC = 0x53434449; // 'SCDI' (invalidate pre-patch14/16 stale cave skylight cache)
 
         private final AtomicLong ioTaskSequence = new AtomicLong(0L);
         private final ExecutorService diskExecutor = createCenterOutDiskExecutor();
