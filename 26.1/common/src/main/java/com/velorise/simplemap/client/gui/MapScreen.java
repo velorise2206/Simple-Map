@@ -228,12 +228,30 @@ public class MapScreen extends Screen {
     private Button waypointsToggleButton;
     private Button waypointListButton;
     private Button refreshMapButton;
+    private Button exportPngButton;
+    private Button chunkGridButton;
     private Button minimapConfigButton;
     private Button nightModeButton;
     private Button caveLayerModeButton;
     private Button dimensionSwitchButton;
     private EditBox caveYInputBox;
     private EditBox gotoCoordsInputBox;
+    private EditBox slimeSeedInputBox;
+    private boolean slimeSeedModalOpen = false;
+    private boolean exportModalOpen = false;
+    private MapPngExporter.ExportScope exportScope = MapPngExporter.ExportScope.VIEW;
+    private String exportStatusMessage = null;
+    private int exportStatusColor = 0xFF80CBC4;
+    private long exportStatusUntilNanos = 0L;
+    private boolean rightPressActive = false;
+    private boolean rightDragMoved = false;
+    private double rightPressStartX;
+    private double rightPressStartY;
+    private int selectionStartChunkX;
+    private int selectionStartChunkZ;
+    private int selectionEndChunkX;
+    private int selectionEndChunkZ;
+    private boolean hasChunkSelection = false;
     private int topCoordPanelLeft;
     private int topCoordPanelTop;
     private int topCoordPanelRight;
@@ -347,6 +365,18 @@ public class MapScreen extends Screen {
         });
         this.addRenderableWidget(refreshMapButton);
 
+        // Pos 6: Export PNG
+        exportPngButton = new PixelIconButton(0, 0, TOOLBAR_BUTTON_SIZE, TOOLBAR_BUTTON_SIZE, MapUiIcons.Icon.EXPORT_PNG, button -> {
+            openExportModal();
+        });
+        this.addRenderableWidget(exportPngButton);
+
+        // Pos 7: Chunk Grid / Slime Chunks
+        chunkGridButton = new PixelIconButton(0, 0, TOOLBAR_BUTTON_SIZE, TOOLBAR_BUTTON_SIZE, MapUiIcons.Icon.CHUNK_GRID, button -> {
+            handleChunkGridButtonPress();
+        });
+        this.addRenderableWidget(chunkGridButton);
+
         // Dimension Switcher (above Cave controls)
         dimensionSwitchButton = new PixelIconButton(0, 0, TOOLBAR_BUTTON_SIZE, TOOLBAR_BUTTON_SIZE,
                 MapUiIcons.Icon.DIMENSION_PORTAL, button -> cycleViewedDimension());
@@ -409,6 +439,13 @@ public class MapScreen extends Screen {
         gotoCoordsInputBox.active = false;
         this.addRenderableWidget(gotoCoordsInputBox);
 
+        slimeSeedInputBox = new EditBox(this.font, 0, 0, 212, 18, Component.literal("Slime Chunk Server Seed"));
+        slimeSeedInputBox.setMaxLength(128);
+        slimeSeedInputBox.setHint(Component.translatable("gui.simplemap.slime_seed.hint"));
+        slimeSeedInputBox.setVisible(false);
+        slimeSeedInputBox.active = false;
+        this.addWidget(slimeSeedInputBox);
+
         if (this.minecraft != null && !CaveMode.isActive(this.minecraft)) {
             MapManager.getInstance().ensureCeilingSurfaceRegionsBackfilled();
         }
@@ -418,7 +455,7 @@ public class MapScreen extends Screen {
 
     private void layoutToolbar() {
         Button[] buttons = { minimapConfigButton, waypointsToggleButton, waypointListButton,
-                nightModeButton, refreshMapButton };
+                nightModeButton, refreshMapButton, exportPngButton, chunkGridButton };
         toolbarStartX = TOOLBAR_MARGIN;
         toolbarStartY = TOOLBAR_MARGIN;
         toolbarStepY = TOOLBAR_BUTTON_SIZE + TOOLBAR_GAP;
@@ -445,6 +482,20 @@ public class MapScreen extends Screen {
                         Component.translatable(MapConfig.waypointsVisible ? "gui.simplemap.value.on" : "gui.simplemap.value.off"))));
         if (refreshMapButton != null) refreshMapButton.setTooltip(Tooltip.create(
                 Component.translatable("gui.simplemap.tooltip.refresh_map")));
+        if (exportPngButton != null) exportPngButton.setTooltip(Tooltip.create(
+                Component.translatable("gui.simplemap.tooltip.export_png")));
+        if (chunkGridButton != null) {
+            Component modeLabel = switch (MapConfig.chunkGridMode) {
+                case 1 -> Component.translatable("gui.simplemap.chunk_grid.grid");
+                case 2 -> Component.translatable("gui.simplemap.chunk_grid.slime");
+                default -> Component.translatable("gui.simplemap.value.off");
+            };
+            boolean isMp = this.minecraft != null
+                    && MapManager.getIntegratedServerOverworldSeed(this.minecraft) == null;
+            chunkGridButton.setTooltip(Tooltip.create(isMp && MapConfig.chunkGridMode == 2
+                    ? Component.translatable("gui.simplemap.tooltip.chunk_grid_mp", modeLabel)
+                    : Component.translatable("gui.simplemap.tooltip.chunk_grid", modeLabel)));
+        }
         if (nightModeButton != null) nightModeButton.setTooltip(Tooltip.create(
                 Component.translatable("gui.simplemap.tooltip.map_brightness", getNightModeMessage())));
         if (dimensionSwitchButton != null) dimensionSwitchButton.setTooltip(Tooltip.create(
@@ -692,6 +743,489 @@ public class MapScreen extends Screen {
         focusOnCoordinates(targetX, targetZ, currentDim);
     }
 
+    private void handleChunkGridButtonPress() {
+        Minecraft mc = this.minecraft;
+        if (Minecraft.getInstance().hasShiftDown()) {
+            if (mc != null && MapManager.getIntegratedServerOverworldSeed(mc) == null) {
+                openSlimeSeedModal();
+            }
+            return;
+        }
+        MapConfig.chunkGridMode = (MapConfig.chunkGridMode + 1) % 3;
+        MapConfig.save();
+        updateToolbarTooltips();
+        if (MapConfig.chunkGridMode == 2 && mc != null
+                && MapManager.getIntegratedServerOverworldSeed(mc) == null
+                && MapManager.getInstance().resolveActiveSlimeSeed(mc) == null) {
+            openSlimeSeedModal();
+        }
+    }
+
+    private void openExportModal() {
+        closeGotoCoordsInputBox();
+        closeSlimeSeedModal();
+        unfocusCaveYInputBox();
+        isPopupMenuOpen = false;
+        clickedWaypoint = null;
+        exportScope = hasChunkSelection
+                ? MapPngExporter.ExportScope.SELECTION
+                : MapPngExporter.ExportScope.VIEW;
+        exportModalOpen = true;
+    }
+
+    private void closeExportModal() {
+        exportModalOpen = false;
+    }
+
+    private void openSlimeSeedModal() {
+        closeGotoCoordsInputBox();
+        closeExportModal();
+        unfocusCaveYInputBox();
+        isPopupMenuOpen = false;
+        clickedWaypoint = null;
+        slimeSeedModalOpen = true;
+        if (slimeSeedInputBox != null) {
+            int boxW = 216;
+            int panelW = 240;
+            int panelH = 88;
+            int px = (this.width - panelW) / 2;
+            int py = (this.height - panelH) / 2;
+            slimeSeedInputBox.setWidth(boxW);
+            slimeSeedInputBox.setX(px + 12);
+            slimeSeedInputBox.setY(py + 28);
+            slimeSeedInputBox.setValue(MapConfig.getWorldSlimeSeedRaw(
+                    MapManager.getInstance().getCurrentWorldId()));
+            slimeSeedInputBox.setVisible(true);
+            slimeSeedInputBox.active = true;
+            this.setFocused(slimeSeedInputBox);
+            slimeSeedInputBox.setFocused(true);
+        }
+    }
+
+    private void closeSlimeSeedModal() {
+        slimeSeedModalOpen = false;
+        if (slimeSeedInputBox != null) {
+            slimeSeedInputBox.setFocused(false);
+            slimeSeedInputBox.setVisible(false);
+            slimeSeedInputBox.active = false;
+            if (this.getFocused() == slimeSeedInputBox) {
+                this.setFocused(null);
+            }
+        }
+    }
+
+    private void submitSlimeSeedInputBox() {
+        if (slimeSeedInputBox != null) {
+            String raw = slimeSeedInputBox.getValue();
+            MapConfig.setWorldSlimeSeedRaw(MapManager.getInstance().getCurrentWorldId(), raw);
+        }
+        closeSlimeSeedModal();
+        updateToolbarTooltips();
+    }
+
+    private void clearSlimeSeed() {
+        MapConfig.setWorldSlimeSeedRaw(MapManager.getInstance().getCurrentWorldId(), "");
+        if (slimeSeedInputBox != null) {
+            slimeSeedInputBox.setValue("");
+        }
+        closeSlimeSeedModal();
+        updateToolbarTooltips();
+    }
+
+    private MapPngExporter.ExportPlan buildActiveExportPlan(MapPngExporter.ExportScope scope) {
+        int vx = 1;
+        int vy = 1;
+        int vw = Math.max(1, this.width - 2);
+        int vh = Math.max(1, this.height - 2);
+        double renderScale = Math.max(0.0001, this.currentRenderScale);
+        int viewMinX = (int) Math.floor(this.centerX - (vw * 0.5) / renderScale);
+        int viewMaxX = (int) Math.floor(this.centerX + (vw * 0.5) / renderScale);
+        int viewMinZ = (int) Math.floor(this.centerZ - (vh * 0.5) / renderScale);
+        int viewMaxZ = (int) Math.floor(this.centerZ + (vh * 0.5) / renderScale);
+        int selMinX = Math.min(selectionStartChunkX, selectionEndChunkX) * 16;
+        int selMaxX = (Math.max(selectionStartChunkX, selectionEndChunkX) + 1) * 16 - 1;
+        int selMinZ = Math.min(selectionStartChunkZ, selectionEndChunkZ) * 16;
+        int selMaxZ = (Math.max(selectionStartChunkZ, selectionEndChunkZ) + 1) * 16 - 1;
+        return MapPngExporter.buildPlan(this.minecraft, scope, hasChunkSelection,
+                selMinX, selMaxX, selMinZ, selMaxZ,
+                viewMinX, viewMaxX, viewMinZ, viewMaxZ);
+    }
+
+    private void startPngExport(MapPngExporter.ExportScope scope) {
+        MapPngExporter.ExportPlan plan = buildActiveExportPlan(scope);
+        if (plan == null) {
+            showExportToast(Component.translatable("gui.simplemap.export.empty").getString(), 0xFFFFD54F);
+            return;
+        }
+        closeExportModal();
+        showExportToast(Component.translatable("gui.simplemap.export.in_progress").getString(), 0xFF80DEEA);
+        MapPngExporter.exportAsync(this.minecraft, plan, result -> {
+            if (result.success()) {
+                String name = result.outputFile() != null
+                        ? result.outputFile().getFileName().toString() : "map.png";
+                showExportToast(Component.translatable("gui.simplemap.export.success",
+                        result.width(), result.height(), name).getString(), 0xFF69F0AE);
+            } else if (result.empty()) {
+                showExportToast(Component.translatable("gui.simplemap.export.empty").getString(), 0xFFFFD54F);
+            } else {
+                showExportToast(Component.translatable("gui.simplemap.export.failed",
+                        result.errorMessage() == null ? "Error" : result.errorMessage()).getString(), 0xFFFF8A80);
+            }
+        });
+    }
+
+    private void showExportToast(String message, int color) {
+        this.exportStatusMessage = message;
+        this.exportStatusColor = color;
+        this.exportStatusUntilNanos = System.nanoTime() + 5_000_000_000L;
+    }
+
+    private int worldToChunkCoord(double worldCoord) {
+        return Math.floorDiv((int) Math.floor(worldCoord), 16);
+    }
+
+    private void drawChunkGridOverlay(GuiGraphicsExtractor guiGraphics, int vx, int vy, int vw, int vh) {
+        if (MapConfig.chunkGridMode <= 0 || currentRenderScale <= 0.0001f) return;
+        double halfWWorld = (vw * 0.5) / currentRenderScale;
+        double halfHWorld = (vh * 0.5) / currentRenderScale;
+        int minCx = Math.floorDiv((int) Math.floor(centerX - halfWWorld), 16) - 1;
+        int maxCx = Math.floorDiv((int) Math.ceil(centerX + halfWWorld), 16) + 1;
+        int minCz = Math.floorDiv((int) Math.floor(centerZ - halfHWorld), 16) - 1;
+        int maxCz = Math.floorDiv((int) Math.ceil(centerZ + halfHWorld), 16) + 1;
+        double chunkPx = 16.0 * currentRenderScale;
+
+        // Slime Chunk highlights (Overworld only in Mode 2)
+        if (MapConfig.chunkGridMode == 2 && this.minecraft != null
+                && "minecraft:overworld".equals(MapManager.getInstance().getCurrentDimensionResourceId())) {
+            Long seed = MapManager.getInstance().resolveActiveSlimeSeed(this.minecraft);
+            if (seed != null && chunkPx >= 2.0) {
+                for (int cz = minCz; cz <= maxCz; cz++) {
+                    int y0 = (int) Math.round(vy + vh * 0.5 + ((cz * 16) - centerZ) * currentRenderScale);
+                    int y1 = (int) Math.round(vy + vh * 0.5 + (((cz + 1) * 16) - centerZ) * currentRenderScale);
+                    int sy0 = Math.max(vy, y0);
+                    int sy1 = Math.min(vy + vh, y1);
+                    if (sy1 <= sy0) continue;
+                    for (int cx = minCx; cx <= maxCx; cx++) {
+                        if (!MapConfig.isSlimeChunk(seed, cx, cz)) continue;
+                        int x0 = (int) Math.round(vx + vw * 0.5 + ((cx * 16) - centerX) * currentRenderScale);
+                        int x1 = (int) Math.round(vx + vw * 0.5 + (((cx + 1) * 16) - centerX) * currentRenderScale);
+                        int sx0 = Math.max(vx, x0);
+                        int sx1 = Math.min(vx + vw, x1);
+                        if (sx1 > sx0) {
+                            guiGraphics.fill(sx0, sy0, sx1, sy1, 0x4A32E040);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Grid lines
+        if (chunkPx >= 4.0) {
+            for (int cx = minCx; cx <= maxCx + 1; cx++) {
+                int sx = (int) Math.round(vx + vw * 0.5 + ((cx * 16) - centerX) * currentRenderScale);
+                if (sx >= vx && sx < vx + vw) {
+                    int color = (cx & 31) == 0 ? 0x68FFFFFF : 0x30FFFFFF;
+                    guiGraphics.fill(sx, vy, sx + 1, vy + vh, color);
+                }
+            }
+            for (int cz = minCz; cz <= maxCz + 1; cz++) {
+                int sy = (int) Math.round(vy + vh * 0.5 + ((cz * 16) - centerZ) * currentRenderScale);
+                if (sy >= vy && sy < vy + vh) {
+                    int color = (cz & 31) == 0 ? 0x68FFFFFF : 0x30FFFFFF;
+                    guiGraphics.fill(vx, sy, vx + vw, sy + 1, color);
+                }
+            }
+        } else if (512.0 * currentRenderScale >= 12.0) {
+            int minRx = Math.floorDiv(minCx, 32) - 1;
+            int maxRx = Math.floorDiv(maxCx, 32) + 1;
+            int minRz = Math.floorDiv(minCz, 32) - 1;
+            int maxRz = Math.floorDiv(maxCz, 32) + 1;
+            for (int rx = minRx; rx <= maxRx + 1; rx++) {
+                int sx = (int) Math.round(vx + vw * 0.5 + ((rx * 512) - centerX) * currentRenderScale);
+                if (sx >= vx && sx < vx + vw) {
+                    guiGraphics.fill(sx, vy, sx + 1, vy + vh, 0x48FFFFFF);
+                }
+            }
+            for (int rz = minRz; rz <= maxRz + 1; rz++) {
+                int sy = (int) Math.round(vy + vh * 0.5 + ((rz * 512) - centerZ) * currentRenderScale);
+                if (sy >= vy && sy < vy + vh) {
+                    guiGraphics.fill(vx, sy, vx + vw, sy + 1, 0x48FFFFFF);
+                }
+            }
+        }
+    }
+
+    private void drawChunkSelectionOverlay(GuiGraphicsExtractor guiGraphics, int vx, int vy, int vw, int vh) {
+        if (!hasChunkSelection) return;
+        int minCx = Math.min(selectionStartChunkX, selectionEndChunkX);
+        int maxCx = Math.max(selectionStartChunkX, selectionEndChunkX);
+        int minCz = Math.min(selectionStartChunkZ, selectionEndChunkZ);
+        int maxCz = Math.max(selectionStartChunkZ, selectionEndChunkZ);
+        int minBx = minCx * 16;
+        int maxBx = (maxCx + 1) * 16;
+        int minBz = minCz * 16;
+        int maxBz = (maxCz + 1) * 16;
+
+        int sx0 = (int) Math.round(vx + vw * 0.5 + (minBx - centerX) * currentRenderScale);
+        int sx1 = (int) Math.round(vx + vw * 0.5 + (maxBx - centerX) * currentRenderScale);
+        int sy0 = (int) Math.round(vy + vh * 0.5 + (minBz - centerZ) * currentRenderScale);
+        int sy1 = (int) Math.round(vy + vh * 0.5 + (maxBz - centerZ) * currentRenderScale);
+
+        int cx0 = Math.max(vx, sx0);
+        int cx1 = Math.min(vx + vw, sx1);
+        int cy0 = Math.max(vy, sy0);
+        int cy1 = Math.min(vy + vh, sy1);
+        if (cx1 > cx0 && cy1 > cy0) {
+            guiGraphics.fill(cx0, cy0, cx1, cy1, 0x3628B8FF);
+            guiGraphics.outline(cx0, cy0, cx1 - cx0, cy1 - cy0, 0xCC40C4FF);
+            int chunksW = maxCx - minCx + 1;
+            int chunksH = maxCz - minCz + 1;
+            String label = String.format(Locale.ROOT, "%dx%d chunks (%dx%d px)",
+                    chunksW, chunksH, chunksW * 16, chunksH * 16);
+            int lw = this.font.width(label) + 8;
+            int lx = Math.max(vx + 4, Math.min(vx + vw - lw - 4, cx0));
+            int ly = cy0 >= vy + 18 ? cy0 - 15 : cy0 + 4;
+            guiGraphics.fill(lx, ly, lx + lw, ly + 13, 0xCC0D1117);
+            guiGraphics.outline(lx, ly, lw, 13, 0x9940C4FF);
+            guiGraphics.text(this.font, label, lx + 4, ly + 3, 0xFF80E5FF, false);
+        }
+    }
+
+    private void drawExportModal(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY) {
+        if (!exportModalOpen) return;
+        int panelW = Math.min(264, Math.max(220, this.width - 24));
+        int panelH = 136;
+        int px = (this.width - panelW) / 2;
+        int py = (this.height - panelH) / 2;
+
+        guiGraphics.fill(0, 0, this.width, this.height, 0x66000000);
+        guiGraphics.fill(px + 2, py + 2, px + panelW + 2, py + panelH + 2, 0x77000000);
+        guiGraphics.fill(px, py, px + panelW, py + panelH, 0xF514171C);
+        guiGraphics.fill(px + 1, py + 1, px + panelW - 1, py + 22, 0xFF1D222A);
+        guiGraphics.fill(px + 1, py + 22, px + panelW - 1, py + 23, 0xFF323842);
+        guiGraphics.outline(px, py, panelW, panelH, 0xFF454C59);
+
+        Component title = Component.translatable("gui.simplemap.export.title");
+        guiGraphics.text(this.font, title, px + 10, py + 7, 0xFFFFFFFF, false);
+
+        String dimName = MapManager.displayDimensionName(
+                MapManager.getInstance().getCurrentDimensionResourceId());
+        String modeTag = (this.minecraft != null && CaveMode.isActive(this.minecraft))
+                ? (CaveMode.getCaveType(this.minecraft) == CaveMode.CaveType.LAYERED
+                        ? "Cave Y<=" + CaveMode.getSelectedTopY(this.minecraft) : "Cave Full")
+                : "Surface";
+        String sub = dimName + " \u2022 " + modeTag;
+        guiGraphics.text(this.font, sub, px + 10, py + 30, 0xFF90A4AE, false);
+
+        int gap = 6;
+        int pillW = (panelW - 20 - gap * 2) / 3;
+        int pillY = py + 45;
+        int pillH = 20;
+        MapPngExporter.ExportScope[] scopes = {
+                MapPngExporter.ExportScope.SELECTION,
+                MapPngExporter.ExportScope.VIEW,
+                MapPngExporter.ExportScope.FULL
+        };
+        Component[] scopeLabels = {
+                Component.translatable("gui.simplemap.export.scope.selection"),
+                Component.translatable("gui.simplemap.export.scope.view"),
+                Component.translatable("gui.simplemap.export.scope.full")
+        };
+        for (int i = 0; i < 3; i++) {
+            int bx = px + 10 + i * (pillW + gap);
+            boolean enabled = (scopes[i] != MapPngExporter.ExportScope.SELECTION) || hasChunkSelection;
+            boolean selected = (exportScope == scopes[i]);
+            boolean hovered = enabled && isInside(mouseX, mouseY, bx, pillY, bx + pillW, pillY + pillH);
+            int bg = !enabled ? 0xFF171A20
+                    : (selected ? 0xFF1C3A4A : (hovered ? 0xFF282E38 : 0xFF1E232B));
+            int border = selected ? 0xFF00E5FF : 0xFF3A414D;
+            guiGraphics.fill(bx, pillY, bx + pillW, pillY + pillH, bg);
+            guiGraphics.outline(bx, pillY, pillW, pillH, border);
+            int tw = this.font.width(scopeLabels[i]);
+            int textCol = !enabled ? 0xFF5D6470 : (selected ? 0xFF80E5FF : 0xFFE0E6ED);
+            guiGraphics.text(this.font, scopeLabels[i], bx + (pillW - tw) / 2, pillY + 6, textCol, false);
+        }
+
+        MapPngExporter.ExportPlan plan = buildActiveExportPlan(exportScope);
+        String infoText;
+        int infoColor;
+        if (plan == null) {
+            infoText = Component.translatable("gui.simplemap.export.empty").getString()
+                    .replaceAll("\u00a7.", "");
+            infoColor = 0xFFFFD54F;
+        } else {
+            String scaleNote = plan.scaleDivisor() > 1 ? (" (1:" + plan.scaleDivisor() + ")") : " (1:1)";
+            infoText = String.format(Locale.ROOT, "%d x %d px%s  [%d region%s]",
+                    plan.outputWidth(), plan.outputHeight(), scaleNote,
+                    plan.regionCount(), plan.regionCount() == 1 ? "" : "s");
+            infoColor = 0xFFB0BEC5;
+        }
+        guiGraphics.text(this.font, infoText, px + 10, py + 76, infoColor, false);
+
+        int btnY = py + panelH - 30;
+        int btnH = 20;
+        int btnW = (panelW - 20 - gap * 2) / 3;
+        Component[] actionLabels = {
+                Component.translatable("gui.simplemap.export.start"),
+                Component.translatable("gui.simplemap.export.folder"),
+                Component.translatable("gui.simplemap.export.cancel")
+        };
+        boolean canExport = plan != null && !MapPngExporter.isExportInProgress();
+        for (int i = 0; i < 3; i++) {
+            int bx = px + 10 + i * (btnW + gap);
+            boolean enabled = (i != 0) || canExport;
+            boolean hovered = enabled && isInside(mouseX, mouseY, bx, btnY, bx + btnW, btnY + btnH);
+            int bg = !enabled ? 0xFF171A20
+                    : (i == 0 ? (hovered ? 0xFF00897B : 0xFF00695C) : (hovered ? 0xFF2B313C : 0xFF20252E));
+            int border = i == 0 ? (canExport ? 0xFF26A69A : 0xFF323842) : 0xFF454C59;
+            guiGraphics.fill(bx, btnY, bx + btnW, btnY + btnH, bg);
+            guiGraphics.outline(bx, btnY, btnW, btnH, border);
+            int tw = this.font.width(actionLabels[i]);
+            int textCol = !enabled ? 0xFF5D6470 : 0xFFFFFFFF;
+            guiGraphics.text(this.font, actionLabels[i], bx + (btnW - tw) / 2, btnY + 6, textCol, false);
+        }
+    }
+
+    private void drawSlimeSeedModal(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY) {
+        if (!slimeSeedModalOpen) return;
+        int panelW = 240;
+        int panelH = 88;
+        int px = (this.width - panelW) / 2;
+        int py = (this.height - panelH) / 2;
+
+        guiGraphics.fill(0, 0, this.width, this.height, 0x66000000);
+        guiGraphics.fill(px + 2, py + 2, px + panelW + 2, py + panelH + 2, 0x77000000);
+        guiGraphics.fill(px, py, px + panelW, py + panelH, 0xF514171C);
+        guiGraphics.fill(px + 1, py + 1, px + panelW - 1, py + 22, 0xFF1D222A);
+        guiGraphics.fill(px + 1, py + 22, px + panelW - 1, py + 23, 0xFF323842);
+        guiGraphics.outline(px, py, panelW, panelH, 0xFF454C59);
+
+        int titleW = this.font.width(Component.translatable("gui.simplemap.slime_seed.title"));
+        guiGraphics.text(this.font,
+                Component.translatable("gui.simplemap.slime_seed.title"),
+                px + (panelW - titleW) / 2, py + 7, 0xFF80E580, false);
+
+        if (slimeSeedInputBox != null && slimeSeedInputBox.isVisible()) {
+            guiGraphics.nextStratum();
+            slimeSeedInputBox.extractRenderState(guiGraphics, mouseX, mouseY, 0.0f);
+        }
+
+        int btnY = py + panelH - 28;
+        int btnH = 18;
+        int gap = 6;
+        int btnW = (panelW - 24 - gap * 2) / 3;
+        Component[] labels = {
+                Component.translatable("gui.simplemap.slime_seed.save"),
+                Component.translatable("gui.simplemap.slime_seed.clear"),
+                Component.translatable("gui.simplemap.export.cancel")
+        };
+        for (int i = 0; i < 3; i++) {
+            int bx = px + 12 + i * (btnW + gap);
+            boolean hovered = isInside(mouseX, mouseY, bx, btnY, bx + btnW, btnY + btnH);
+            int bg = i == 0 ? (hovered ? 0xFF2E7D32 : 0xFF1B5E20) : (hovered ? 0xFF2B313C : 0xFF20252E);
+            int border = i == 0 ? 0xFF66BB6A : 0xFF454C59;
+            guiGraphics.fill(bx, btnY, bx + btnW, btnY + btnH, bg);
+            guiGraphics.outline(bx, btnY, btnW, btnH, border);
+            int tw = this.font.width(labels[i]);
+            guiGraphics.text(this.font, labels[i], bx + (btnW - tw) / 2, btnY + 5, 0xFFFFFFFF, false);
+        }
+    }
+
+    private void drawExportStatusToast(GuiGraphicsExtractor guiGraphics) {
+        if (exportStatusMessage == null || System.nanoTime() > exportStatusUntilNanos) return;
+        String clean = exportStatusMessage.replaceAll("\u00a7.", "");
+        int tw = this.font.width(clean);
+        int boxW = Math.min(this.width - 24, tw + 16);
+        int bx = (this.width - boxW) / 2;
+        int by = Math.max(24, this.height - 46);
+        guiGraphics.fill(bx, by, bx + boxW, by + 18, 0xE614171C);
+        guiGraphics.outline(bx, by, boxW, 18, exportStatusColor);
+        guiGraphics.text(this.font, clean, bx + 8, by + 5, exportStatusColor, false);
+    }
+
+    private boolean handleExportModalClick(double mouseX, double mouseY, int button) {
+        if (!exportModalOpen) return false;
+        if (button != 0) return true;
+        int panelW = Math.min(264, Math.max(220, this.width - 24));
+        int panelH = 136;
+        int px = (this.width - panelW) / 2;
+        int py = (this.height - panelH) / 2;
+        if (!isInside(mouseX, mouseY, px, py, px + panelW, py + panelH)) {
+            closeExportModal();
+            return true;
+        }
+        int gap = 6;
+        int pillW = (panelW - 20 - gap * 2) / 3;
+        int pillY = py + 45;
+        int pillH = 20;
+        MapPngExporter.ExportScope[] scopes = {
+                MapPngExporter.ExportScope.SELECTION,
+                MapPngExporter.ExportScope.VIEW,
+                MapPngExporter.ExportScope.FULL
+        };
+        for (int i = 0; i < 3; i++) {
+            int bx = px + 10 + i * (pillW + gap);
+            if (isInside(mouseX, mouseY, bx, pillY, bx + pillW, pillY + pillH)) {
+                if (scopes[i] != MapPngExporter.ExportScope.SELECTION || hasChunkSelection) {
+                    exportScope = scopes[i];
+                }
+                return true;
+            }
+        }
+        int btnY = py + panelH - 30;
+        int btnH = 20;
+        int btnW = (panelW - 20 - gap * 2) / 3;
+        for (int i = 0; i < 3; i++) {
+            int bx = px + 10 + i * (btnW + gap);
+            if (isInside(mouseX, mouseY, bx, btnY, bx + btnW, btnY + btnH)) {
+                if (i == 0) {
+                    if (!MapPngExporter.isExportInProgress()) {
+                        startPngExport(exportScope);
+                    }
+                } else if (i == 1) {
+                    MapPngExporter.openExportsFolder(this.minecraft);
+                } else {
+                    closeExportModal();
+                }
+                return true;
+            }
+        }
+        return true;
+    }
+
+    private boolean handleSlimeSeedModalClick(double mouseX, double mouseY, int button) {
+        if (!slimeSeedModalOpen) return false;
+        int panelW = 240;
+        int panelH = 88;
+        int px = (this.width - panelW) / 2;
+        int py = (this.height - panelH) / 2;
+        if (slimeSeedInputBox != null && slimeSeedInputBox.isVisible()
+                && isInside(mouseX, mouseY, slimeSeedInputBox.getX(), slimeSeedInputBox.getY(),
+                        slimeSeedInputBox.getX() + slimeSeedInputBox.getWidth(),
+                        slimeSeedInputBox.getY() + slimeSeedInputBox.getHeight())) {
+            return false;
+        }
+        if (button != 0) return true;
+        if (!isInside(mouseX, mouseY, px, py, px + panelW, py + panelH)) {
+            closeSlimeSeedModal();
+            return true;
+        }
+        int btnY = py + panelH - 28;
+        int btnH = 18;
+        int gap = 6;
+        int btnW = (panelW - 24 - gap * 2) / 3;
+        for (int i = 0; i < 3; i++) {
+            int bx = px + 12 + i * (btnW + gap);
+            if (isInside(mouseX, mouseY, bx, btnY, bx + btnW, btnY + btnH)) {
+                if (i == 0) submitSlimeSeedInputBox();
+                else if (i == 1) clearSlimeSeed();
+                else closeSlimeSeedModal();
+                return true;
+            }
+        }
+        return true;
+    }
+
     private void drawCaveControlBackground(GuiGraphicsExtractor guiGraphics) {
         // Intentionally empty. The cave icon and vanilla slider remain individually
         // readable without covering the underlying map with another dark rectangle.
@@ -924,6 +1458,9 @@ public class MapScreen extends Screen {
             partialTick, false
         );
 
+        drawChunkGridOverlay(guiGraphics, vx, vy, vw, vh);
+        drawChunkSelectionOverlay(guiGraphics, vx, vy, vw, vh);
+
         if (!MapManager.getInstance().isViewingLiveDimension()
                 && !MapManager.getInstance().hasSavedDataForCurrentDimension()) {
             String message = Component.translatable("gui.simplemap.no_saved_data",
@@ -963,6 +1500,12 @@ public class MapScreen extends Screen {
 
         // Draw coordinates overlay
         drawCoordsOverlay(guiGraphics, mouseX, mouseY);
+        if (exportModalOpen || slimeSeedModalOpen) {
+            guiGraphics.nextStratum();
+            drawExportModal(guiGraphics, mouseX, mouseY);
+            drawSlimeSeedModal(guiGraphics, mouseX, mouseY);
+        }
+        drawExportStatusToast(guiGraphics);
 
         // Draw the custom context menu if open
         if (isPopupMenuOpen) {
@@ -1106,6 +1649,7 @@ public class MapScreen extends Screen {
             if (!visible) {
                 return;
             }
+            boolean iconEnabled = active;
             MapUiIcons.Icon displayedIcon = icon;
             if (icon == MapUiIcons.Icon.WAYPOINT_OUTLINE) {
                 displayedIcon = MapConfig.waypointsVisible
@@ -1117,6 +1661,15 @@ public class MapScreen extends Screen {
                     case 2 -> MapUiIcons.Icon.MOON;
                     default -> MapUiIcons.Icon.SUN;
                 };
+            } else if (icon == MapUiIcons.Icon.CHUNK_GRID) {
+                if (MapConfig.chunkGridMode == 0) {
+                    displayedIcon = MapUiIcons.Icon.CHUNK_GRID;
+                    iconEnabled = false;
+                } else if (MapConfig.chunkGridMode == 1) {
+                    displayedIcon = MapUiIcons.Icon.CHUNK_GRID;
+                } else {
+                    displayedIcon = MapUiIcons.Icon.CHUNK_GRID_SLIME;
+                }
             }
             boolean drawDynamicLayeredCave = false;
             float caveFillRatio = 0.5f;
@@ -1148,11 +1701,11 @@ public class MapScreen extends Screen {
             if (drawDynamicLayeredCave) {
                 MapUiIcons.drawCaveLayeredScaled(graphics,
                         getX() + getWidth() / 2, getY() + getHeight() / 2,
-                        active, TOOLBAR_ICON_SCALE, caveFillRatio);
+                        iconEnabled, TOOLBAR_ICON_SCALE, caveFillRatio);
             } else {
                 MapUiIcons.drawScaled(graphics, displayedIcon,
                         getX() + getWidth() / 2, getY() + getHeight() / 2,
-                        active, TOOLBAR_ICON_SCALE);
+                        iconEnabled, TOOLBAR_ICON_SCALE);
             }
         }
     }
@@ -1972,7 +2525,7 @@ public class MapScreen extends Screen {
     }
 
     private int getPopupMenuHeight() {
-        int rows = clickedWaypoint != null ? 5 : 3;
+        int rows = clickedWaypoint != null ? 5 : (hasChunkSelection ? 5 : 3);
         return POPUP_HEADER_HEIGHT + 1 + rows * POPUP_ROW_HEIGHT;
     }
 
@@ -1984,6 +2537,11 @@ public class MapScreen extends Screen {
         Component optShare = Component.translatable("gui.simplemap.popup.share_location");
         int maxW = Math.max(this.font.width(optAddOrDelete),
                 Math.max(this.font.width(optTeleport), this.font.width(optShare)));
+        if (clickedWaypoint == null && hasChunkSelection) {
+            maxW = Math.max(maxW, Math.max(
+                    this.font.width(Component.translatable("gui.simplemap.popup.export_selection")),
+                    this.font.width(Component.translatable("gui.simplemap.popup.clear_selection"))));
+        }
         if (clickedWaypoint != null) {
             Component optEdit = Component.translatable("gui.simplemap.edit_waypoint");
             boolean isCurrentlyFollowing = MapConfig.pinActive &&
@@ -2092,6 +2650,23 @@ public class MapScreen extends Screen {
                 drawPopupMenuRow(guiGraphics, x, rowY, menuWidth, labels[i],
                         hovered, enabled[i], textColors[i], accents[i]);
             }
+        } else if (hasChunkSelection) {
+            Component[] labels = new Component[] {
+                    Component.translatable("gui.simplemap.popup.export_selection"),
+                    Component.translatable("gui.simplemap.popup.clear_selection"),
+                    Component.translatable("gui.simplemap.add_waypoint"),
+                    Component.translatable("gui.simplemap.teleport_here"),
+                    Component.translatable("gui.simplemap.popup.share_location")
+            };
+            boolean[] enabled = new boolean[] { true, true, true, canTeleport, true };
+            int[] accents = new int[] { 0xFF26A69A, 0xFFFFB74D, 0xFF00E5FF, 0xFF00E5FF, 0xFF00E5FF };
+            int[] textCols = new int[] { 0xFF80CBC4, 0xFFFFE082, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF };
+            for (int i = 0; i < labels.length; i++) {
+                int rowY = rowsStartY + i * POPUP_ROW_HEIGHT;
+                boolean hovered = insideMenuX && mouseY >= rowY && mouseY < rowY + POPUP_ROW_HEIGHT;
+                drawPopupMenuRow(guiGraphics, x, rowY, menuWidth, labels[i],
+                        hovered, enabled[i], textCols[i], accents[i]);
+            }
         } else {
             Component[] labels = new Component[] {
                     Component.translatable("gui.simplemap.add_waypoint"),
@@ -2132,6 +2707,35 @@ public class MapScreen extends Screen {
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
         int keyCode = event.key(); int scanCode = event.scancode(); int modifiers = event.modifiers();
+        if (slimeSeedModalOpen && slimeSeedInputBox != null && slimeSeedInputBox.isVisible()) {
+            if (keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_RETURN
+                    || keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_NUMPADENTER) {
+                submitSlimeSeedInputBox();
+                return true;
+            }
+            if (keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
+                closeSlimeSeedModal();
+                return true;
+            }
+            if (slimeSeedInputBox.keyPressed(event)) {
+                return true;
+            }
+            return true;
+        }
+        if (exportModalOpen) {
+            if (keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
+                closeExportModal();
+                return true;
+            }
+            if (keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_RETURN
+                    || keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_NUMPADENTER) {
+                if (!MapPngExporter.isExportInProgress()) {
+                    startPngExport(exportScope);
+                }
+                return true;
+            }
+            return true;
+        }
         if (caveYInputBox != null && caveYInputBox.isVisible() && caveYInputBox.isFocused()) {
             if (keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_RETURN
                     || keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_NUMPADENTER) {
@@ -2240,6 +2844,13 @@ public class MapScreen extends Screen {
         // If map is not unlocked, only allow clicking screen widgets (buttons)
         if (!SimpleMap.isMapUnlocked(this.minecraft.player)) {
             return super.mouseClicked(event, doubleClick);
+        }
+
+        if (handleExportModalClick(mouseX, mouseY, button)) {
+            return true;
+        }
+        if (handleSlimeSeedModalClick(mouseX, mouseY, button)) {
+            return true;
         }
 
         // Click the top-center cursor-coordinate panel to open Go-To coordinate input.
@@ -2359,8 +2970,21 @@ public class MapScreen extends Screen {
                         clickedWaypoint = null;
                     }
                 } else {
-                    if (rowIndex == 0) {
-                        // Row 0: Add Waypoint
+                    int effectiveRow = rowIndex;
+                    if (hasChunkSelection) {
+                        if (rowIndex == 0) {
+                            isPopupMenuOpen = false;
+                            startPngExport(MapPngExporter.ExportScope.SELECTION);
+                            return true;
+                        } else if (rowIndex == 1) {
+                            hasChunkSelection = false;
+                            isPopupMenuOpen = false;
+                            return true;
+                        }
+                        effectiveRow = rowIndex - 2;
+                    }
+                    if (effectiveRow == 0) {
+                        // Add Waypoint
                         isPopupMenuOpen = false;
                         if (this.minecraft != null) {
                             String waypointDimension = MapManager.getInstance()
@@ -2372,8 +2996,8 @@ public class MapScreen extends Screen {
                                     popupWorldX, waypointY, popupWorldZ,
                                     waypointDimension));
                         }
-                    } else if (rowIndex == 1) {
-                        // Row 1: Teleport Here
+                    } else if (effectiveRow == 1) {
+                        // Teleport Here
                         if (MapTeleportController.canTeleport(this.minecraft)) {
                             isPopupMenuOpen = false;
                             int tpX = (int) Math.floor(popupWorldX);
@@ -2386,8 +3010,8 @@ public class MapScreen extends Screen {
                                 this.onClose();
                             }
                         }
-                    } else if (rowIndex == 2) {
-                        // Row 2: Share Location
+                    } else if (effectiveRow == 2) {
+                        // Share Location
                         String dimension = MapManager.getInstance()
                                 .getCurrentDimensionResourceId();
                         int targetY = resolveTeleportTargetY(
@@ -2433,13 +3057,38 @@ public class MapScreen extends Screen {
             return true;
         }
 
-        // 4. Right click opens the popup context menu (clamped inside screen bounds)
+        // 4. Right click: either edit MP slime seed on chunkGridButton, or track drag selection / popup menu
         if (button == 1) {
-            popupWorldX = centerX + (mouseX - this.width / 2.0) / currentRenderScale;
-            popupWorldZ = centerZ + (mouseY - this.height / 2.0) / currentRenderScale;
+            if (chunkGridButton != null && chunkGridButton.visible
+                    && isInside(mouseX, mouseY,
+                            chunkGridButton.getX(), chunkGridButton.getY(),
+                            chunkGridButton.getX() + chunkGridButton.getWidth(),
+                            chunkGridButton.getY() + chunkGridButton.getHeight())) {
+                if (this.minecraft != null && MapManager.getIntegratedServerOverworldSeed(this.minecraft) == null) {
+                    openSlimeSeedModal();
+                }
+                return true;
+            }
+            rightPressActive = true;
+            rightDragMoved = false;
+            rightPressStartX = mouseX;
+            rightPressStartY = mouseY;
+            double startWorldX = centerX + (mouseX - 1 - (this.width - 2) / 2.0) / currentRenderScale;
+            double startWorldZ = centerZ + (mouseY - 1 - (this.height - 2) / 2.0) / currentRenderScale;
+            selectionStartChunkX = worldToChunkCoord(startWorldX);
+            selectionStartChunkZ = worldToChunkCoord(startWorldZ);
+            return true;
+        }
 
-            // Check if right-clicking on an existing waypoint
-            clickedWaypoint = null;
+        return false;
+    }
+
+    private void openContextPopupAt(double mouseX, double mouseY, boolean allowWaypointHit) {
+        popupWorldX = centerX + (mouseX - 1 - (this.width - 2) / 2.0) / currentRenderScale;
+        popupWorldZ = centerZ + (mouseY - 1 - (this.height - 2) / 2.0) / currentRenderScale;
+
+        clickedWaypoint = null;
+        if (allowWaypointHit) {
             java.util.List<WaypointManager.Waypoint> waypoints = WaypointManager.getInstance()
                     .getWaypointsForDimension(MapManager.getInstance()
                             .getCurrentDimensionResourceId());
@@ -2456,13 +3105,10 @@ public class MapScreen extends Screen {
                     }
                 }
             }
-
-            clampPopupPosition(mouseX, mouseY);
-            isPopupMenuOpen = true;
-            return true;
         }
 
-        return false;
+        clampPopupPosition(mouseX, mouseY);
+        isPopupMenuOpen = true;
     }
 
     private int resolveTeleportTargetY(int blockX, int blockZ, String targetDimension) {
@@ -2526,6 +3172,12 @@ public class MapScreen extends Screen {
                 }
                 MapManager.getInstance().savePin();
             }
+        } else if (button == 1 && rightPressActive) {
+            boolean wasDragSelection = rightDragMoved;
+            rightPressActive = false;
+            rightDragMoved = false;
+            openContextPopupAt(mouseX, mouseY, !wasDragSelection);
+            return true;
         }
         return super.mouseReleased(event);
     }
@@ -2535,6 +3187,23 @@ public class MapScreen extends Screen {
         double mouseX = event.x(); double mouseY = event.y(); int button = event.button();
         if (!com.velorise.simplemap.SimpleMap.isMapUnlocked(this.minecraft.player)) {
             return super.mouseDragged(event, dragX, dragY);
+        }
+
+        if (button == 1 && rightPressActive) {
+            if (!rightDragMoved
+                    && Math.hypot(mouseX - rightPressStartX, mouseY - rightPressStartY) >= 4.0) {
+                rightDragMoved = true;
+                hasChunkSelection = true;
+                isPopupMenuOpen = false;
+                clickedWaypoint = null;
+            }
+            if (rightDragMoved) {
+                double worldX = centerX + (mouseX - 1 - (this.width - 2) / 2.0) / currentRenderScale;
+                double worldZ = centerZ + (mouseY - 1 - (this.height - 2) / 2.0) / currentRenderScale;
+                selectionEndChunkX = worldToChunkCoord(worldX);
+                selectionEndChunkZ = worldToChunkCoord(worldZ);
+            }
+            return true;
         }
 
         if (this.isDragging) {

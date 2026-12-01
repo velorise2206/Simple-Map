@@ -74,7 +74,10 @@ public final class MapUiIcons {
         NIGHT_AUTO(48, 48, 19, 19),
         DIMENSION_PORTAL(0, 96, 12, 13),
         CAVE_ON(0, 112, 17, 14),
-        CAVE_OFF(32, 112, 17, 14);
+        CAVE_OFF(32, 112, 17, 14),
+        EXPORT_PNG(0, 128, 14, 14),
+        CHUNK_GRID(16, 128, 15, 15),
+        CHUNK_GRID_SLIME(32, 128, 15, 15);
 
         final int u, v, width, height;
 

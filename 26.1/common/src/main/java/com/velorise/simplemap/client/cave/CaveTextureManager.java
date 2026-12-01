@@ -6377,6 +6377,84 @@ public final class CaveTextureManager {
             }
         }
 
+        public MapManager.KnownRegionBounds expandBoundsWithLoadedCaveRegions(MapManager.KnownRegionBounds base) {
+            boolean hasAny = base != null && !base.empty();
+            int minRx = hasAny ? base.minRegionX() : Integer.MAX_VALUE;
+            int maxRx = hasAny ? base.maxRegionX() : Integer.MIN_VALUE;
+            int minRz = hasAny ? base.minRegionZ() : Integer.MAX_VALUE;
+            int maxRz = hasAny ? base.maxRegionZ() : Integer.MIN_VALUE;
+            String dimId = currentDimensionId();
+            synchronized (regions) {
+                for (RegionHolder holder : regions.values()) {
+                    CaveRegion region = holder.region;
+                    if (region == null || region.isClosed() || !region.hasContent()) continue;
+                    if (!dimId.equals(region.dimensionResourceId)) continue;
+                    minRx = Math.min(minRx, region.rx);
+                    maxRx = Math.max(maxRx, region.rx);
+                    minRz = Math.min(minRz, region.rz);
+                    maxRz = Math.max(maxRz, region.rz);
+                    hasAny = true;
+                }
+            }
+            if (!hasAny) return base != null ? base : new MapManager.KnownRegionBounds(0, -1, 0, -1, true);
+            return new MapManager.KnownRegionBounds(minRx, maxRx, minRz, maxRz, false);
+        }
+
+        /**
+         * Reads or renders 512x512 styled ABGR cave pixels for PNG export without disturbing
+         * GPU atlas residency or evicting live compatibility regions.
+         */
+        public int[] renderRegionPixelsForExport(int layerY, int rx, int rz) {
+            CaveRegion resident = getRegion(layerY, rx, rz, false);
+            if (resident != null && !resident.isClosed()
+                    && (resident.isDiskChecked() || resident.hasContent())
+                    && !resident.hasPendingAnvilSlice()
+                    && !isMcaUpdatedSinceSlice(resident, rx, rz)) {
+                int[] copy = new int[512 * 512];
+                resident.lock();
+                try {
+                    System.arraycopy(resident.getPixelsDirect(), 0, copy, 0, copy.length);
+                } finally {
+                    resident.unlock();
+                }
+                for (int px : copy) {
+                    if (px != 0) return copy;
+                }
+                return null;
+            }
+
+            String dimId = currentDimensionId();
+            int band = (layerY == Integer.MIN_VALUE ? Integer.MIN_VALUE : CaveLayerBand.key(CaveView.LAYERED, layerY));
+            File regBaseDir = this.baseDirectory;
+            File regMcaDir = getMcaDirectory(dimId);
+            boolean mcaExists = regMcaDir != null
+                    && new File(regMcaDir, "r." + rx + "." + rz + ".mca").isFile();
+            boolean diskExists = hasRegionFile(layerY, rx, rz);
+            if (!diskExists && !mcaExists) {
+                return null;
+            }
+            DimensionMapProfile regProfile = MapManager.getInstance().getDimensionProfile(dimId);
+            CaveRegion temp = new CaveRegion(rx, rz, band, layerGeneration.get(),
+                    dimId, regBaseDir, regMcaDir, regProfile);
+            try {
+                loadRegionFromDisk(temp, band, rx, rz);
+                boolean needsSlice = !temp.isAnvilSliced()
+                        || (layerY != Integer.MIN_VALUE && temp.getWrittenAnvilLayerY() != layerY)
+                        || isMcaUpdatedSinceSlice(temp, rx, rz);
+                if (needsSlice && mcaExists) {
+                    sliceAnvilRegion(temp, layerY, rx, rz);
+                }
+                int[] copy = new int[512 * 512];
+                System.arraycopy(temp.getPixelsDirect(), 0, copy, 0, copy.length);
+                for (int px : copy) {
+                    if (px != 0) return copy;
+                }
+                return null;
+            } finally {
+                temp.close();
+            }
+        }
+
         private void trimCompatRegions() {
             final int activeBand = activeLayerY == Integer.MIN_VALUE
                     ? Integer.MIN_VALUE

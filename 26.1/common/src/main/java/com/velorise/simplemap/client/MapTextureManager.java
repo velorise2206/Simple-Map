@@ -3455,6 +3455,24 @@ public class MapTextureManager {
                 MapConfig.terrainSlopes, MapConfig.mapColorProfile);
     }
 
+    /** Colorizes a region's surface arrays on a background thread using cached styles captured on client thread. */
+    public int[] colorizeRegionPixelsForExport(Minecraft mc, RegionDataStore.StoredRegion region) {
+        if (mc == null || region == null) return null;
+        List<String> biomePalette = java.util.Arrays.asList(region.biomePalette());
+        List<String> blockPalette = java.util.Arrays.asList(region.blockPalette());
+        RevisionStamp stamp = RevisionStamp.sessionOnly(0L);
+        MapStyleSnapshot style = mc.isSameThread()
+                ? captureStyleSnapshot(biomePalette, blockPalette, stamp)
+                : CompletableFuture.supplyAsync(() -> captureStyleSnapshot(biomePalette, blockPalette, stamp), mc).join();
+        return SurfaceColorizer.colorize(
+                region.pixels(), region.tints(),
+                biomePalette, blockPalette,
+                style.biomeLookup(biomePalette), style.blockColors(),
+                style.tintPolicies(), style.tintDisabledBlocks(),
+                style.colourMode(), style.showFlowers(),
+                style.terrainSlopes(), style.profile(), () -> true);
+    }
+
     private Biome resolveStyleBiome(String biomeId, Registry<Biome> registry,
             long sessionId, long styleGeneration) {
         String safeId = biomeId == null || biomeId.isBlank()

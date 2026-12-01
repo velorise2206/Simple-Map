@@ -131,6 +131,48 @@ public class MapConfig {
     public static boolean compassLettersVisible = true;
     public static int compassLetterColor = 0xFFFFFFFF; // Default White
 
+    // Chunk Grid & Slime Chunk overlay config
+    public static int chunkGridMode = 0; // 0 = OFF, 1 = GRID, 2 = GRID + SLIME
+    public static Map<String, String> worldSlimeSeeds = new LinkedHashMap<>();
+
+    public static synchronized String getWorldSlimeSeedRaw(String worldId) {
+        if (worldId == null || worldId.isBlank() || worldSlimeSeeds == null) return "";
+        String value = worldSlimeSeeds.get(worldId);
+        return value == null ? "" : value;
+    }
+
+    public static synchronized void setWorldSlimeSeedRaw(String worldId, String rawSeed) {
+        if (worldId == null || worldId.isBlank()) return;
+        if (worldSlimeSeeds == null) worldSlimeSeeds = new LinkedHashMap<>();
+        String trimmed = rawSeed == null ? "" : rawSeed.trim();
+        if (trimmed.isEmpty()) {
+            worldSlimeSeeds.remove(worldId);
+        } else {
+            worldSlimeSeeds.put(worldId, trimmed);
+        }
+        save();
+    }
+
+    public static Long parseSeedInput(String rawSeed) {
+        if (rawSeed == null) return null;
+        String trimmed = rawSeed.trim();
+        if (trimmed.isEmpty()) return null;
+        try {
+            return Long.parseLong(trimmed);
+        } catch (NumberFormatException ignored) {
+            return (long) trimmed.hashCode();
+        }
+    }
+
+    public static boolean isSlimeChunk(long worldSeed, int chunkX, int chunkZ) {
+        long scramble = worldSeed
+                + (long) (chunkX * chunkX * 0x4c1906)
+                + (long) (chunkX * 0x5ac0db)
+                + (long) (chunkZ * chunkZ) * 0x4307a7L
+                + (long) (chunkZ * 0x5f24f) ^ 0x3ad8025fL;
+        return new java.util.Random(scramble).nextInt(10) == 0;
+    }
+
     public static boolean isStencilEnabled(Object renderTarget) {
         if (renderTarget == null)
             return false;
@@ -313,6 +355,18 @@ public class MapConfig {
 
             compassLettersVisible = data.compassLettersVisible;
             compassLetterColor = data.compassLetterColor == null ? 0xFFFFFFFF : data.compassLetterColor;
+            chunkGridMode = data.chunkGridMode == null
+                    ? 0
+                    : Math.max(0, Math.min(2, data.chunkGridMode));
+            worldSlimeSeeds = new LinkedHashMap<>();
+            if (data.worldSlimeSeeds != null) {
+                for (Map.Entry<String, String> entry : data.worldSlimeSeeds.entrySet()) {
+                    if (entry.getKey() != null && !entry.getKey().isBlank() && entry.getValue() != null) {
+                        worldSlimeSeeds.put(entry.getKey(), entry.getValue());
+                    }
+                    if (worldSlimeSeeds.size() == 512) break;
+                }
+            }
 
             alwaysRescanExplored = data.alwaysRescanExplored;
             if (data.performanceDefaultsVersion == null
@@ -473,6 +527,8 @@ public class MapConfig {
 
         data.compassLettersVisible = compassLettersVisible;
         data.compassLetterColor = compassLetterColor;
+        data.chunkGridMode = chunkGridMode;
+        data.worldSlimeSeeds = new LinkedHashMap<>(worldSlimeSeeds == null ? Map.of() : worldSlimeSeeds);
 
         data.alwaysRescanExplored = alwaysRescanExplored;
         data.fastFullscreenLoading = fastFullscreenLoading;
@@ -596,6 +652,7 @@ public class MapConfig {
         caveAutoZoom = true;
         compassLettersVisible = true;
         compassLetterColor = 0xFFFFFFFF;
+        chunkGridMode = 0;
     }
 
     private static class ConfigData {
@@ -647,6 +704,8 @@ public class MapConfig {
 
         boolean compassLettersVisible = true;
         Integer compassLetterColor = 0xFFFFFFFF;
+        Integer chunkGridMode = 0;
+        Map<String, String> worldSlimeSeeds = new LinkedHashMap<>();
 
         boolean alwaysRescanExplored = false;
         Boolean fastFullscreenLoading = false;

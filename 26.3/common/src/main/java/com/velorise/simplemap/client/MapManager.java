@@ -1146,6 +1146,56 @@ public class MapManager {
         return currentDimensionDir;
     }
 
+    public String getCurrentWorldId() {
+        return currentWorldId == null ? "" : currentWorldId;
+    }
+
+    public static Long getIntegratedServerOverworldSeed(Minecraft mc) {
+        if (mc == null || !mc.isLocalServer() || mc.getSingleplayerServer() == null) {
+            return null;
+        }
+        try {
+            var overworld = mc.getSingleplayerServer().overworld();
+            return overworld != null ? overworld.getSeed() : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    public Long resolveActiveSlimeSeed(Minecraft mc) {
+        Long spSeed = getIntegratedServerOverworldSeed(mc);
+        if (spSeed != null) return spSeed;
+        return MapConfig.parseSeedInput(MapConfig.getWorldSlimeSeedRaw(getCurrentWorldId()));
+    }
+
+    /** Reads a region's raw surface arrays for offline/async PNG export without polluting live cache. */
+    public RegionDataStore.StoredRegion readRegionSnapshotForExport(int regionX, int regionZ) {
+        Region resident = getRegion(regionX, regionZ, false);
+        if (resident != null && resident.hasAnyData()) {
+            long[] pixels = resident.snapshotPackedPixels();
+            int[] tints = resident.snapshotTints();
+            String[] biomePalette = resident.snapshotBiomePalette().toArray(new String[0]);
+            String[] blockPalette = resident.snapshotBlockPalette().toArray(new String[0]);
+            return new RegionDataStore.StoredRegion(pixels, tints, biomePalette, blockPalette);
+        }
+        File dir = currentDimensionDir;
+        String fileName = "r." + regionX + "." + regionZ + ".smdat";
+        File candidate = dir == null ? null : new File(dir, fileName);
+        if ((candidate == null || !candidate.isFile())
+                && "minecraft:overworld".equals(currentDimensionResourceId)
+                && currentWorldDir != null) {
+            File legacy = new File(currentWorldDir, fileName);
+            if (legacy.isFile()) candidate = legacy;
+        }
+        if (candidate == null || !candidate.isFile()) return null;
+        try {
+            return RegionDataStore.read(candidate);
+        } catch (Exception e) {
+            LOGGER.debug("Skipping unreadable region {} for export: {}", candidate, e.getMessage());
+            return null;
+        }
+    }
+
     /**
      * Re-colors and reloads all saved regions without removing the currently
      * displayed image. Existing CPU/GPU pages remain the visual fallback while
