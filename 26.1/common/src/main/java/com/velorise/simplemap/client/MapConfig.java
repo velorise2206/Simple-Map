@@ -135,6 +135,33 @@ public class MapConfig {
     public static int chunkGridMode = 0; // 0 = OFF, 1 = GRID, 2 = GRID + SLIME
     public static Map<String, String> worldSlimeSeeds = new LinkedHashMap<>();
 
+    // Minimap sub-info, custom teleport command & hidden waypoint groups
+    public static boolean minimapShowBiome = false;
+    public static int minimapTimeMode = 0; // 0 = OFF, 1 = 24h, 2 = 12h, 3 = Day + 24h
+    public static String customTeleportCommand = "";
+    public static java.util.Set<String> hiddenWaypointGroups = new java.util.LinkedHashSet<>();
+
+    public static synchronized boolean isWaypointGroupHidden(String group) {
+        if (hiddenWaypointGroups == null || hiddenWaypointGroups.isEmpty()) return false;
+        String key = (group == null || group.isBlank()) ? "Default" : group.trim();
+        return hiddenWaypointGroups.contains(key);
+    }
+
+    public static synchronized boolean toggleWaypointGroupHidden(String group) {
+        if (hiddenWaypointGroups == null) hiddenWaypointGroups = new java.util.LinkedHashSet<>();
+        String key = (group == null || group.isBlank()) ? "Default" : group.trim();
+        boolean nowHidden;
+        if (hiddenWaypointGroups.contains(key)) {
+            hiddenWaypointGroups.remove(key);
+            nowHidden = false;
+        } else {
+            hiddenWaypointGroups.add(key);
+            nowHidden = true;
+        }
+        save();
+        return nowHidden;
+    }
+
     public static synchronized String getWorldSlimeSeedRaw(String worldId) {
         if (worldId == null || worldId.isBlank() || worldSlimeSeeds == null) return "";
         String value = worldSlimeSeeds.get(worldId);
@@ -366,6 +393,20 @@ public class MapConfig {
             chunkGridMode = data.chunkGridMode == null
                     ? 0
                     : Math.max(0, Math.min(2, data.chunkGridMode));
+            minimapShowBiome = data.minimapShowBiome != null && data.minimapShowBiome;
+            minimapTimeMode = data.minimapTimeMode == null
+                    ? 0
+                    : Math.max(0, Math.min(3, data.minimapTimeMode));
+            customTeleportCommand = data.customTeleportCommand == null
+                    ? ""
+                    : data.customTeleportCommand.trim();
+            hiddenWaypointGroups = new java.util.LinkedHashSet<>();
+            if (data.hiddenWaypointGroups != null) {
+                for (String g : data.hiddenWaypointGroups) {
+                    if (g != null && !g.isBlank()) hiddenWaypointGroups.add(g.trim());
+                    if (hiddenWaypointGroups.size() >= 256) break;
+                }
+            }
             worldSlimeSeeds = new LinkedHashMap<>();
             if (data.worldSlimeSeeds != null) {
                 for (Map.Entry<String, String> entry : data.worldSlimeSeeds.entrySet()) {
@@ -537,6 +578,11 @@ public class MapConfig {
         data.compassLetterColor = compassLetterColor;
         data.chunkGridMode = chunkGridMode;
         data.worldSlimeSeeds = new LinkedHashMap<>(worldSlimeSeeds == null ? Map.of() : worldSlimeSeeds);
+        data.minimapShowBiome = minimapShowBiome;
+        data.minimapTimeMode = minimapTimeMode;
+        data.customTeleportCommand = customTeleportCommand == null ? "" : customTeleportCommand.trim();
+        data.hiddenWaypointGroups = new java.util.ArrayList<>(
+                hiddenWaypointGroups == null ? java.util.List.of() : hiddenWaypointGroups);
 
         data.alwaysRescanExplored = alwaysRescanExplored;
         data.fastFullscreenLoading = fastFullscreenLoading;
@@ -661,6 +707,9 @@ public class MapConfig {
         compassLettersVisible = true;
         compassLetterColor = 0xFFFFFFFF;
         chunkGridMode = 0;
+        minimapShowBiome = false;
+        minimapTimeMode = 0;
+        customTeleportCommand = "";
     }
 
     private static class ConfigData {
@@ -714,6 +763,10 @@ public class MapConfig {
         Integer compassLetterColor = 0xFFFFFFFF;
         Integer chunkGridMode = 0;
         Map<String, String> worldSlimeSeeds = new LinkedHashMap<>();
+        Boolean minimapShowBiome = false;
+        Integer minimapTimeMode = 0;
+        String customTeleportCommand = "";
+        java.util.List<String> hiddenWaypointGroups = new java.util.ArrayList<>();
 
         boolean alwaysRescanExplored = false;
         Boolean fastFullscreenLoading = false;

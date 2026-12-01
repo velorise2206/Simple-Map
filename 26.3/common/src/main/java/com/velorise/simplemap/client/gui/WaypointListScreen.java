@@ -69,6 +69,8 @@ private final String previousViewDimension;
 private final boolean previousViewWasLive;
 private boolean previousViewRestored;
 private final List<WaypointManager.Waypoint> filteredWaypoints = new ArrayList<>();
+private Button groupFilterButton;
+private String selectedGroup = null; // null = All groups
 private final List<Button> tabButtons = new ArrayList<>();
 private int selectedTab;
 private double scrollAmount;
@@ -142,11 +144,20 @@ protected void init() {
         addRenderableWidget(button);
     }
 
-    searchBox = new EditBox(font, leftX, panelTop + 40, fieldWidth, 16,
+    int groupBtnW = Math.min(104, Math.max(76, fieldWidth / 3));
+    int searchW = Math.max(60, fieldWidth - groupBtnW - 4);
+    searchBox = new EditBox(font, leftX, panelTop + 40, searchW, 16,
             Component.translatable("gui.simplemap.search_waypoints"));
-    searchBox.setHint(Component.literal("Search name, coords or dim..."));
+    searchBox.setHint(Component.literal("Search name, group, coords..."));
     searchBox.setResponder(value -> refreshWaypoints());
     addRenderableWidget(searchBox);
+
+    groupFilterButton = Button.builder(Component.translatable("gui.simplemap.waypoint_group.all"), b -> handleGroupFilterClick())
+            .bounds(leftX + searchW + 4, panelTop + 40, groupBtnW, 16)
+            .tooltip(net.minecraft.client.gui.components.Tooltip.create(
+                    Component.translatable("gui.simplemap.tooltip.waypoint_group")))
+            .build();
+    addRenderableWidget(groupFilterButton);
 
     int halfButton = (fieldWidth - 4) / 2;
     int bottomY = panelTop + panelHeight - 23;
@@ -169,6 +180,42 @@ private void openAddScreen() {
             ? focusedWaypoint.dimension
             : MapManager.getInstance().getLiveDimensionResourceId();
     minecraft.gui.setScreen(new AddWaypointScreen(this, targetX, targetY, targetZ, targetDim));
+}
+
+private void handleGroupFilterClick() {
+    if (Minecraft.getInstance().hasShiftDown()) {
+        if (selectedGroup != null) {
+            MapConfig.toggleWaypointGroupHidden(selectedGroup);
+            WaypointManager.getInstance().refreshVisibilitySnapshots();
+            updateGroupFilterLabel();
+        }
+        return;
+    }
+    List<String> groups = WaypointManager.getInstance().getAvailableGroups();
+    if (selectedGroup == null) {
+        selectedGroup = groups.isEmpty() ? null : groups.get(0);
+    } else {
+        int idx = groups.indexOf(selectedGroup);
+        if (idx < 0 || idx + 1 >= groups.size()) {
+            selectedGroup = null;
+        } else {
+            selectedGroup = groups.get(idx + 1);
+        }
+    }
+    scrollAmount = 0;
+    pendingDelete = null;
+    refreshWaypoints();
+}
+
+private void updateGroupFilterLabel() {
+    if (groupFilterButton == null) return;
+    if (selectedGroup == null) {
+        groupFilterButton.setMessage(Component.translatable("gui.simplemap.waypoint_group.all"));
+    } else if (MapConfig.isWaypointGroupHidden(selectedGroup)) {
+        groupFilterButton.setMessage(Component.translatable("gui.simplemap.waypoint_group.hidden", selectedGroup));
+    } else {
+        groupFilterButton.setMessage(Component.translatable("gui.simplemap.waypoint_group.label", selectedGroup));
+    }
 }
 
 private void setTab(int tab) {
@@ -197,10 +244,12 @@ private void refreshWaypoints() {
     filteredWaypoints.clear();
     String filter = searchBox == null ? ""
             : searchBox.getValue().trim().toLowerCase(Locale.ROOT);
+    updateGroupFilterLabel();
     for (WaypointManager.Waypoint waypoint : WaypointManager.getInstance().getAllWaypoints()) {
         if (!matchesTab(waypoint)) continue;
+        if (selectedGroup != null && !selectedGroup.equals(waypoint.group)) continue;
         String y = waypoint.hasY ? Integer.toString((int) Math.floor(waypoint.y)) : "";
-        String searchable = (waypoint.name + " " + (int) Math.floor(waypoint.x) + " "
+        String searchable = (waypoint.name + " " + waypoint.group + " " + (int) Math.floor(waypoint.x) + " "
                 + y + " " + (int) Math.floor(waypoint.z) + " " + waypoint.dimension)
                 .toLowerCase(Locale.ROOT);
         if (filter.isEmpty() || searchable.contains(filter)) filteredWaypoints.add(waypoint);
@@ -736,6 +785,7 @@ public static class AddWaypointScreen extends Screen {
     private double draftZ;
     private String draftDimension;
     private String draftName;
+    private String draftGroup = "Default";
     private float waypointScale;
     private int selectedIconType = -1;
     private String selectedIconItem;
@@ -744,6 +794,7 @@ public static class AddWaypointScreen extends Screen {
     private boolean previousViewRestored;
 
     private EditBox nameInput;
+    private EditBox groupInput;
     private EditBox xInput;
     private EditBox yInput;
     private EditBox zInput;
@@ -793,6 +844,7 @@ public static class AddWaypointScreen extends Screen {
         this.draftZ = waypoint.z;
         this.draftDimension = normalizeDimension(waypoint.dimension);
         this.draftName = waypoint.name;
+        this.draftGroup = (waypoint.group == null || waypoint.group.isBlank()) ? "Default" : waypoint.group;
         this.waypointScale = waypoint.scale;
         this.selectedIconType = -1;
         this.selectedIconItem = WaypointManager.resolveIconItemId(waypoint);
@@ -856,12 +908,21 @@ public static class AddWaypointScreen extends Screen {
         int fieldWidth = panelWidth - 16;
         int top = panelTop + 22;
 
-        nameInput = new EditBox(this.font, leftX, top, fieldWidth, 18,
+        int groupW = Math.min(96, Math.max(68, fieldWidth * 36 / 100));
+        int nameW = Math.max(60, fieldWidth - groupW - 4);
+        nameInput = new EditBox(this.font, leftX, top, nameW, 18,
                 Component.translatable("gui.simplemap.narration.waypoint_name"));
         nameInput.setMaxLength(64);
         nameInput.setValue(draftName);
         nameInput.setHint(Component.literal(defaultName()));
         addRenderableWidget(nameInput);
+
+        groupInput = new EditBox(this.font, leftX + nameW + 4, top, groupW, 18,
+                Component.translatable("gui.simplemap.waypoint_group.hint"));
+        groupInput.setMaxLength(32);
+        groupInput.setValue("Default".equals(draftGroup) ? "" : draftGroup);
+        groupInput.setHint(Component.translatable("gui.simplemap.waypoint_group.hint"));
+        addRenderableWidget(groupInput);
 
         int coordinateY = top + 28;
         int coordinateGap = 4;
@@ -1098,6 +1159,8 @@ public static class AddWaypointScreen extends Screen {
             draftY = parseCoordinate(yInput.getValue(), "Y");
             draftZ = parseCoordinate(zInput.getValue(), "Z");
             draftName = nameInput.getValue().trim();
+            String rawGroup = groupInput == null ? "" : groupInput.getValue().trim();
+            draftGroup = rawGroup.isEmpty() ? "Default" : rawGroup;
             validationMessage = "";
             return true;
         } catch (IllegalArgumentException exception) {
@@ -1114,6 +1177,10 @@ public static class AddWaypointScreen extends Screen {
         } catch (RuntimeException ignored) {
         }
         draftName = nameInput.getValue().trim();
+        if (groupInput != null) {
+            String rawGroup = groupInput.getValue().trim();
+            draftGroup = rawGroup.isEmpty() ? "Default" : rawGroup;
+        }
     }
 
     private static double parseCoordinate(String text, String axis) {
@@ -1134,7 +1201,7 @@ public static class AddWaypointScreen extends Screen {
         String name = draftName.isBlank() ? defaultName() : draftName;
         WaypointManager.Waypoint replacement = new WaypointManager.Waypoint(
                 name, draftX, draftY, draftZ, selectedIconType, selectedIconItem,
-                waypointScale, draftDimension, original != null && original.deathPoint);
+                waypointScale, draftDimension, original != null && original.deathPoint, draftGroup);
 
         boolean trackedOriginal = original != null && MapConfig.pinActive
                 && Math.abs(MapConfig.pinWorldX - original.x) < 0.01

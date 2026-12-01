@@ -248,31 +248,37 @@ public final class PinNavigation {
         public final float scale;     // Scale multiplier (0.1 to 2.0)
         public final String dimension;
         public final boolean deathPoint;
+        public final String group;
 
         /** Backward-compatible X/Z constructor used by old callers and old JSON. */
         public Waypoint(String name, double x, double z, int iconType, String iconItem,
                 float scale, String dimension) {
-            this(name, x, 0.0, z, false, iconType, iconItem, scale, dimension, false);
+            this(name, x, 0.0, z, false, iconType, iconItem, scale, dimension, false, "Default");
         }
 
         public Waypoint(String name, double x, double z, int iconType, String iconItem,
                 float scale, String dimension, boolean deathPoint) {
-            this(name, x, 0.0, z, false, iconType, iconItem, scale, dimension, deathPoint);
+            this(name, x, 0.0, z, false, iconType, iconItem, scale, dimension, deathPoint, "Default");
         }
 
         public Waypoint(String name, double x, double y, double z, int iconType,
                 String iconItem, float scale, String dimension) {
-            this(name, x, y, z, true, iconType, iconItem, scale, dimension, false);
+            this(name, x, y, z, true, iconType, iconItem, scale, dimension, false, "Default");
         }
 
         public Waypoint(String name, double x, double y, double z, int iconType,
                 String iconItem, float scale, String dimension, boolean deathPoint) {
-            this(name, x, y, z, true, iconType, iconItem, scale, dimension, deathPoint);
+            this(name, x, y, z, true, iconType, iconItem, scale, dimension, deathPoint, "Default");
+        }
+
+        public Waypoint(String name, double x, double y, double z, int iconType,
+                String iconItem, float scale, String dimension, boolean deathPoint, String group) {
+            this(name, x, y, z, true, iconType, iconItem, scale, dimension, deathPoint, group);
         }
 
         private Waypoint(String name, double x, double y, double z, boolean hasY,
                 int iconType, String iconItem, float scale, String dimension,
-                boolean deathPoint) {
+                boolean deathPoint, String group) {
             this.name = sanitizeText(name, "Waypoint", 64);
             this.x = clampCoordinate(x);
             this.y = clampCoordinate(y);
@@ -283,12 +289,13 @@ public final class PinNavigation {
             this.scale = Float.isFinite(scale) ? Math.max(0.1f, Math.min(2.0f, scale)) : 1.0f;
             this.dimension = sanitizeText(dimension, "unknown", 256);
             this.deathPoint = deathPoint;
+            this.group = sanitizeText(group, "Default", 32);
         }
 
         private static Waypoint loaded(Waypoint waypoint) {
             return new Waypoint(waypoint.name, waypoint.x, waypoint.y, waypoint.z,
                     waypoint.hasY, waypoint.iconType, waypoint.iconItem, waypoint.scale,
-                    waypoint.dimension, waypoint.deathPoint);
+                    waypoint.dimension, waypoint.deathPoint, waypoint.group);
         }
     }
 
@@ -360,6 +367,21 @@ public final class PinNavigation {
             } catch (IOException ignored) {
             }
         }
+    }
+
+    public synchronized void refreshVisibilitySnapshots() {
+        rebuildSnapshotsLocked();
+    }
+
+    public List<String> getAvailableGroups() {
+        java.util.LinkedHashSet<String> groups = new java.util.LinkedHashSet<>();
+        groups.add("Default");
+        for (Waypoint wp : allSnapshot) {
+            if (wp != null && wp.group != null && !wp.group.isBlank()) {
+                groups.add(wp.group);
+            }
+        }
+        return new ArrayList<>(groups);
     }
 
     public List<Waypoint> getAllWaypoints() {
@@ -446,6 +468,7 @@ public final class PinNavigation {
         Map<String, List<Waypoint>> grouped = new HashMap<>();
         MapManager manager = MapManager.getInstance();
         for (Waypoint waypoint : all) {
+            if (MapConfig.isWaypointGroupHidden(waypoint.group)) continue;
             String dimension = manager.resolveDimensionResourceId(waypoint.dimension);
             grouped.computeIfAbsent(dimension, ignored -> new ArrayList<>())
                     .add(waypoint);

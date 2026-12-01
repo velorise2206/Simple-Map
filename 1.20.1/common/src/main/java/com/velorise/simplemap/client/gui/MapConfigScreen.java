@@ -105,6 +105,9 @@ private Button mapStyleButton;
 private Button displayFlowersButton;
 private Button cursorBiomeButton;
 private Button cursorBlockButton;
+private Button minimapBiomeButton;
+private Button minimapTimeButton;
+private Button tpCommandButton;
 
 // Shared color editor: one input and a small reusable saved-color palette.
 private static final String[] COLOR_TARGET_NAMES = { "Arrow", "Ring", "Compass", "Coords" };
@@ -552,6 +555,28 @@ protected void init() {
             .build();
     this.addRenderableWidget(cursorBlockButton);
 
+    minimapBiomeButton = Button.builder(
+            getMinimapBiomeMessage(),
+            button -> {
+                MapConfig.minimapShowBiome = !MapConfig.minimapShowBiome;
+                MapConfig.save();
+                button.setMessage(getMinimapBiomeMessage());
+            }).bounds(col1X, r3Y, colW, 20)
+            .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.minimap_biome")))
+            .build();
+    this.addRenderableWidget(minimapBiomeButton);
+
+    minimapTimeButton = Button.builder(
+            getMinimapTimeMessage(),
+            button -> {
+                MapConfig.minimapTimeMode = (MapConfig.minimapTimeMode + 1) % 4;
+                MapConfig.save();
+                button.setMessage(getMinimapTimeMessage());
+            }).bounds(col2X, r3Y, colW, 20)
+            .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.minimap_time")))
+            .build();
+    this.addRenderableWidget(minimapTimeButton);
+
     // ==================== SYSTEM CONTROLS ====================
     int initialChunks = pointsToChunkBudget(MapConfig.scanPointsPerTick);
     double initialScanVal = (double) (initialChunks - SCAN_CHUNK_MIN)
@@ -672,6 +697,14 @@ protected void init() {
             .build();
     deathWaypointLimitButton.active = MapConfig.createDeathWaypoint;
     this.addRenderableWidget(deathWaypointLimitButton);
+
+    tpCommandButton = Button.builder(
+            getTpCommandMessage(),
+            button -> openTpCommandEditor())
+            .bounds(col1X, r6Y, gridWidth, 20)
+            .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.tp_command")))
+            .build();
+    this.addRenderableWidget(tpCommandButton);
 
     resetToDefaultButton = Button.builder(
             Component.translatable("gui.simplemap.restore_defaults"),
@@ -804,6 +837,10 @@ private void updateWidgetVisibility() {
         cursorBiomeButton.visible = showCoords;
     if (cursorBlockButton != null)
         cursorBlockButton.visible = showCoords;
+    if (minimapBiomeButton != null)
+        minimapBiomeButton.visible = showCoords;
+    if (minimapTimeButton != null)
+        minimapTimeButton.visible = showCoords;
 
     if (autoClearPinButton != null)
         autoClearPinButton.visible = showSystem;
@@ -811,6 +848,10 @@ private void updateWidgetVisibility() {
         alwaysRescanButton.visible = showSystem;
     if (reloadAllRegionsButton != null)
         reloadAllRegionsButton.visible = showSystem;
+    if (tpCommandButton != null) {
+        tpCommandButton.visible = showSystem;
+        tpCommandButton.setMessage(getTpCommandMessage());
+    }
     if (resetToDefaultButton != null)
         resetToDefaultButton.visible = showSystem;
     if (scanSlider != null)
@@ -830,6 +871,96 @@ private void updateWidgetVisibility() {
         deathWaypointLimitButton.visible = showSystem;
         deathWaypointLimitButton.active = showSystem && MapConfig.createDeathWaypoint;
     }
+}
+
+private Component getMinimapBiomeMessage() {
+    return Component.translatable("gui.simplemap.option.minimap_biome",
+            onOffComponent(MapConfig.minimapShowBiome));
+}
+
+private Component getMinimapTimeMessage() {
+    Component modeLabel = switch (MapConfig.minimapTimeMode) {
+        case 1 -> Component.translatable("gui.simplemap.time_mode.24h");
+        case 2 -> Component.translatable("gui.simplemap.time_mode.12h");
+        case 3 -> Component.translatable("gui.simplemap.time_mode.day_24h");
+        default -> Component.translatable("gui.simplemap.value.off");
+    };
+    return Component.translatable("gui.simplemap.option.minimap_time", modeLabel);
+}
+
+private Component getTpCommandMessage() {
+    boolean isCustom = MapConfig.customTeleportCommand != null && !MapConfig.customTeleportCommand.isBlank();
+    return Component.translatable("gui.simplemap.option.tp_command",
+            Component.translatable(isCustom ? "gui.simplemap.value.custom" : "gui.simplemap.value.default"));
+}
+
+private void openTpCommandEditor() {
+    if (this.minecraft == null) return;
+    this.minecraft.setScreen(new TeleportCommandScreen(this));
+}
+
+private static final class TeleportCommandScreen extends Screen {
+    private final Screen parent;
+    private net.minecraft.client.gui.components.EditBox commandBox;
+
+    private TeleportCommandScreen(Screen parent) {
+        super(Component.translatable("gui.simplemap.tp_command.title"));
+        this.parent = parent;
+    }
+
+    @Override
+    protected void init() {
+        int boxW = Math.min(280, Math.max(200, this.width - 40));
+        int x = (this.width - boxW) / 2;
+        int cy = this.height / 2;
+        commandBox = new net.minecraft.client.gui.components.EditBox(
+                this.font, x, cy - 12, boxW, 20,
+                Component.translatable("gui.simplemap.tp_command.title"));
+        commandBox.setMaxLength(160);
+        commandBox.setValue(MapConfig.customTeleportCommand == null ? "" : MapConfig.customTeleportCommand);
+        commandBox.setHint(Component.translatable("gui.simplemap.tp_command.hint"));
+        this.addRenderableWidget(commandBox);
+        this.setInitialFocus(commandBox);
+
+        int gap = 6;
+        int btnW = (boxW - gap * 2) / 3;
+        int btnY = cy + 16;
+        this.addRenderableWidget(Button.builder(
+                Component.translatable("gui.simplemap.tp_command.save"),
+                b -> {
+                    MapConfig.customTeleportCommand = commandBox.getValue().trim();
+                    MapConfig.save();
+                    onClose();
+                }).bounds(x, btnY, btnW, 20).build());
+        this.addRenderableWidget(Button.builder(
+                Component.translatable("gui.simplemap.tp_command.reset"),
+                b -> {
+                    MapConfig.customTeleportCommand = "";
+                    MapConfig.save();
+                    onClose();
+                }).bounds(x + btnW + gap, btnY, btnW, 20).build());
+        this.addRenderableWidget(Button.builder(
+                Component.translatable("gui.simplemap.cancel"),
+                b -> onClose()).bounds(x + (btnW + gap) * 2, btnY, btnW, 20).build());
+    }
+
+    @Override
+    public void onClose() {
+        if (this.minecraft != null) {
+            this.minecraft.setScreen(parent);
+        }
+    }
+
+        @Override
+        public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+            super.render(guiGraphics, mouseX, mouseY, partialTick);
+            int cx = this.width / 2;
+            int cy = this.height / 2;
+            Component titleComp = Component.translatable("gui.simplemap.tp_command.title");
+            Component subComp = Component.translatable("gui.simplemap.tp_command.subtitle");
+            guiGraphics.drawString(this.font, titleComp, cx - this.font.width(titleComp) / 2, cy - 42, 0xFFFFFFFF, false);
+            guiGraphics.drawString(this.font, subComp, cx - this.font.width(subComp) / 2, cy - 28, 0xFF90A4AE, false);
+        }
 }
 
 private static Component onOffComponent(boolean value) {

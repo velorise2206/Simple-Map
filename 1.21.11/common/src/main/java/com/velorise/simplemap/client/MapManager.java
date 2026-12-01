@@ -4504,6 +4504,17 @@ public class MapManager {
                     || minecraft.player.connection == null) {
                 return false;
             }
+            String custom = MapConfig.customTeleportCommand == null
+                    ? "" : MapConfig.customTeleportCommand.trim();
+            if (!custom.isEmpty()) {
+                String rootCmd = custom.startsWith("/") ? custom.substring(1).trim() : custom;
+                int sp = rootCmd.indexOf(' ');
+                if (sp > 0) rootCmd = rootCmd.substring(0, sp);
+                var commands = minecraft.player.connection.getCommands();
+                if (commands == null || commands.getRoot() == null) return true;
+                return commands.getRoot().getChild(rootCmd) != null
+                        || commands.getRoot().getChild("teleport") != null;
+            }
             var commands = minecraft.player.connection.getCommands();
             return commands != null
                     && commands.getRoot() != null
@@ -4546,8 +4557,24 @@ public class MapManager {
             String liveDimension = MapManager.normalizeDimensionResourceId(
                     manager.getLiveDimensionResourceId());
             boolean crossDimension = !targetId.toString().equals(liveDimension);
+            String customTemplate = MapConfig.customTeleportCommand == null
+                    ? "" : MapConfig.customTeleportCommand.trim();
             String command;
-            if (crossDimension) {
+            if (!customTemplate.isEmpty()) {
+                String raw = customTemplate.startsWith("/")
+                        ? customTemplate.substring(1).trim() : customTemplate;
+                String playerName = minecraft.player.getScoreboardName();
+                command = raw
+                        .replace("{x}", Integer.toString(x))
+                        .replace("{y}", Integer.toString(y))
+                        .replace("{z}", Integer.toString(z))
+                        .replace("{dim}", targetId.toString())
+                        .replace("{player}", playerName == null ? "@s" : playerName);
+                if (crossDimension) {
+                    startTransition(targetId.toString(), command);
+                    return true;
+                }
+            } else if (crossDimension) {
                 command = String.format(java.util.Locale.ROOT,
                         "execute in %s run teleport @s %d %d %d",
                         targetId, x, y, z);

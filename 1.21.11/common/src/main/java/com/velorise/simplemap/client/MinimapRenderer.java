@@ -53,6 +53,10 @@ public class MinimapRenderer {
     private int cachedCoordinateY = Integer.MIN_VALUE;
     private int cachedCoordinateZ = Integer.MIN_VALUE;
     private String cachedCoordinateDim = "";
+    private int cachedBiomeQx = Integer.MIN_VALUE;
+    private int cachedBiomeQy = Integer.MIN_VALUE;
+    private int cachedBiomeQz = Integer.MIN_VALUE;
+    private String cachedBiomeLabel = "";
     private String cachedCoordinates = "";
     private static final long CAVE_ZOOM_ANIMATION_NANOS = 1_000_000_000L;
     private static final float CAVE_ZOOM_MULTIPLIER = 1.55f;
@@ -306,36 +310,64 @@ public class MinimapRenderer {
             drawCompassDirections(guiGraphics, mc, cx, cy, radius, borderThickness, player, false, partialTick);
         }
 
-        // 3. Draw coordinate overlay text with dynamic scale and position
-        if (MapConfig.coordsEnabled) {
-            String coords = coordinateText(player);
-            float effectiveCoordsScale = resolveEffectiveCoordsScale(mc, coords, size);
-            int textWidth = (int) (mc.font.width(coords) * effectiveCoordsScale);
-            int textHeight = (int) (9 * effectiveCoordsScale);
-
-            int cx, cy;
-            if (MapConfig.coordsXPercent < 0 || MapConfig.coordsYPercent < 0) {
-                // Default: snapped underneath the minimap
-                cx = x + (size - textWidth) / 2;
-                cy = y + size + borderThickness + 2;
-            } else {
-                cx = (int) (screenWidth * MapConfig.coordsXPercent);
-                cy = (int) (screenHeight * MapConfig.coordsYPercent);
+        // 3. Draw coordinate overlay text (+ optional biome & game time) with dynamic scale and position
+        if (MapConfig.coordsEnabled || MapConfig.minimapShowBiome || MapConfig.minimapTimeMode > 0) {
+            java.util.List<String> hudLines = new java.util.ArrayList<>(3);
+            if (MapConfig.coordsEnabled) {
+                hudLines.add(coordinateText(player));
             }
+            if (MapConfig.minimapShowBiome) {
+                String biomeText = currentBiomeText(mc, player);
+                if (!biomeText.isEmpty()) hudLines.add(biomeText);
+            }
+            if (MapConfig.minimapTimeMode > 0 && mc.level != null) {
+                hudLines.add(formatInGameTime(mc.level.getDayTime(), MapConfig.minimapTimeMode));
+            }
+            if (!hudLines.isEmpty()) {
+                int maxRawWidth = 0;
+                for (String line : hudLines) {
+                    maxRawWidth = Math.max(maxRawWidth, mc.font.width(line));
+                }
+                String widest = hudLines.get(0);
+                for (String line : hudLines) {
+                    if (mc.font.width(line) == maxRawWidth) {
+                        widest = line;
+                        break;
+                    }
+                }
+                float effectiveCoordsScale = resolveEffectiveCoordsScale(mc, widest, size);
+                int lineCount = hudLines.size();
+                int totalRawHeight = lineCount * 10 - 1;
+                int textWidth = (int) (maxRawWidth * effectiveCoordsScale);
+                int textHeight = (int) (totalRawHeight * effectiveCoordsScale);
 
-            // Clamp coordinates boundaries
-            cx = Math.max(2, Math.min(cx, screenWidth - textWidth - 2));
-            cy = Math.max(2, Math.min(cy, screenHeight - textHeight - 2));
+                int cx, cy;
+                if (MapConfig.coordsXPercent < 0 || MapConfig.coordsYPercent < 0) {
+                    cx = x + (size - textWidth) / 2;
+                    cy = y + size + borderThickness + 2;
+                } else {
+                    cx = (int) (screenWidth * MapConfig.coordsXPercent);
+                    cy = (int) (screenHeight * MapConfig.coordsYPercent);
+                }
+                cx = Math.max(2, Math.min(cx, screenWidth - textWidth - 2));
+                cy = Math.max(2, Math.min(cy, screenHeight - textHeight - 2));
 
-            guiGraphics.pose().pushMatrix();
-            guiGraphics.pose().translate((float)(cx), (float)(cy));
-            guiGraphics.pose().scale((float)(effectiveCoordsScale), (float)(effectiveCoordsScale));
+                guiGraphics.pose().pushMatrix();
+                guiGraphics.pose().translate((float)(cx), (float)(cy));
+                guiGraphics.pose().scale((float)(effectiveCoordsScale), (float)(effectiveCoordsScale));
 
-            int rawWidth = mc.font.width(coords);
-            guiGraphics.fill(-3, -2, rawWidth + 3, 9, 0x88000000);
-            int coordsColor = MapRenderer.getInstance().getActualPointerColor(MapConfig.coordsTextColor);
-            guiGraphics.drawString(mc.font, coords, 0, 0, (coordsColor & 0xFF000000) == 0 ? (0xFF000000 | coordsColor) : coordsColor, false);
-            guiGraphics.pose().popMatrix();
+                guiGraphics.fill(-3, -2, maxRawWidth + 3, totalRawHeight + 1, 0x88000000);
+                int coordsColor = MapRenderer.getInstance().getActualPointerColor(MapConfig.coordsTextColor);
+                int mainColor = (coordsColor & 0xFF000000) == 0 ? (0xFF000000 | coordsColor) : coordsColor;
+                for (int li = 0; li < lineCount; li++) {
+                    String line = hudLines.get(li);
+                    int lw = mc.font.width(line);
+                    int lx = (maxRawWidth - lw) / 2;
+                    int col = (li == 0 && MapConfig.coordsEnabled) ? mainColor : 0xFFD0D8E0;
+                    guiGraphics.drawString(mc.font, line, lx, li * 10, col, false);
+                }
+                guiGraphics.pose().popMatrix();
+            }
         }
 
         // 4. Draw waypoint item markers on minimap (projected and border-clamped like Pin)
@@ -363,6 +395,58 @@ public class MinimapRenderer {
         }
         float fitScale = (float) Math.max(16, minimapSize) / (rawWidth + 6.0f);
         return Math.max(0.35f, Math.min(baseScale, fitScale));
+    }
+
+    private String currentBiomeText(Minecraft mc, Player player) {
+        if (mc == null || mc.level == null || player == null) return "";
+        int bx = (int) Math.floor(player.getX());
+        int by = (int) Math.floor(player.getY());
+        int bz = (int) Math.floor(player.getZ());
+        int qx = bx >> 2;
+        int qy = by >> 2;
+        int qz = bz >> 2;
+        if (qx == cachedBiomeQx && qy == cachedBiomeQy && qz == cachedBiomeQz) {
+            return cachedBiomeLabel;
+        }
+        cachedBiomeQx = qx;
+        cachedBiomeQy = qy;
+        cachedBiomeQz = qz;
+        try {
+            var holder = mc.level.getBiome(new net.minecraft.core.BlockPos(bx, by, bz));
+            var keyOpt = holder.unwrapKey();
+            if (keyOpt.isPresent()) {
+                var loc = keyOpt.get().identifier();
+                String transKey = "biome." + loc.getNamespace() + "." + loc.getPath();
+                String translated = net.minecraft.network.chat.Component.translatable(transKey).getString();
+                if (!translated.equals(transKey)) {
+                    cachedBiomeLabel = translated;
+                } else {
+                    cachedBiomeLabel = MapManager.displayDimensionName(loc.toString());
+                }
+                return cachedBiomeLabel;
+            }
+        } catch (Throwable ignored) {
+        }
+        cachedBiomeLabel = "";
+        return "";
+    }
+
+    private static String formatInGameTime(long dayTime, int mode) {
+        long safeTime = Math.max(0L, dayTime);
+        long day = (safeTime / 24000L) + 1L;
+        long ticks = (safeTime + 6000L) % 24000L;
+        int hour = (int) (ticks / 1000L);
+        int minute = (int) ((ticks % 1000L) * 60L / 1000L);
+        if (mode == 2) {
+            int h12 = hour % 12;
+            if (h12 == 0) h12 = 12;
+            String ampm = hour < 12 ? "AM" : "PM";
+            return String.format(java.util.Locale.ROOT, "%d:%02d %s", h12, minute, ampm);
+        }
+        if (mode == 3) {
+            return String.format(java.util.Locale.ROOT, "Day %d • %02d:%02d", day, hour, minute);
+        }
+        return String.format(java.util.Locale.ROOT, "%02d:%02d", hour, minute);
     }
 
     private String coordinateText(Player player) {
