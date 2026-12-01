@@ -2164,7 +2164,12 @@ public class ChunkScanner {
                 continue;
             }
 
-            boolean exposedToSky = hasSkyLight && !fullView && !passedSolidRoof;
+            int worldSurfaceY = (hasSkyLight && !fullView)
+                    ? (chunk != null
+                            ? chunk.getHeight(Heightmap.Types.WORLD_SURFACE, blockX & 15, blockZ & 15)
+                            : level.getHeight(Heightmap.Types.WORLD_SURFACE, blockX, blockZ))
+                    : Integer.MAX_VALUE;
+            boolean trueOpenSky = hasSkyLight && !fullView && !passedSolidRoof && y >= worldSurfaceY - 1;
 
             // 4. Water column encountered below air: walk down to solid basin floor.
             if (state.getFluidState().is(net.minecraft.tags.FluidTags.WATER)) {
@@ -2195,9 +2200,9 @@ public class ChunkScanner {
                 }
                 lightPos.set(blockX, Math.min(level.getMaxY(), waterSurfaceY + 1), blockZ);
                 int blockLight = Math.max(level.getBrightness(LightLayer.BLOCK, lightPos), colorState.getLightEmission());
-                int skyLight = (hasSkyLight && !fullView)
-                        ? level.getBrightness(LightLayer.SKY, lightPos)
-                        : 0;
+                int skyLight = trueOpenSky
+                        ? 15
+                        : ((hasSkyLight && !fullView) ? level.getBrightness(LightLayer.SKY, lightPos) : 0);
                 scratch.lastCaveBlockId = visualClassifier.info(colorState).blockId();
                 scratch.lastCaveBiomeId = resolveSurfaceBiomeId(level, chunk, colorPos, scratch);
                 int shadeOffset = CaveTextureManager.computeCaveVerticalOffset(floorY);
@@ -2217,7 +2222,7 @@ public class ChunkScanner {
                 int blockLight = isGlowing ? 15 : Math.max(level.getBrightness(LightLayer.BLOCK, lightPos), state.getLightEmission());
                 int skyLight = (isGlowing || !hasSkyLight || fullView)
                         ? 0
-                        : level.getBrightness(LightLayer.SKY, lightPos);
+                        : (trueOpenSky ? 15 : level.getBrightness(LightLayer.SKY, lightPos));
                 scratch.lastCaveBlockId = visualClassifier.info(state).blockId();
                 scratch.lastCaveBiomeId = resolveSurfaceBiomeId(level, chunk, colorPos, scratch);
                 int shadeOffset = CaveTextureManager.computeCaveVerticalOffset(y);
@@ -2256,8 +2261,8 @@ public class ChunkScanner {
                             state.getLightEmission());
             int skyLight = (isGlowing || !hasSkyLight || fullView)
                     ? 0
-                    : Math.max(level.getBrightness(LightLayer.SKY, lightPos),
-                            level.getBrightness(LightLayer.SKY, colorPos));
+                    : (trueOpenSky ? 15 : Math.max(level.getBrightness(LightLayer.SKY, lightPos),
+                            level.getBrightness(LightLayer.SKY, colorPos)));
             scratch.lastCaveBlockId = visualClassifier.info(state).blockId();
             scratch.lastCaveBiomeId = resolveSurfaceBiomeId(level, chunk, colorPos, scratch);
             int effectiveY = (shortBlock && y > minimumY) ? (y - 1) : y;

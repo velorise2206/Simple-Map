@@ -4759,8 +4759,9 @@ public final class CaveTextureManager {
                                 lightSec != null ? lightSec.getBlockLight(lx, lightY & 15, lz) : 0,
                                 sec.getBlockLight(lx, y & 15, lz));
                         int sLight = (isGlowing || !hasSkyLight) ? 0
-                                : Math.max(lightSec != null ? lightSec.getSkyLight(lx, lightY & 15, lz) : 0,
-                                        sec.getSkyLight(lx, y & 15, lz));
+                                : (!passedSolidRoof ? 15
+                                        : Math.max(lightSec != null ? lightSec.getSkyLight(lx, lightY & 15, lz) : 0,
+                                                sec.getSkyLight(lx, y & 15, lz)));
                         byte storedKind;
                         int effectiveY = y;
                         String blockName = sec.getBlockName(lx, y & 15, lz);
