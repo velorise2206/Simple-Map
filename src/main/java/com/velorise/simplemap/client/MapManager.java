@@ -96,6 +96,11 @@ public class MapManager {
     private final AtomicLong worldGeneration = new AtomicLong(1L);
     private final java.util.concurrent.atomic.AtomicBoolean serverCornerScanInFlight =
             new java.util.concurrent.atomic.AtomicBoolean(false);
+    private static final int MAX_CACHED_REGIONS_PER_DIMENSION = 24;
+    private final Map<String, Map<Long, RegionSnapshot>> dimensionRegionCache =
+            new ConcurrentHashMap<>();
+    private final Map<String, String> anvilVerifiedMcaStamps =
+            new ConcurrentHashMap<>();
 
     public record KnownRegionBounds(int minRegionX, int maxRegionX,
             int minRegionZ, int maxRegionZ, boolean empty) {
@@ -426,13 +431,64 @@ public class MapManager {
     /** Switches mutable source ownership while retaining dimension-keyed immutable
      * texture/LOD caches. Old worker commits are rejected by session/generation
      * stamps; inactive GPU pages are reclaimed by the shared residency manager. */
+    private void stashLoadedRegionsForDimension(String outgoingStorageId) {
+        if (outgoingStorageId == null || outgoingStorageId.isBlank()) return;
+        Map<Long, RegionSnapshot> snapshots = new LinkedHashMap<>();
+        synchronized (loadedRegions) {
+            int skip = Math.max(0, loadedRegions.size() - MAX_CACHED_REGIONS_PER_DIMENSION);
+            int idx = 0;
+            for (Long2ObjectMap.Entry<Region> entry : loadedRegions.long2ObjectEntrySet()) {
+                if (idx++ < skip) continue;
+                Region region = entry.getValue();
+                if (region != null && region.isLoaded() && region.hasAnyData()) {
+                    snapshots.put(entry.getLongKey(), region.snapshot());
+                }
+            }
+        }
+        if (!snapshots.isEmpty()) {
+            dimensionRegionCache.put(outgoingStorageId, snapshots);
+        }
+    }
+
+    private void restoreCachedRegionsForDimension(String incomingStorageId, long generation) {
+        if (incomingStorageId == null || incomingStorageId.isBlank()) return;
+        Map<Long, RegionSnapshot> snapshots = dimensionRegionCache.get(incomingStorageId);
+        if (snapshots == null || snapshots.isEmpty()) return;
+        synchronized (loadedRegions) {
+            for (Map.Entry<Long, RegionSnapshot> entry : snapshots.entrySet()) {
+                long k = entry.getKey();
+                if (loadedRegions.containsKey(k)) continue;
+                int rx = regionX(k);
+                int rz = regionZ(k);
+                RegionSnapshot snap = entry.getValue();
+                Region restored = new Region(rx, rz, generation);
+                restored.applyLoadedData(
+                        Arrays.copyOf(snap.pixels(), snap.pixels().length),
+                        Arrays.copyOf(snap.tints(), snap.tints().length),
+                        Arrays.copyOf(snap.completeChunks(), snap.completeChunks().length),
+                        new ArrayList<>(Arrays.asList(snap.biomePalette())),
+                        new ArrayList<>(Arrays.asList(snap.blockPalette())));
+                restored.markLoaded();
+                loadedRegions.putAndMoveToLast(k, restored);
+                synchronized (regionFileExists) {
+                    regionFileExists.put(k, true);
+                    expandKnownRegionBoundsLocked(rx, rz);
+                }
+            }
+        }
+    }
+
     private void switchDimensionData(String storageId, String resourceId, boolean preserveTextures) {
         // Cancel before clearing managers so no old worker can publish while the
         // dimension-bound stores are in transition.
+        String outgoingStorageId = currentDimensionId;
         MapSessionManager.getInstance().closeActive();
+        if (preserveTextures) {
+            stashLoadedRegionsForDimension(outgoingStorageId);
+        }
         saveDirtyRegionsAsync();
         resetPersistence();
-        worldGeneration.incrementAndGet();
+        long nextGeneration = worldGeneration.incrementAndGet();
         // Packet callbacks target the player's live ClientLevel, not the remote
         // dimension selected by the fullscreen map. Never carry their compact
         // cursors across a map-dimension ownership change.
@@ -441,8 +497,10 @@ public class MapManager {
         clearSurfaceDimensionData();
         SurfaceRegionSourceDatabase.getInstance().clear();
         RegionSurfaceLodService.getInstance().clear();
-        MapTextureManager.getInstance().clearCache();
-        MapOverviewTextureManager.getInstance().clearCache();
+        if (!preserveTextures) {
+            MapTextureManager.getInstance().clearCache();
+            MapOverviewTextureManager.getInstance().clearCache();
+        }
         MapLightManager.getInstance().flushAndClear();
         CaveMapManager.getInstance().flushDataForDimensionSwitch();
         CaveTextureManager.getInstance().suspendForDimensionSwitch();
@@ -452,6 +510,11 @@ public class MapManager {
         MapRenderer.getInstance().clearFullscreenFallback();
         configureDimension(storageId, resourceId);
         MapSessionManager.getInstance().open(currentWorldId, resourceId);
+        if (preserveTextures) {
+            restoreCachedRegionsForDimension(storageId, nextGeneration);
+            MapTextureManager.getInstance().suspendForDimensionSwitch(storageId, nextGeneration);
+            MapOverviewTextureManager.getInstance().suspendForDimensionSwitch();
+        }
     }
 
     private void clearSurfaceDimensionData() {
@@ -1427,7 +1490,19 @@ public class MapManager {
                                         + " action=scrub_foreign_chunks");
                         com.velorise.simplemap.client.lod.SurfaceLodTree.invalidatePersistentCache();
                     }
-                    if (loaded && !isCeilingDimension(currentDimensionResourceId, currentDimensionProfile)
+                    File initialMcaDirCheck = getMcaDirectory(currentDimensionResourceId);
+                    File initialMcaFileCheck = initialMcaDirCheck != null
+                            ? new File(initialMcaDirCheck, "r." + region.rx + "." + region.rz + ".mca") : null;
+                    long mcaModCheck = (initialMcaFileCheck != null && initialMcaFileCheck.isFile() && initialMcaFileCheck.length() >= 8192L)
+                            ? initialMcaFileCheck.lastModified() : -1L;
+                    long mcaLenCheck = mcaModCheck >= 0L ? initialMcaFileCheck.length() : -1L;
+                    String mcaVerifyKey = currentDimensionResourceId + "|" + region.rx + "," + region.rz;
+                    String mcaStampToken = mcaModCheck >= 0L ? (mcaModCheck + ":" + mcaLenCheck) : "";
+                    boolean mcaAlreadyVerified = !mcaStampToken.isEmpty()
+                            && mcaStampToken.equals(anvilVerifiedMcaStamps.get(mcaVerifyKey));
+
+                    if (loaded && !mcaAlreadyVerified
+                            && !isCeilingDimension(currentDimensionResourceId, currentDimensionProfile)
                             && !"minecraft:the_end".equals(currentDimensionResourceId)) {
                         scrubbedAnvilBoundary = scrubAndRepairAnvilBoundaryChunks(
                                 region.rx, region.rz, currentDimensionResourceId,
@@ -1448,20 +1523,26 @@ public class MapManager {
                 }
                 if (!isLoadTargetCurrent(region, directory, generation)) return;
                 // Fill any unvisited/corner chunks from Singleplayer .mca on disk for all dimensions
-                // (never overwrites already-complete live chunks; exits immediately on Multiplayer).
-                boolean allowAnvilBackfill = true;
+                // (never overwrites already-complete live chunks; skips redundant .mca Zlib reads when unchanged).
                 File initialMcaDir = getMcaDirectory(currentDimensionResourceId);
                 File initialMcaFile = initialMcaDir != null
                         ? new File(initialMcaDir, "r." + region.rx + "." + region.rz + ".mca") : null;
                 long initialMcaMod = (initialMcaFile != null && initialMcaFile.isFile() && initialMcaFile.length() >= 8192L)
                         ? initialMcaFile.lastModified() : -1L;
                 long initialMcaLen = initialMcaMod >= 0L ? initialMcaFile.length() : -1L;
-                boolean backfilledFromAnvil = allowAnvilBackfill && backfillCeilingSurfaceFromAnvil(
+                String mcaKey = currentDimensionResourceId + "|" + region.rx + "," + region.rz;
+                String mcaStamp = initialMcaMod >= 0L ? (initialMcaMod + ":" + initialMcaLen) : "";
+                boolean skipUnchangedAnvil = loaded && !mcaStamp.isEmpty()
+                        && mcaStamp.equals(anvilVerifiedMcaStamps.get(mcaKey));
+                boolean backfilledFromAnvil = !skipUnchangedAnvil && backfillCeilingSurfaceFromAnvil(
                         region.rx, region.rz, currentDimensionResourceId,
                         pixels, tints, completeChunks, biomePalette, blockPalette);
                 if (initialMcaMod >= 0L) {
                     region.backfilledMcaMod = initialMcaMod;
                     region.backfilledMcaLen = initialMcaLen;
+                    if (loaded || backfilledFromAnvil) {
+                        anvilVerifiedMcaStamps.put(mcaKey, mcaStamp);
+                    }
                 }
                 if (!isLoadTargetCurrent(region, directory, generation)) return;
                 if (loaded || backfilledFromAnvil) {
@@ -1696,19 +1777,10 @@ public class MapManager {
                                     chunkSource.getChunkNow(cx, cz);
                             if (chunk == null) continue;
 
+                            // Any LevelChunk returned by ServerChunkCache.getChunkNow is already FULL
+                            // (features/trees complete). Mark complete immediately so outer-ring chunks
+                            // render as a crisp square instead of staying black waiting for a 9th neighbor.
                             boolean allNeighborsLoaded = true;
-                            if (!ceilingDim) {
-                                neighborCheck:
-                                for (int ndz = -1; ndz <= 1; ndz++) {
-                                    for (int ndx = -1; ndx <= 1; ndx++) {
-                                        if (ndx == 0 && ndz == 0) continue;
-                                        if (chunkSource.getChunkNow(cx + ndx, cz + ndz) == null) {
-                                            allNeighborsLoaded = false;
-                                            break neighborCheck;
-                                        }
-                                    }
-                                }
-                            }
 
                             Arrays.fill(blkNames, null);
                             Arrays.fill(bioNames, null);
@@ -3001,6 +3073,8 @@ public class MapManager {
     }
 
     private void clearCache() {
+        dimensionRegionCache.clear();
+        anvilVerifiedMcaStamps.clear();
         synchronized (loadedRegions) {
             for (Region region : loadedRegions.values()) region.close();
             loadedRegions.clear();

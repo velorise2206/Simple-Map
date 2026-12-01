@@ -299,8 +299,8 @@ public final class CaveVerticalRunArchive {
             outBiomePalette.addAll(this.biomePalette);
 
             boolean isFull = (layerY == Integer.MIN_VALUE);
-            int cap = ceilingDim ? Math.min(122, maxBuildY) : maxBuildY;
-            int topY = Math.max(worldMinY, Math.min(cap, layerY));
+            int fullCeilingCap = ceilingDim ? Math.min(122, maxBuildY) : maxBuildY;
+            int topY = Math.max(worldMinY, Math.min(maxBuildY, layerY));
             int minScanY = Math.max(worldMinY, topY - 31);
             boolean anyContent = false;
 
@@ -311,6 +311,7 @@ public final class CaveVerticalRunArchive {
                 int chosen = -1;
                 if (isFull) {
                     for (int i = start; i < end; i++) {
+                        if (ceilingDim && floorY[i] > fullCeilingCap) continue;
                         if (ceilingDim || (flags[i] & FLAG_PASSED_ROOF) != 0) {
                             chosen = i;
                             break;

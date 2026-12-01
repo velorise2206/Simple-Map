@@ -414,24 +414,14 @@ public class ChunkScanner {
     }
 
     /**
-     * 8-Neighbor Rule (Feature Cascade Protection):
-     * Only scan and commit a Surface chunk when the center chunk AND all 8 surrounding
-     * neighbor chunks are loaded as FULL non-empty chunks. This guarantees that outer-rim
-     * chunks whose trees/structures have not populated yet are held back until all 8
-     * neighbors arrive, eliminating "bald grass" rim chunks.
+     * Xaero-style live FULL chunk readiness:
+     * Every ChunkStatus.FULL chunk sent to the client has already completed FEATURES
+     * generation (trees/canopies/structures) on the server. Returning the FULL chunk
+     * immediately without waiting for all 8 surrounding neighbors eliminates patchy
+     * jagged rims and lets the surface reveal as a crisp square right away.
      */
     private static LevelChunk readySurfaceChunk(Level level, int chunkX, int chunkZ) {
-        LevelChunk center = loadedSurfaceChunk(level, chunkX, chunkZ);
-        if (center == null) return null;
-        for (int dz = -1; dz <= 1; dz++) {
-            for (int dx = -1; dx <= 1; dx++) {
-                if (dx == 0 && dz == 0) continue;
-                if (loadedSurfaceChunk(level, chunkX + dx, chunkZ + dz) == null) {
-                    return null;
-                }
-            }
-        }
-        return center;
+        return loadedSurfaceChunk(level, chunkX, chunkZ);
     }
 
     private static boolean isSurfaceChunkReady(Level level, int chunkX, int chunkZ) {

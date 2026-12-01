@@ -929,6 +929,34 @@ public final class MapOverviewTextureManager {
         }
     }
 
+    public void suspendForDimensionSwitch() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (!minecraft.isSameThread()) {
+            minecraft.execute(this::suspendForDimensionSwitch);
+            return;
+        }
+        synchronized (textures) {
+            for (TextureInfo info : textures.values()) {
+                if (info.pending != null) {
+                    info.pending.cancel(false);
+                    info.pending = null;
+                }
+                info.ready = null;
+            }
+            renderBatchDepth = 0;
+        }
+        synchronized (dirty) {
+            dirty.clear();
+        }
+        streamDimension = "";
+        streamMode = Integer.MIN_VALUE;
+        streamLayerY = Integer.MIN_VALUE;
+        streamStride = Integer.MIN_VALUE;
+        streamPlan = new long[0];
+        streamCursor = 0;
+        streamRestartMs = 0L;
+    }
+
     public void clearCache() {
         Minecraft minecraft = Minecraft.getInstance();
         if (!minecraft.isSameThread()) {

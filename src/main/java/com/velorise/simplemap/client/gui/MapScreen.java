@@ -1909,7 +1909,7 @@ public class MapScreen extends Screen {
                     int minY = profile != null ? profile.minY() : (mc.level != null ? mc.level.getMinY() : -64);
                     int maxY = profile != null ? profile.maxY() : (mc.level != null ? mc.level.getMaxY() : 319);
                     int effectiveMaxY = hasCeiling
-                            ? Math.min(122, maxY)
+                            ? maxY
                             : Math.min(maxY, minY + Math.max(128, (maxY - minY) / 2));
                     int topY = CaveMode.getSelectedTopY(mc);
                     int span = Math.max(1, effectiveMaxY - minY);
@@ -2532,7 +2532,7 @@ public class MapScreen extends Screen {
             int ceilingCap = level.dimensionType().hasCeiling() ? 122 : maxBuildY;
             int scanMaximum = fullView
                     ? ceilingCap
-                    : Math.min(ceilingCap, CaveMode.getScanMaximum(level, layerY));
+                    : Math.min(maxBuildY, CaveMode.getScanMaximum(level, layerY));
             int scanMinimum = fullView
                     ? minBuildHeight
                     : CaveMode.getScanMinimum(level, layerY);

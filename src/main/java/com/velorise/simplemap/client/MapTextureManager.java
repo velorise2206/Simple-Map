@@ -4515,6 +4515,81 @@ public class MapTextureManager {
         }
     }
 
+    /**
+     * Lightweight dimension-switch suspension: cancels in-flight jobs and clears active
+     * dirty/demand queues while retaining already-rendered dimension-keyed GPU leaf pages
+     * and block-texture color caches so switching back to Overworld/Nether renders on frame 1.
+     */
+    public void suspendForDimensionSwitch(String nextDimensionCacheKey, long nextGeneration) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (!minecraft.isSameThread()) {
+            minecraft.execute(() -> suspendForDimensionSwitch(nextDimensionCacheKey, nextGeneration));
+            return;
+        }
+        cacheEpoch++;
+        fullscreenExactSuppressed = false;
+        String safePrefix = (nextDimensionCacheKey == null || nextDimensionCacheKey.isBlank()
+                ? "unknown" : nextDimensionCacheKey) + "|";
+        RevisionStamp activeStamp = MapSessionManager.getInstance().activeStamp();
+
+        synchronized (pageCache) {
+            for (PageTextureInfo page : pageCache.values()) {
+                if (page.pending != null) {
+                    page.pending.cancel(false);
+                    page.pending = null;
+                    page.pendingLane = null;
+                    page.pendingCompletionRecorded = false;
+                }
+                if (page.key != null && page.key.startsWith(safePrefix)) {
+                    page.generation = nextGeneration;
+                    if (page.initialized) {
+                        page.publishedStamp = activeStamp;
+                    }
+                }
+            }
+        }
+        synchronized (pendingLeafPublications) {
+            pendingLeafPublications.clear();
+        }
+        synchronized (completedPagePublications) {
+            completedPagePublications.clear();
+            completedPagePublicationKeys.clear();
+            lastCompletedMaintenanceNanos = 0L;
+        }
+        synchronized (residencyRestoreQueue) {
+            residencyRestoreQueue.clear();
+            residencyRestoreKeys.clear();
+        }
+        List<CompletableFuture<MapTextureBuildWorker.PreparedSurfaceRegionBatch>> cancelBatches;
+        synchronized (pendingSurfaceBatches) {
+            cancelBatches = new ArrayList<>(pendingSurfaceBatches.values());
+            pendingSurfaceBatches.clear();
+            batchCaptureAttemptNanos.clear();
+            batchCaptureDeferrals.clear();
+            captureClusterAttemptNanos.clear();
+            captureClusterDeferrals.clear();
+        }
+        for (CompletableFuture<MapTextureBuildWorker.PreparedSurfaceRegionBatch> future : cancelBatches) {
+            future.cancel(false);
+        }
+        SurfaceRegionSourceDatabase.getInstance().clear();
+        synchronized (dirtyTextures) {
+            dirtyTextures.clear();
+            dirtyPages.clear();
+            dirtyPageOrder.clear();
+            dirtyPageQueued.clear();
+            dirtyPageSubtileMasks.clear();
+            pageDemands.clear();
+            firstDirtyNanos.clear();
+            lastDirtyNanos.clear();
+            firstDirtyPageNanos.clear();
+            lastDirtyPageNanos.clear();
+        }
+        synchronized (visibleTextures) {
+            visibleTextures.clear();
+        }
+    }
+
     public void clearCache() {
         Minecraft minecraft = Minecraft.getInstance();
         if (!minecraft.isSameThread()) {
@@ -5262,7 +5337,7 @@ public class MapTextureManager {
     private static final class PageTextureInfo {
         private final String key;
         private int atlasSlot;
-        private final long generation;
+        private long generation;
         private long uploadedRevision = Long.MIN_VALUE;
         private CompletableFuture<MapTextureBuildWorker.PreparedPair> pending;
         private MapRequestLane pendingLane;

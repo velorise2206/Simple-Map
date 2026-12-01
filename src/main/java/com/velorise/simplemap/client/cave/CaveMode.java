@@ -411,8 +411,7 @@ public final class CaveMode {
     }
 
     public static int clampY(Level level, int y) {
-        int max = level.dimensionType().hasCeiling() ? 122 : level.getMaxY();
-        return Math.max(level.getMinY(), Math.min(max, y));
+        return Math.max(level.getMinY(), Math.min(level.getMaxY(), y));
     }
 
     public static int getScanMinimum(Level level, int topY) {

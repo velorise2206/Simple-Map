@@ -4439,15 +4439,16 @@ public final class CaveTextureManager {
                 boolean isFullCave = (layerY == Integer.MIN_VALUE);
                 boolean needSkyLight = !isFullCave && profile.hasSkyLight() && !hasCeiling;
                 int dimensionCeilingCap = hasCeiling ? Math.min(122, maxBuildY) : maxBuildY;
-                int clampedLayerY = Math.max(worldMinY, Math.min(dimensionCeilingCap, layerY));
+                int clampedLayerY = Math.max(worldMinY, Math.min(maxBuildY, layerY));
                 int scanMaximum = isFullCave ? dimensionCeilingCap : clampedLayerY;
                 int scanMinimum = isFullCave ? worldMinY : Math.max(worldMinY, clampedLayerY - 31);
                 if (scanMaximum < scanMinimum) return;
                 int waterFloorMinimum = Math.max(worldMinY, scanMinimum - 48);
                 int scvrStyleEpoch = currentScvrStyleEpoch();
                 File scvrFile = CaveVerticalRunArchive.getArchiveFile(region.regionBaseDir, rx, rz);
-                if (tryProjectRegionFromScvr(region, layerY, rx, rz, scvrFile,
-                        observedMcaMod, observedMcaLen, scvrStyleEpoch, profile, ceilingDim, buffers)) {
+                if (!(ceilingDim && !isFullCave && clampedLayerY > 122)
+                        && tryProjectRegionFromScvr(region, layerY, rx, rz, scvrFile,
+                                observedMcaMod, observedMcaLen, scvrStyleEpoch, profile, ceilingDim, buffers)) {
                     return;
                 }
                 CaveVerticalRunArchive.Builder vrBuilder = scvrFile != null
@@ -4698,8 +4699,7 @@ public final class CaveTextureManager {
 
             DecodedSection[] sectionArray = new DecodedSection[secSpan];
             boolean[] sectionDecoded = new boolean[secSpan];
-            int scanTop = Math.min(hasCeiling ? Math.min(122, maxBuildY) : maxBuildY,
-                    (highestPresentSecY << 4) + 15);
+            int scanTop = Math.min(maxBuildY, (highestPresentSecY << 4) + 15);
             int basePx = cx << 4;
             int basePz = cz << 4;
 
@@ -5065,7 +5065,7 @@ public final class CaveTextureManager {
 
             boolean isFullCave = (layerY == Integer.MIN_VALUE);
             int dimensionCeilingCap = hasCeiling ? Math.min(122, maxBuildY) : maxBuildY;
-            int clampedLayerY = Math.max(worldMinY, Math.min(dimensionCeilingCap, layerY));
+            int clampedLayerY = Math.max(worldMinY, Math.min(maxBuildY, layerY));
             int scanMaximum = isFullCave ? dimensionCeilingCap : clampedLayerY;
             int scanMinimum = isFullCave ? worldMinY : Math.max(worldMinY, clampedLayerY - 31);
             if (scanMaximum < scanMinimum) return false;
