@@ -1635,6 +1635,13 @@ public class MapManager {
         }
         backfillSurfaceCornersFromIntegratedServer();
 
+        // Only re-scan already-loaded regions from .mca on disk for ceiling dimensions
+        // (e.g. Nether roof). For Overworld/End, live scans and server RAM backfill keep
+        // loaded regions current without firing 64-page dirty storms on every .mca autosave.
+        if (!isCeilingDimension(currentDimensionResourceId, currentDimensionProfile)) {
+            return;
+        }
+
         List<Region> candidates = new ArrayList<>();
         List<long[]> candidateStamps = new ArrayList<>();
         synchronized (loadedRegions) {
@@ -1770,7 +1777,8 @@ public class MapManager {
                             int localCz = cz & 31;
                             Region region = getRegion(rx, rz, true);
                             if (region == null || !region.isLoaded()
-                                    || region.isChunkComplete(localCx, localCz)) {
+                                    || (region.isChunkComplete(localCx, localCz)
+                                            && (isEnd || region.knownSurfaceColumnCount(localCx, localCz) > 0))) {
                                 continue;
                             }
                             net.minecraft.world.level.chunk.LevelChunk chunk =
@@ -1966,13 +1974,23 @@ public class MapManager {
                             markRegionStorageDirty(drx, drz);
                             MapOverviewTextureManager.getInstance().markSurfaceRegionDirty(drx, drz);
                         }
-                        RevisionStamp stamp = MapSessionManager.getInstance().activeStamp();
-                        for (int[] c : dirtyChunks) {
-                            MapTextureManager.getInstance().markPageDirtyForChunk(c[0], c[1]);
-                            if (stamp != null) {
-                                SurfaceRegionSourceDatabase.getInstance().markChunkDirty(c[2], c[3], c[4]);
+                        final java.util.List<int[]> publishList = new java.util.ArrayList<>(dirtyChunks);
+                        mc.execute(() -> {
+                            if (generation != worldGeneration.get()) return;
+                            RevisionStamp activeStamp = MapSessionManager.getInstance().activeStamp();
+                            SurfaceRegionSourceDatabase sourceDb = SurfaceRegionSourceDatabase.getInstance();
+                            MapTextureManager texMgr = MapTextureManager.getInstance();
+                            for (int[] c : publishList) {
+                                if (activeStamp != null) {
+                                    sourceDb.markChunkDirty(c[2], c[3], c[4]);
+                                    if (!sourceDb.publishCompletedChunk(activeStamp, c[0], c[1], MapRequestLane.FULLSCREEN)) {
+                                        texMgr.markPageDirtyForChunk(c[0], c[1]);
+                                    }
+                                } else {
+                                    texMgr.markPageDirtyForChunk(c[0], c[1]);
+                                }
                             }
-                        }
+                        });
                     }
                 } catch (Throwable ignored) {
                 } finally {
@@ -4240,7 +4258,8 @@ public class MapManager {
             lock.lock();
             try {
                 if (closed) return false;
-                if (SurfaceChunkCoverage.isComplete(completeChunks, chunkIndex)) return false;
+                if (SurfaceChunkCoverage.isComplete(completeChunks, chunkIndex)
+                        && (knownColumnsPerChunk[chunkIndex] & 0xFFFF) > 0) return false;
                 int baseX = cx << 4;
                 int baseZ = cz << 4;
                 int pageX = baseX / MapPageLayout.PAGE_SIZE;

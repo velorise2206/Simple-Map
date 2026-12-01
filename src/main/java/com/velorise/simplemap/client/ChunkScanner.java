@@ -1516,7 +1516,23 @@ public class ChunkScanner {
             MapViewportCoordinator.getInstance().onLayerChanged();
         }
         if (mc != null && mc.level != null && mc.player != null) {
-            int renderDistance = mc.options.renderDistance().get();
+            int renderDistance = Math.max(2, mc.options.getEffectiveRenderDistance());
+            int playerCx = mc.player.getBlockX() >> 4;
+            int playerCz = mc.player.getBlockZ() >> 4;
+            for (int dz = -renderDistance; dz <= renderDistance; dz++) {
+                for (int dx = -renderDistance; dx <= renderDistance; dx++) {
+                    int cx = playerCx + dx;
+                    int cz = playerCz + dz;
+                    if (loadedSurfaceChunk(mc.level, cx, cz) != null) {
+                        long key = packChunk(cx, cz);
+                        forcedSurfaceChunkRefresh.add(key);
+                        if (loadedSurfaceChunkSet.add(key)) {
+                            loadedSurfaceChunks.enqueue(key);
+                            surfaceQueueOrderDirty = true;
+                        }
+                    }
+                }
+            }
             int radius = Math.max(16, renderDistance * 16);
             scanAroundPlayerUniform(mc, radius);
         }
@@ -2678,6 +2694,17 @@ public class ChunkScanner {
             surfaceChunkStages.remove(chunkKey);
             return 0;
         }
+        int nonEmptyColumns = 0;
+        for (int i = 0; i < 256; i++) {
+            if (!MapBlockData.isEmpty(stage.packed[i])) {
+                nonEmptyColumns++;
+            }
+        }
+        if (nonEmptyColumns == 0 && level.dimension() != Level.END && !isAllAirChunk(loadedChunk)) {
+            // Never poison a non-empty Overworld/Nether chunk as complete all-EMPTY void.
+            surfaceChunkStages.remove(chunkKey);
+            return 0;
+        }
         manager.commitSurfaceChunkSlice(chunkX, chunkZ, 0,
                 stage.packed, stage.tints, ALL_SURFACE_COLUMNS_VALID, 0, 256);
         MapLightManager.getInstance().setChunkLightSlice(chunkX, chunkZ, 0,
@@ -3100,8 +3127,27 @@ public class ChunkScanner {
                         blockX, blockZ)
                 : loadedChunk.getHeight(Heightmap.Types.WORLD_SURFACE,
                         blockX & 15, blockZ & 15);
-        if (highestY <= minimumY && isCaveLikeDimension(level)) {
-            highestY = level.getMaxY();
+        if (highestY <= minimumY) {
+            if (loadedChunk != null) {
+                int motionY = loadedChunk.getHeight(Heightmap.Types.MOTION_BLOCKING,
+                        blockX & 15, blockZ & 15);
+                if (motionY > highestY) {
+                    highestY = motionY;
+                }
+                if (highestY <= minimumY) {
+                    var sections = loadedChunk.getSections();
+                    int minSecY = Math.floorDiv(minimumY, 16);
+                    for (int s = sections.length - 1; s >= 0; s--) {
+                        var sec = sections[s];
+                        if (sec != null && !sec.hasOnlyAir()) {
+                            highestY = Math.min(level.getMaxY(), ((minSecY + s) << 4) + 15);
+                            break;
+                        }
+                    }
+                }
+            } else if (isCaveLikeDimension(level)) {
+                highestY = level.getMaxY();
+            }
         }
         for (int y = Math.min(level.getMaxY(), highestY); y >= minimumY; y--) {
             probe.setY(y);
