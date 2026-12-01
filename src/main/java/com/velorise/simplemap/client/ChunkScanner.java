@@ -2195,9 +2195,9 @@ public class ChunkScanner {
                 }
                 lightPos.set(blockX, Math.min(level.getMaxY(), waterSurfaceY + 1), blockZ);
                 int blockLight = Math.max(level.getBrightness(LightLayer.BLOCK, lightPos), colorState.getLightEmission());
-                int skyLight = exposedToSky
-                        ? 15
-                        : (hasSkyLight && !fullView ? level.getBrightness(LightLayer.SKY, lightPos) : 0);
+                int skyLight = (hasSkyLight && !fullView)
+                        ? level.getBrightness(LightLayer.SKY, lightPos)
+                        : 0;
                 scratch.lastCaveBlockId = visualClassifier.info(colorState).blockId();
                 scratch.lastCaveBiomeId = resolveSurfaceBiomeId(level, chunk, colorPos, scratch);
                 int shadeOffset = CaveTextureManager.computeCaveVerticalOffset(floorY);
@@ -2215,11 +2215,9 @@ public class ChunkScanner {
                 if (baseColor == 0) continue;
                 lightPos.set(blockX, Math.min(level.getMaxY(), y + 1), blockZ);
                 int blockLight = isGlowing ? 15 : Math.max(level.getBrightness(LightLayer.BLOCK, lightPos), state.getLightEmission());
-                int skyLight = isGlowing
+                int skyLight = (isGlowing || !hasSkyLight || fullView)
                         ? 0
-                        : (exposedToSky
-                                ? 15
-                                : (hasSkyLight && !fullView ? level.getBrightness(LightLayer.SKY, lightPos) : 0));
+                        : level.getBrightness(LightLayer.SKY, lightPos);
                 scratch.lastCaveBlockId = visualClassifier.info(state).blockId();
                 scratch.lastCaveBiomeId = resolveSurfaceBiomeId(level, chunk, colorPos, scratch);
                 int shadeOffset = CaveTextureManager.computeCaveVerticalOffset(y);
@@ -2256,14 +2254,10 @@ public class ChunkScanner {
                             Math.max(level.getBrightness(LightLayer.BLOCK, lightPos),
                                     level.getBrightness(LightLayer.BLOCK, colorPos)),
                             state.getLightEmission());
-            int skyLight = isGlowing
+            int skyLight = (isGlowing || !hasSkyLight || fullView)
                     ? 0
-                    : (exposedToSky
-                            ? 15
-                            : (hasSkyLight && !fullView
-                                    ? Math.max(level.getBrightness(LightLayer.SKY, lightPos),
-                                            level.getBrightness(LightLayer.SKY, colorPos))
-                                    : 0));
+                    : Math.max(level.getBrightness(LightLayer.SKY, lightPos),
+                            level.getBrightness(LightLayer.SKY, colorPos));
             scratch.lastCaveBlockId = visualClassifier.info(state).blockId();
             scratch.lastCaveBiomeId = resolveSurfaceBiomeId(level, chunk, colorPos, scratch);
             int effectiveY = (shortBlock && y > minimumY) ? (y - 1) : y;

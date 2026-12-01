@@ -4610,7 +4610,7 @@ public final class CaveTextureManager {
         private int currentScvrStyleEpoch() {
             return ((MapConfig.mapColorProfile * 31)
                     + (MapConfig.displayFlowers ? 1 : 0)) * 31
-                    + MapConfig.blockColourMode + 7919;
+                    + MapConfig.blockColourMode + 7927;
         }
 
         private boolean tryProjectRegionFromScvr(CaveRegion region, int layerY, int rx, int rz,
@@ -4758,11 +4758,9 @@ public final class CaveTextureManager {
                         int bLight = isGlowing ? 15 : Math.max(
                                 lightSec != null ? lightSec.getBlockLight(lx, lightY & 15, lz) : 0,
                                 sec.getBlockLight(lx, y & 15, lz));
-                        boolean exposedToSky = hasSkyLight && !passedSolidRoof;
-                        int sLight = isGlowing ? 0 : (exposedToSky ? 15 : (hasSkyLight
-                                ? Math.max(lightSec != null ? lightSec.getSkyLight(lx, lightY & 15, lz) : 0,
-                                        sec.getSkyLight(lx, y & 15, lz))
-                                : 0));
+                        int sLight = (isGlowing || !hasSkyLight) ? 0
+                                : Math.max(lightSec != null ? lightSec.getSkyLight(lx, lightY & 15, lz) : 0,
+                                        sec.getSkyLight(lx, y & 15, lz));
                         byte storedKind;
                         int effectiveY = y;
                         String blockName = sec.getBlockName(lx, y & 15, lz);
@@ -4811,11 +4809,9 @@ public final class CaveTextureManager {
                             blockName = floorBlockName;
                             biomeName = surfaceBiomeName;
                             bLight = (lightSec != null) ? lightSec.getBlockLight(lx, lightY & 15, lz) : 0;
-                            sLight = exposedToSky
-                                    ? 15
-                                    : ((hasSkyLight && lightSec != null)
-                                            ? lightSec.getSkyLight(lx, lightY & 15, lz)
-                                            : 0);
+                            sLight = (hasSkyLight && lightSec != null)
+                                    ? lightSec.getSkyLight(lx, lightY & 15, lz)
+                                    : 0;
                             storedKind = DecodedSection.KIND_WATER;
                             nextY = waterScanStopY;
                         } else if (kind == DecodedSection.KIND_LAVA) {
@@ -4830,7 +4826,7 @@ public final class CaveTextureManager {
                         }
                         byte flg = 0;
                         if (passedSolidRoof) flg |= CaveVerticalRunArchive.FLAG_PASSED_ROOF;
-                        if (exposedToSky) flg |= CaveVerticalRunArchive.FLAG_EXPOSED_SKY;
+                        if (hasSkyLight && !passedSolidRoof) flg |= CaveVerticalRunArchive.FLAG_EXPOSED_SKY;
                         short blkIdx = internLocalBlock(blockName, vrBlockPalette, vrBlockMap);
                         byte bioIdx = internLocalBiome(biomeName, vrBiomePalette, vrBiomeMap);
                         vrBuilder.addRun(regIdx, effectiveY, openTopY, rawCol, storedKind,
@@ -5231,13 +5227,11 @@ public final class CaveTextureManager {
                             int blockLight = Math.max(
                                     lightSec != null ? lightSec.getBlockLight(lx, lightY & 15, lz) : 0,
                                     sec.getBlockLight(lx, y & 15, lz));
-                            int skyLight = exposedToSky
-                                    ? 15
-                                    : (hasSkyLight && !isFullCave
-                                            ? Math.max(
-                                                    lightSec != null ? lightSec.getSkyLight(lx, lightY & 15, lz) : 0,
-                                                    sec.getSkyLight(lx, y & 15, lz))
-                                            : 0);
+                            int skyLight = (hasSkyLight && !isFullCave)
+                                    ? Math.max(
+                                            lightSec != null ? lightSec.getSkyLight(lx, lightY & 15, lz) : 0,
+                                            sec.getSkyLight(lx, y & 15, lz))
+                                    : 0;
                             boolean isGlowing = sec.isGlowing(lx, y & 15, lz);
                             int effectiveY = Math.max(worldMinY, y - 1);
                             regionHeights[regIdx] = (short) effectiveY;
@@ -5263,13 +5257,11 @@ public final class CaveTextureManager {
                             int blockLight = Math.max(
                                     lightSec != null ? lightSec.getBlockLight(lx, lightY & 15, lz) : 0,
                                     sec.getBlockLight(lx, y & 15, lz));
-                            int skyLight = exposedToSky
-                                    ? 15
-                                    : (hasSkyLight && !isFullCave
-                                            ? Math.max(
-                                                    lightSec != null ? lightSec.getSkyLight(lx, lightY & 15, lz) : 0,
-                                                    sec.getSkyLight(lx, y & 15, lz))
-                                            : 0);
+                            int skyLight = (hasSkyLight && !isFullCave)
+                                    ? Math.max(
+                                            lightSec != null ? lightSec.getSkyLight(lx, lightY & 15, lz) : 0,
+                                            sec.getSkyLight(lx, y & 15, lz))
+                                    : 0;
 
                             regionHeights[regIdx] = (short) y;
                             regionRawColors[regIdx] = rawCol;
@@ -5358,11 +5350,9 @@ public final class CaveTextureManager {
             int lightSecIdx = lightSecY - minSecY;
             DecodedSection lightSec = getOrDecodeSection(sectionArray, rawSectionTags, sectionDecoded, lightSecIdx, secSpan, level);
             int blockLight = (lightSec != null) ? lightSec.getBlockLight(lx, lightY & 15, lz) : 0;
-            int skyLight = exposedToSky
-                    ? 15
-                    : ((sampleSkyLight && lightSec != null)
-                            ? lightSec.getSkyLight(lx, lightY & 15, lz)
-                            : 0);
+            int skyLight = (sampleSkyLight && lightSec != null)
+                    ? lightSec.getSkyLight(lx, lightY & 15, lz)
+                    : 0;
 
             regionHeights[regIdx] = (short) floorY;
             regionRawColors[regIdx] = waterBlended;
