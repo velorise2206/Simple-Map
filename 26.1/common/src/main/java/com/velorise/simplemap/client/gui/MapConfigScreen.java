@@ -374,7 +374,7 @@ protected void init() {
 
     double initialPinScaleVal = (MapConfig.pinScale - 0.1) / (1.0 - 0.1);
     pinScaleSlider = new SimpleSlider(
-            col2X, r4Y, colW, 20,
+            col2X, r6Y, colW, 20,
             initialPinScaleVal,
             val -> Component.translatable("gui.simplemap.option.pin_scale",
                     String.format(java.util.Locale.ROOT, "%.2f", 0.1 + val * (1.0 - 0.1))).getString(),
@@ -445,7 +445,7 @@ protected void init() {
                 MapConfig.save();
                 button.setMessage(getMapStyleMessage());
                 MapManager.getInstance().reloadAllRegions();
-            }).bounds(col1X, r5Y, gridWidth, 20)
+            }).bounds(col1X, r5Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.map_style")))
             .build();
     this.addRenderableWidget(mapStyleButton);
@@ -454,7 +454,7 @@ protected void init() {
             Component.translatable("gui.simplemap.option.block_overrides", MapConfig.blockColorOverrides.size()),
             b -> {
                 if (this.minecraft != null) this.minecraft.setScreen(new BlockColorManagerScreen(this));
-            }).bounds(col1X, r6Y, gridWidth, 20)
+            }).bounds(col1X, r7Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.block_overrides")))
             .build();
     this.addRenderableWidget(customBlockColorsButton);
@@ -465,7 +465,7 @@ protected void init() {
                 MapConfig.minimapFrameStyle = (MapConfig.minimapFrameStyle + 1) % 3;
                 MapConfig.save();
                 button.setMessage(getFrameMessage());
-            }).bounds(col1X, r5Y, colW, 20)
+            }).bounds(col2X, r4Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.minimap_frame")))
             .build();
     this.addRenderableWidget(minimapFrameButton);
@@ -475,7 +475,7 @@ protected void init() {
             button -> {
                 MapConfig.compassLettersVisible = !MapConfig.compassLettersVisible;
                 button.setMessage(getCompassLettersMessage());
-            }).bounds(col2X, r5Y, colW, 20)
+            }).bounds(col1X, r5Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.compass_labels")))
             .build();
     this.addRenderableWidget(compassLettersToggleButton);
@@ -485,7 +485,7 @@ protected void init() {
             button -> {
                 MapConfig.showMinimapInScreens = !MapConfig.showMinimapInScreens;
                 button.setMessage(getShowInScreensMessage());
-            }).bounds(col1X, r6Y, colW, 20)
+            }).bounds(col2X, r5Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.show_in_screens")))
             .build();
     this.addRenderableWidget(showInScreensButton);
@@ -496,7 +496,7 @@ protected void init() {
                 MapConfig.minimapWaypointsVisible = !MapConfig.minimapWaypointsVisible;
                 MapConfig.save();
                 button.setMessage(getMinimapWaypointsMessage());
-            }).bounds(col2X, r6Y, colW, 20)
+            }).bounds(col1X, r6Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.minimap_waypoints")))
             .build();
     this.addRenderableWidget(minimapWaypointsButton);
@@ -507,7 +507,7 @@ protected void init() {
                 MapConfig.hudWaypointMode = (MapConfig.hudWaypointMode + 1) % 3;
                 MapConfig.save();
                 button.setMessage(getHudWaypointsMessage());
-            }).bounds(col1X, r7Y, gridWidth, 20)
+            }).bounds(col1X, r4Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.hud_waypoints")))
             .build();
     this.addRenderableWidget(hudWaypointsButton);
@@ -539,7 +539,7 @@ protected void init() {
                 MapConfig.cursorBiomeEnabled = !MapConfig.cursorBiomeEnabled;
                 MapConfig.save();
                 button.setMessage(getCursorBiomeMessage());
-            }).bounds(col1X, r2Y, colW, 20)
+            }).bounds(col1X, r3Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.cursor_biome")))
             .build();
     this.addRenderableWidget(cursorBiomeButton);
@@ -550,7 +550,7 @@ protected void init() {
                 MapConfig.cursorBlockEnabled = !MapConfig.cursorBlockEnabled;
                 MapConfig.save();
                 button.setMessage(getCursorBlockMessage());
-            }).bounds(col2X, r2Y, colW, 20)
+            }).bounds(col2X, r3Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.cursor_block")))
             .build();
     this.addRenderableWidget(cursorBlockButton);
@@ -561,7 +561,7 @@ protected void init() {
                 MapConfig.minimapShowBiome = !MapConfig.minimapShowBiome;
                 MapConfig.save();
                 button.setMessage(getMinimapBiomeMessage());
-            }).bounds(col1X, r3Y, colW, 20)
+            }).bounds(col1X, r2Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.minimap_biome")))
             .build();
     this.addRenderableWidget(minimapBiomeButton);
@@ -572,7 +572,7 @@ protected void init() {
                 MapConfig.minimapTimeMode = (MapConfig.minimapTimeMode + 1) % 4;
                 MapConfig.save();
                 button.setMessage(getMinimapTimeMessage());
-            }).bounds(col2X, r3Y, colW, 20)
+            }).bounds(col2X, r2Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.minimap_time")))
             .build();
     this.addRenderableWidget(minimapTimeButton);
@@ -619,7 +619,7 @@ protected void init() {
                 MapConfig.autoClearPin = !MapConfig.autoClearPin;
                 MapConfig.save();
                 button.setMessage(getAutoClearPinMessage());
-            }).bounds(col1X, r3Y, colW, 20)
+            }).bounds(col2X, r4Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.auto_clear_pin")))
             .build();
     this.addRenderableWidget(autoClearPinButton);
@@ -630,7 +630,7 @@ protected void init() {
                 MapConfig.fastFullscreenLoading = !MapConfig.fastFullscreenLoading;
                 b.setMessage(getFastFullscreenMessage());
                 MapConfig.save();
-            }).bounds(col2X, r3Y, colW, 20)
+            }).bounds(col1X, r1Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.fast_fullscreen")))
             .build();
     this.addRenderableWidget(fastFullscreenButton);
@@ -641,7 +641,7 @@ protected void init() {
                 MapConfig.displayFlowers = !MapConfig.displayFlowers;
                 button.setMessage(getDisplayFlowersMessage());
                 refreshLoadedMapData();
-            }).bounds(col1X, r4Y, colW, 20)
+            }).bounds(col2X, r6Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.map_flowers")))
             .build();
     this.addRenderableWidget(displayFlowersButton);
@@ -652,7 +652,7 @@ protected void init() {
                 MapConfig.blockColourMode = (MapConfig.blockColourMode + 1) % 2;
                 button.setMessage(getBlockColourModeMessage());
                 refreshLoadedMapData();
-            }).bounds(col2X, r4Y, colW, 20)
+            }).bounds(col2X, r5Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.block_colors")))
             .build();
     this.addRenderableWidget(blockColourModeButton);
@@ -663,7 +663,7 @@ protected void init() {
                 MapConfig.terrainSlopes = (MapConfig.terrainSlopes + 1) % 3;
                 button.setMessage(getTerrainSlopesMessage());
                 refreshLoadedMapData();
-            }).bounds(col1X, r1Y, colW, 20)
+            }).bounds(col1X, r6Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.terrain_shading")))
             .build();
     this.addRenderableWidget(terrainSlopesButton);
@@ -701,7 +701,7 @@ protected void init() {
     tpCommandButton = Button.builder(
             getTpCommandMessage(),
             button -> openTpCommandEditor())
-            .bounds(col1X, r6Y, gridWidth, 20)
+            .bounds(col1X, r3Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.tp_command")))
             .build();
     this.addRenderableWidget(tpCommandButton);
@@ -709,7 +709,7 @@ protected void init() {
     resetToDefaultButton = Button.builder(
             Component.translatable("gui.simplemap.restore_defaults"),
             button -> openResetConfirmation())
-            .bounds(col1X, r7Y, gridWidth, 20)
+            .bounds(col2X, r3Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.restore_defaults")))
             .build();
     this.addRenderableWidget(resetToDefaultButton);
@@ -826,7 +826,7 @@ private void updateWidgetVisibility() {
     if (minimapWaypointsButton != null)
         minimapWaypointsButton.visible = showMap;
     if (hudWaypointsButton != null)
-        hudWaypointsButton.visible = showMap;
+        hudWaypointsButton.visible = showCoords;
     if (mapStyleButton != null)
         mapStyleButton.visible = showColors;
 
@@ -844,7 +844,7 @@ private void updateWidgetVisibility() {
         minimapTimeButton.visible = showCoords;
 
     if (autoClearPinButton != null)
-        autoClearPinButton.visible = showSystem;
+        autoClearPinButton.visible = showCoords;
     if (alwaysRescanButton != null)
         alwaysRescanButton.visible = showSystem;
     if (reloadAllRegionsButton != null)
@@ -858,18 +858,18 @@ private void updateWidgetVisibility() {
     if (scanSlider != null)
         scanSlider.visible = showSystem;
     if (displayFlowersButton != null)
-        displayFlowersButton.visible = showSystem;
+        displayFlowersButton.visible = showColors;
     if (blockColourModeButton != null)
-        blockColourModeButton.visible = showSystem;
+        blockColourModeButton.visible = showColors;
     if (terrainSlopesButton != null)
-        terrainSlopesButton.visible = showSystem;
+        terrainSlopesButton.visible = showColors;
     if (fastFullscreenButton != null)
         fastFullscreenButton.visible = showSystem;
     if (deathWaypointButton != null)
-        deathWaypointButton.visible = showSystem;
+        deathWaypointButton.visible = showCoords;
     if (deathWaypointLimitButton != null) {
-        deathWaypointLimitButton.visible = showSystem;
-        deathWaypointLimitButton.active = showSystem && MapConfig.createDeathWaypoint;
+        deathWaypointLimitButton.visible = showCoords;
+        deathWaypointLimitButton.active = showCoords && MapConfig.createDeathWaypoint;
     }
 }
 
