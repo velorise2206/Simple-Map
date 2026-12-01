@@ -581,10 +581,13 @@ public final class CaveTextureManager {
         if (activeLayerY == layerY) return;
         int oldLayer = activeLayerY;
         if (oldLayer != Integer.MIN_VALUE && layerY != Integer.MIN_VALUE) {
-            // Retain the most recent layer that actually has resident GPU pages so rapid
-            // slider scrubbing never replaces warm fallback tiles with an empty intermediate layer.
-            if (hasResidentPagesForLayer(oldLayer) || previousLayerY == Integer.MIN_VALUE) {
-                previousLayerY = sameBand(oldLayer, layerY);
+            int oldBand = CaveLayerBand.key(CaveView.LAYERED, oldLayer);
+            int newBand = CaveLayerBand.key(CaveView.LAYERED, layerY);
+            // Only update previousLayerY when actually crossing a 16-block band boundary.
+            // Updating it on intra-band scrubs made prevBand == currentBand and disabled
+            // fallback coverage for the remaining unloaded pages in the new band (black flash).
+            if (oldBand != newBand && (hasResidentPagesForLayer(oldLayer) || previousLayerY == Integer.MIN_VALUE)) {
+                previousLayerY = oldLayer;
             }
             CaveMode.beginTransition();
         } else {
@@ -1073,7 +1076,10 @@ public final class CaveTextureManager {
         }
 
         long startNanos = System.nanoTime();
-        long deadlineNanos = startNanos + (force ? FORCE_UPLOAD_BUDGET_NANOS : NORMAL_UPLOAD_BUDGET_NANOS);
+        long budgetNanos = force
+                ? FORCE_UPLOAD_BUDGET_NANOS
+                : (CaveMode.isTransitionActive() ? 6_000_000L : NORMAL_UPLOAD_BUDGET_NANOS);
+        long deadlineNanos = startNanos + budgetNanos;
         int limit = force ? 128 : (MapPerformanceGovernor.getInstance().hasForegroundUploadHeadroom() ? 64 : 32);
         int uploadedCount = 0;
 

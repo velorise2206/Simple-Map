@@ -68,7 +68,7 @@ public final class CaveMode {
         return lane == MapRequestLane.FULLSCREEN && scale <= 0.25f;
     }
 
-    private static final long ACTIVE_TRANSITION_NANOS = 750_000_000L;
+    private static final long ACTIVE_TRANSITION_NANOS = 1_200_000_000L;
     private static volatile long transitionStartedNanos;
 
     public static void beginTransition() {

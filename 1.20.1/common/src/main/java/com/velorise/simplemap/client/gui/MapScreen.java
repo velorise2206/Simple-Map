@@ -2602,7 +2602,7 @@ public class MapScreen extends Screen {
 
     private final class CaveLayerSlider extends AbstractSliderButton {
         private static final double AUTO_ZONE = 0.045;
-        private static final long LIVE_SCRUB_DEBOUNCE_NANOS = 60_000_000L;
+        private static final long LIVE_SCRUB_DEBOUNCE_NANOS = 30_000_000L;
         private int minimumY;
         private int maximumY;
         private boolean dragging;
