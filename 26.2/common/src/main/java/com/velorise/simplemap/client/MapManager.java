@@ -94,6 +94,8 @@ public class MapManager {
     private volatile int knownMaxRegionZ = Integer.MIN_VALUE;
     private volatile boolean hasKnownRegions = false;
     private final AtomicLong worldGeneration = new AtomicLong(1L);
+    private final java.util.concurrent.atomic.AtomicBoolean serverCornerScanInFlight =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
 
     public record KnownRegionBounds(int minRegionX, int maxRegionX,
             int minRegionZ, int maxRegionZ, boolean empty) {
@@ -1356,10 +1358,19 @@ public class MapManager {
                 // Fill any unvisited/corner chunks from Singleplayer .mca on disk for all dimensions
                 // (never overwrites already-complete live chunks; exits immediately on Multiplayer).
                 boolean allowAnvilBackfill = true;
+                File initialMcaDir = getMcaDirectory(currentDimensionResourceId);
+                File initialMcaFile = initialMcaDir != null
+                        ? new File(initialMcaDir, "r." + region.rx + "." + region.rz + ".mca") : null;
+                long initialMcaMod = (initialMcaFile != null && initialMcaFile.isFile() && initialMcaFile.length() >= 8192L)
+                        ? initialMcaFile.lastModified() : -1L;
+                long initialMcaLen = initialMcaMod >= 0L ? initialMcaFile.length() : -1L;
                 boolean backfilledFromAnvil = allowAnvilBackfill && backfillCeilingSurfaceFromAnvil(
                         region.rx, region.rz, currentDimensionResourceId,
                         pixels, tints, completeChunks, biomePalette, blockPalette);
-                region.anvilBackfilled = true;
+                if (initialMcaMod >= 0L) {
+                    region.backfilledMcaMod = initialMcaMod;
+                    region.backfilledMcaLen = initialMcaLen;
+                }
                 if (!isLoadTargetCurrent(region, directory, generation)) return;
                 if (loaded || backfilledFromAnvil) {
                     region.applyLoadedData(pixels, tints, completeChunks,
@@ -1386,21 +1397,91 @@ public class MapManager {
     }
 
     public void ensureCeilingSurfaceRegionsBackfilled() {
+        ensureCeilingSurfaceRegionsBackfilled(Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE);
+    }
+
+    public void ensureCeilingSurfaceRegionsBackfilled(int viewMinRx, int viewMaxRx, int viewMinRz, int viewMaxRz) {
         File directory = currentDimensionDir;
         long generation = worldGeneration.get();
-        if (directory == null || getMcaDirectory(currentDimensionResourceId) == null) {
+        File mcaDir = getMcaDirectory(currentDimensionResourceId);
+        if (directory == null || mcaDir == null) {
             return;
         }
-        List<Region> candidates = new ArrayList<>();
+        // Discover Singleplayer .mca regions inside the active viewport and 3x3 around loaded regions
+        // so Surface fills out into a full square automatically without waiting for a Cave Mode toggle.
+        List<long[]> neighborCoords = new ArrayList<>();
+        Set<Long> seenNew = new HashSet<>();
         synchronized (loadedRegions) {
-            for (Region region : loadedRegions.values()) {
-                if (region != null && region.isLoaded() && !region.anvilBackfilled) {
-                    region.anvilBackfilled = true;
-                    candidates.add(region);
+            if (viewMinRx != Integer.MIN_VALUE && viewMaxRx >= viewMinRx && viewMaxRz >= viewMinRz) {
+                int spanX = viewMaxRx - viewMinRx + 1;
+                int spanZ = viewMaxRz - viewMinRz + 1;
+                if (spanX <= 9 && spanZ <= 9) {
+                    for (int rz = viewMinRz; rz <= viewMaxRz; rz++) {
+                        for (int rx = viewMinRx; rx <= viewMaxRx; rx++) {
+                            long k = key(rx, rz);
+                            if (!loadedRegions.containsKey(k) && seenNew.add(k)) {
+                                File mca = new File(mcaDir, "r." + rx + "." + rz + ".mca");
+                                if (mca.isFile() && mca.length() >= 8192L) {
+                                    neighborCoords.add(new long[] { rx, rz });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            for (Region existing : loadedRegions.values()) {
+                if (existing == null) continue;
+                for (int dz = -1; dz <= 1; dz++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        if (dx == 0 && dz == 0) continue;
+                        int nrx = existing.rx + dx;
+                        int nrz = existing.rz + dz;
+                        long k = key(nrx, nrz);
+                        if (!loadedRegions.containsKey(k) && seenNew.add(k)) {
+                            File neighborMca = new File(mcaDir, "r." + nrx + "." + nrz + ".mca");
+                            if (neighborMca.isFile() && neighborMca.length() >= 8192L) {
+                                neighborCoords.add(new long[] { nrx, nrz });
+                            }
+                        }
+                    }
                 }
             }
         }
-        for (Region region : candidates) {
+        if (!neighborCoords.isEmpty()) {
+            synchronized (regionFileExists) {
+                for (long[] pair : neighborCoords) {
+                    int nrx = (int) pair[0];
+                    int nrz = (int) pair[1];
+                    regionFileExists.put(key(nrx, nrz), true);
+                    expandKnownRegionBoundsLocked(nrx, nrz);
+                }
+            }
+        }
+        for (long[] pair : neighborCoords) {
+            getRegion((int) pair[0], (int) pair[1], true);
+        }
+        backfillSurfaceCornersFromIntegratedServer();
+
+        List<Region> candidates = new ArrayList<>();
+        List<long[]> candidateStamps = new ArrayList<>();
+        synchronized (loadedRegions) {
+            for (Region region : loadedRegions.values()) {
+                if (region == null || !region.isLoaded()) continue;
+                File mcaFile = new File(mcaDir, "r." + region.rx + "." + region.rz + ".mca");
+                if (!mcaFile.isFile() || mcaFile.length() < 8192L) continue;
+                long mcaMod = mcaFile.lastModified();
+                long mcaLen = mcaFile.length();
+                if (mcaMod == region.backfilledMcaMod && mcaLen == region.backfilledMcaLen) {
+                    continue;
+                }
+                region.backfilledMcaMod = mcaMod;
+                region.backfilledMcaLen = mcaLen;
+                candidates.add(region);
+                candidateStamps.add(new long[] { mcaMod, mcaLen });
+            }
+        }
+        for (int i = 0; i < candidates.size(); i++) {
+            Region region = candidates.get(i);
             MapWorkScheduler.scheduleIo(0L, TimeUnit.MILLISECONDS,
                     MapRequestLane.FULLSCREEN, MapWorkScheduler.WorkType.DISK_READ,
                     MapRequestLane.FULLSCREEN.priorityBase(), 24,
@@ -1422,6 +1503,287 @@ public class MapManager {
                             markRegionDirty(region.rx, region.rz);
                         }
                     });
+        }
+    }
+
+    /**
+     * Xaero-style Singleplayer corner backfill: reads already-loaded FULL chunks in the
+     * IntegratedServer square around the player (which exist in ServerLevel RAM even before
+     * Minecraft autosaves .mca to disk and outside the client's circular render distance).
+     * Never forces chunk generation and never overwrites live client-scanned pixels.
+     */
+    private void backfillSurfaceCornersFromIntegratedServer() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || !mc.isLocalServer() || mc.getSingleplayerServer() == null
+                || mc.level == null || mc.player == null || !isViewingLiveDimension()) {
+            return;
+        }
+        if (!serverCornerScanInFlight.compareAndSet(false, true)) {
+            return;
+        }
+        final var server = mc.getSingleplayerServer();
+        final var liveDimKey = mc.level.dimension();
+        final long generation = worldGeneration.get();
+        final String dimId = currentDimensionResourceId;
+        final boolean ceilingDim = isCeilingDimension(dimId, currentDimensionProfile);
+        final boolean isNether = "minecraft:the_nether".equals(dimId);
+        final boolean isEnd = "minecraft:the_end".equals(dimId);
+        final boolean showFlowers = MapConfig.displayFlowers;
+        final int playerCx = mc.player.getBlockX() >> 4;
+        final int playerCz = mc.player.getBlockZ() >> 4;
+        final int clientRd = Math.max(2, mc.options.getEffectiveRenderDistance());
+
+        try {
+            server.execute(() -> {
+                try {
+                    if (generation != worldGeneration.get()) return;
+                    net.minecraft.server.level.ServerLevel serverLevel = server.getLevel(liveDimKey);
+                    if (serverLevel == null) return;
+                    var chunkSource = serverLevel.getChunkSource();
+                    int serverVd = server.getPlayerList() != null
+                            ? server.getPlayerList().getViewDistance() : clientRd;
+                    int radius = Math.min(24, Math.max(clientRd, serverVd) + 1);
+                    int minY = serverLevel.getMinY();
+                    int maxY = serverLevel.getMaxY();
+                    MapVisualClassifier classifier = MapVisualClassifier.getInstance();
+                    short[] topYs = new short[256];
+                    short[] floorYs = new short[256];
+                    byte[] flagsArr = new byte[256];
+                    String[] blkNames = new String[256];
+                    String[] bioNames = new String[256];
+                    net.minecraft.core.BlockPos.MutableBlockPos mPos =
+                            new net.minecraft.core.BlockPos.MutableBlockPos();
+                    java.util.Set<Long> dirtyRegionKeys = new java.util.HashSet<>();
+                    long deadlineNanos = System.nanoTime() + 10_000_000L;
+                    int scannedChunks = 0;
+
+                    outer:
+                    for (int dz = -radius; dz <= radius; dz++) {
+                        int cz = playerCz + dz;
+                        for (int dx = -radius; dx <= radius; dx++) {
+                            if (scannedChunks >= 96 || System.nanoTime() >= deadlineNanos) {
+                                break outer;
+                            }
+                            if (generation != worldGeneration.get()) return;
+                            int cx = playerCx + dx;
+                            int rx = cx >> 5;
+                            int rz = cz >> 5;
+                            int localCx = cx & 31;
+                            int localCz = cz & 31;
+                            Region region = getRegion(rx, rz, true);
+                            if (region == null || !region.isLoaded()
+                                    || region.isChunkComplete(localCx, localCz)) {
+                                continue;
+                            }
+                            net.minecraft.world.level.chunk.LevelChunk chunk =
+                                    chunkSource.getChunkNow(cx, cz);
+                            if (chunk == null) continue;
+
+                            boolean allNeighborsLoaded = true;
+                            if (!ceilingDim) {
+                                neighborCheck:
+                                for (int ndz = -1; ndz <= 1; ndz++) {
+                                    for (int ndx = -1; ndx <= 1; ndx++) {
+                                        if (ndx == 0 && ndz == 0) continue;
+                                        if (chunkSource.getChunkNow(cx + ndx, cz + ndz) == null) {
+                                            allNeighborsLoaded = false;
+                                            break neighborCheck;
+                                        }
+                                    }
+                                }
+                            }
+
+                            Arrays.fill(blkNames, null);
+                            Arrays.fill(bioNames, null);
+                            boolean chunkFilled = false;
+                            int baseWorldX = cx << 4;
+                            int baseWorldZ = cz << 4;
+
+                            for (int lz = 0; lz < 16; lz++) {
+                                int srcRow = lz << 4;
+                                int wz = baseWorldZ + lz;
+                                for (int lx = 0; lx < 16; lx++) {
+                                    int srcIdx = srcRow + lx;
+                                    int wx = baseWorldX + lx;
+                                    if (ceilingDim) {
+                                        int topSearch = Math.min(maxY, 143);
+                                        int botSearch = Math.max(minY, 123);
+                                        for (int wy = topSearch; wy >= botSearch; wy--) {
+                                            mPos.set(wx, wy, wz);
+                                            net.minecraft.world.level.block.state.BlockState st =
+                                                    chunk.getBlockState(mPos);
+                                            if (st.isAir()) continue;
+                                            String bName = net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                                                    .getKey(st.getBlock()).toString();
+                                            if (isAirOrBarrierBlockName(bName)) continue;
+                                            String bio = "minecraft:nether_wastes";
+                                            var bHolder = chunk.getNoiseBiome(wx >> 2, wy >> 2, wz >> 2);
+                                            var keyOpt = bHolder.unwrapKey();
+                                            if (keyOpt.isPresent()) {
+                                                bio = keyOpt.get().identifier().toString();
+                                            }
+                                            if ("minecraft:plains".equals(bio)) bio = "minecraft:nether_wastes";
+                                            mPos.set(wx, Math.min(maxY, wy + 1), wz);
+                                            int bLight = Math.max(
+                                                    serverLevel.getBrightness(
+                                                            net.minecraft.world.level.LightLayer.BLOCK, mPos),
+                                                    st.getLightEmission());
+                                            topYs[srcIdx] = (short) wy;
+                                            floorYs[srcIdx] = (short) wy;
+                                            flagsArr[srcIdx] = (byte) (Math.max(0, Math.min(15, bLight)) & 0x0F);
+                                            blkNames[srcIdx] = bName;
+                                            bioNames[srcIdx] = bio;
+                                            chunkFilled = true;
+                                            break;
+                                        }
+                                        continue;
+                                    }
+
+                                    int topStart = Math.min(maxY, Math.max(
+                                            chunk.getHeight(
+                                                    net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE,
+                                                    lx, lz),
+                                            chunk.getHeight(
+                                                    net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING,
+                                                    lx, lz)) + 1);
+                                    boolean inWater = false;
+                                    int waterTopY = Integer.MIN_VALUE;
+                                    String waterBio = null;
+                                    int waterLight = 0;
+                                    int foundY = Integer.MIN_VALUE;
+                                    int floorY = Integer.MIN_VALUE;
+                                    String blockName = null;
+                                    String biomeName = null;
+                                    int blockLight = 0;
+                                    MapVisualClassifier.VisualInfo surfaceVisual = null;
+
+                                    for (int wy = topStart; wy >= minY; wy--) {
+                                        mPos.set(wx, wy, wz);
+                                        net.minecraft.world.level.block.state.BlockState st =
+                                                chunk.getBlockState(mPos);
+                                        if (st.isAir()) continue;
+                                        String candidate = net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                                                .getKey(st.getBlock()).toString();
+                                        if (isAirOrBarrierBlockName(candidate)) continue;
+                                        MapVisualClassifier.VisualInfo vInfo = classifier.info(candidate);
+                                        boolean isWater = vInfo.water()
+                                                || "minecraft:water".equals(candidate)
+                                                || "minecraft:bubble_column".equals(candidate)
+                                                || "minecraft:kelp".equals(candidate)
+                                                || "minecraft:kelp_plant".equals(candidate)
+                                                || "minecraft:seagrass".equals(candidate)
+                                                || "minecraft:tall_seagrass".equals(candidate);
+                                        if (isWater) {
+                                            if (!inWater) {
+                                                inWater = true;
+                                                waterTopY = wy;
+                                                var bHolder = chunk.getNoiseBiome(wx >> 2, wy >> 2, wz >> 2);
+                                                var keyOpt = bHolder.unwrapKey();
+                                                if (keyOpt.isPresent()) waterBio = keyOpt.get().identifier().toString();
+                                                mPos.set(wx, Math.min(maxY, wy + 1), wz);
+                                                waterLight = serverLevel.getBrightness(
+                                                        net.minecraft.world.level.LightLayer.BLOCK, mPos);
+                                            }
+                                            continue;
+                                        }
+                                        if (!classifier.isVisibleSurfaceId(candidate, showFlowers)) {
+                                            continue;
+                                        }
+                                        if (inWater) {
+                                            floorY = wy;
+                                            blockName = candidate;
+                                            if (waterBio == null || waterBio.isBlank()) {
+                                                var bHolder = chunk.getNoiseBiome(wx >> 2, wy >> 2, wz >> 2);
+                                                var keyOpt = bHolder.unwrapKey();
+                                                if (keyOpt.isPresent()) waterBio = keyOpt.get().identifier().toString();
+                                            }
+                                            break;
+                                        }
+                                        foundY = wy;
+                                        floorY = wy;
+                                        blockName = candidate;
+                                        var bHolder = chunk.getNoiseBiome(wx >> 2, wy >> 2, wz >> 2);
+                                        var keyOpt = bHolder.unwrapKey();
+                                        if (keyOpt.isPresent()) biomeName = keyOpt.get().identifier().toString();
+                                        mPos.set(wx, Math.min(maxY, wy + 1), wz);
+                                        blockLight = Math.max(
+                                                serverLevel.getBrightness(
+                                                        net.minecraft.world.level.LightLayer.BLOCK, mPos),
+                                                st.getLightEmission());
+                                        surfaceVisual = vInfo;
+                                        break;
+                                    }
+
+                                    int resultFlags;
+                                    if (inWater) {
+                                        foundY = waterTopY;
+                                        if (blockName == null) {
+                                            floorY = waterTopY - 1;
+                                            blockName = "minecraft:stone";
+                                        }
+                                        biomeName = waterBio;
+                                        blockLight = waterLight;
+                                        resultFlags = (Math.max(0, Math.min(15, blockLight)) & 0x0F) | 0x20;
+                                    } else if (foundY != Integer.MIN_VALUE && blockName != null) {
+                                        boolean fluid = surfaceVisual != null && surfaceVisual.fluid();
+                                        boolean glowing = (surfaceVisual != null && surfaceVisual.emissive())
+                                                || "minecraft:lava".equals(blockName)
+                                                || "minecraft:magma_block".equals(blockName)
+                                                || "minecraft:glowstone".equals(blockName)
+                                                || "minecraft:shroomlight".equals(blockName)
+                                                || "minecraft:sea_lantern".equals(blockName);
+                                        boolean flower = surfaceVisual != null && surfaceVisual.flower();
+                                        boolean leaves = surfaceVisual != null && surfaceVisual.leaves();
+                                        resultFlags = Math.max(0, Math.min(15, blockLight)) & 0x0F;
+                                        if (glowing) resultFlags |= 0x10;
+                                        if (fluid) resultFlags |= 0x20;
+                                        if (flower) resultFlags |= 0x40;
+                                        if (leaves) resultFlags |= 0x80;
+                                    } else {
+                                        continue;
+                                    }
+
+                                    if (biomeName == null || biomeName.isBlank()) {
+                                        biomeName = isNether ? "minecraft:nether_wastes"
+                                                : (isEnd ? "minecraft:the_end" : "minecraft:plains");
+                                    } else if ("minecraft:plains".equals(biomeName)) {
+                                        if (isNether) biomeName = "minecraft:nether_wastes";
+                                        else if (isEnd) biomeName = "minecraft:the_end";
+                                    }
+                                    topYs[srcIdx] = (short) foundY;
+                                    floorYs[srcIdx] = (short) floorY;
+                                    flagsArr[srcIdx] = (byte) resultFlags;
+                                    blkNames[srcIdx] = blockName;
+                                    bioNames[srcIdx] = biomeName;
+                                    chunkFilled = true;
+                                }
+                            }
+
+                            if ((chunkFilled || isEnd)
+                                    && region.applyServerCornerChunk(localCx, localCz,
+                                            topYs, floorYs, flagsArr, blkNames, bioNames,
+                                            allNeighborsLoaded)) {
+                                dirtyRegionKeys.add(key(rx, rz));
+                            }
+                            scannedChunks++;
+                        }
+                    }
+
+                    if (!dirtyRegionKeys.isEmpty() && generation == worldGeneration.get()) {
+                        for (long rk : dirtyRegionKeys) {
+                            int drx = (int) (rk >> 32);
+                            int drz = (int) rk;
+                            MapTextureManager.getInstance().markRegionSourceAvailable(drx, drz);
+                            markRegionDirty(drx, drz);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    serverCornerScanInFlight.set(false);
+                }
+            });
+        } catch (Throwable ignored) {
+            serverCornerScanInFlight.set(false);
         }
     }
 
@@ -1793,9 +2155,8 @@ public class MapManager {
                     }
                     if (!markedComplete && !hasPixels) continue;
 
-                    boolean readyInAnvil = isAnvilChunkAndNeighborsFullOnDemand(
-                            mcaDir, rx, rz, raf, header, loadBuf,
-                            statusCache, tagCache, crossRegionFullCache, cx, cz);
+                    boolean readyInAnvil = isInRegionAnvilChunkFull(
+                            raf, header, loadBuf, statusCache, tagCache, cx, cz);
                     if (!readyInAnvil) {
                         SurfaceChunkCoverage.clearComplete(completeChunks, chunkIndex);
                         for (int lz = 0; lz < 16; lz++) {
@@ -1903,18 +2264,14 @@ public class MapManager {
                         }
                     }
 
-                    if (ceilingDim) {
-                        if (!isInRegionAnvilChunkFull(raf, header, loadBuf,
-                                statusCache, tagCache, cx, cz)) {
-                            continue;
-                        }
-                    } else {
-                        if (!isAnvilChunkAndNeighborsFullOnDemand(
-                                mcaDir, rx, rz, raf, header, loadBuf,
-                                statusCache, tagCache, crossRegionFullCache, cx, cz)) {
-                            continue;
-                        }
+                    if (!isInRegionAnvilChunkFull(raf, header, loadBuf,
+                            statusCache, tagCache, cx, cz)) {
+                        continue;
                     }
+                    boolean neighborsAllFull = ceilingDim
+                            || isAnvilChunkAndNeighborsFullOnDemand(
+                                    mcaDir, rx, rz, raf, header, loadBuf,
+                                    statusCache, tagCache, crossRegionFullCache, cx, cz);
 
                     net.minecraft.nbt.CompoundTag tag = tagCache[chunkIndex];
                     net.minecraft.nbt.ListTag sections = tag == null ? null : tag.getList("sections").orElse(null);
@@ -2008,15 +2365,21 @@ public class MapManager {
                             int srcRow = lz << 4;
                             for (int lx = 0; lx < 16; lx++) {
                                 int idx = row + lx;
-                                if (!MapBlockData.isEmpty(pixels[idx])) continue;
                                 long p = tempChunkPixels[srcRow + lx];
-                                if (!MapBlockData.isEmpty(p)) {
-                                    pixels[idx] = p;
-                                    tints[idx] = tempChunkTints[srcRow + lx];
+                                if (MapBlockData.isEmpty(p)) continue;
+                                long existing = pixels[idx];
+                                if (!MapBlockData.isEmpty(existing)
+                                        && (!neighborsAllFull
+                                                || MapBlockData.topY(p) <= MapBlockData.topY(existing))) {
+                                    continue;
                                 }
+                                pixels[idx] = p;
+                                tints[idx] = tempChunkTints[srcRow + lx];
                             }
                         }
-                        SurfaceChunkCoverage.markComplete(completeChunks, chunkIndex);
+                        if (neighborsAllFull) {
+                            SurfaceChunkCoverage.markComplete(completeChunks, chunkIndex);
+                        }
                         backfilledAny = true;
                     }
                 }
@@ -2796,7 +3159,8 @@ public class MapManager {
         private final ReentrantLock lock = new ReentrantLock();
         private volatile boolean loaded;
         private volatile boolean closed;
-        private volatile boolean anvilBackfilled;
+        private volatile long backfilledMcaMod = -1L;
+        private volatile long backfilledMcaLen = -1L;
         private final AtomicBoolean loadScheduled = new AtomicBoolean();
         private long sourceRevision = 1L;
         private long paletteRevision = 1L;
@@ -3484,6 +3848,85 @@ public class MapManager {
                 paletteRevision++;
                 long loadedRevision = ++sourceRevision;
                 Arrays.fill(chunkRevisions, loadedRevision);
+            } finally {
+                lock.unlock();
+            }
+        }
+
+        private boolean isChunkComplete(int cx, int cz) {
+            int chunkIndex = (cz << 5) | cx;
+            lock.lock();
+            try {
+                return SurfaceChunkCoverage.isComplete(completeChunks, chunkIndex);
+            } finally {
+                lock.unlock();
+            }
+        }
+
+        private boolean applyServerCornerChunk(int cx, int cz, short[] topYs, short[] floorYs,
+                byte[] flagsArr, String[] blkNames, String[] bioNames, boolean markComplete) {
+            int chunkIndex = (cz << 5) | cx;
+            lock.lock();
+            try {
+                if (closed) return false;
+                if (SurfaceChunkCoverage.isComplete(completeChunks, chunkIndex)) return false;
+                int baseX = cx << 4;
+                int baseZ = cz << 4;
+                int pageX = baseX / MapPageLayout.PAGE_SIZE;
+                int pageZ = baseZ / MapPageLayout.PAGE_SIZE;
+                int pageIdx = pageZ * MapPageLayout.PAGES_PER_REGION + pageX;
+                boolean modified = false;
+                for (int lz = 0; lz < 16; lz++) {
+                    int row = (baseZ + lz) * 512 + baseX;
+                    int srcRow = lz << 4;
+                    for (int lx = 0; lx < 16; lx++) {
+                        int srcIdx = srcRow + lx;
+                        String blkName = blkNames[srcIdx];
+                        if (blkName == null) continue;
+                        int idx = row + lx;
+                        long existing = pixels[idx];
+                        boolean wasEmpty = MapBlockData.isEmpty(existing);
+                        if (!wasEmpty && (!markComplete || topYs[srcIdx] <= MapBlockData.topY(existing))) continue;
+                        String safeBio = bioNames[srcIdx] == null || bioNames[srcIdx].isBlank()
+                                ? "minecraft:plains" : bioNames[srcIdx];
+                        Integer bio = biomeIndex.get(safeBio);
+                        if (bio == null) {
+                            bio = biomePalette.size() >= 255 ? 254 : biomePalette.size();
+                            if (bio < 254 || biomePalette.size() < 255) {
+                                biomePalette.add(safeBio);
+                                biomeIndex.put(safeBio, bio);
+                                paletteRevision++;
+                            }
+                        }
+                        Integer blk = blockIndex.get(blkName);
+                        if (blk == null) {
+                            blk = blockPalette.size() >= 65_535 ? 65_534 : blockPalette.size();
+                            if (blk < 65_534 || blockPalette.size() < 65_535) {
+                                blockPalette.add(blkName);
+                                blockIndex.put(blkName, blk);
+                                paletteRevision++;
+                            }
+                        }
+                        pixels[idx] = MapBlockData.packRaw(
+                                topYs[srcIdx], (short) blk.intValue(), (byte) bio.intValue(),
+                                flagsArr[srcIdx], floorYs[srcIdx]);
+                        tints[idx] = SurfaceTintData.NONE;
+                        if (wasEmpty) {
+                            knownColumnCount++;
+                            knownColumnsPerPage[pageIdx]++;
+                            knownColumnsPerChunk[chunkIndex]++;
+                        }
+                        modified = true;
+                    }
+                }
+                if (markComplete) {
+                    SurfaceChunkCoverage.markComplete(completeChunks, chunkIndex);
+                }
+                if (modified) {
+                    long rev = ++sourceRevision;
+                    chunkRevisions[chunkIndex] = rev;
+                }
+                return modified;
             } finally {
                 lock.unlock();
             }

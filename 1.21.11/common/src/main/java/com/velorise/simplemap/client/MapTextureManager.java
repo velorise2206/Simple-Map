@@ -136,14 +136,14 @@ public class MapTextureManager {
      */
     private static final int COMPLETED_PUBLICATION_SOFT_LIMIT = 48;
     private static final int COMPLETED_PUBLICATION_HARD_LIMIT = 96;
-    private static final int FOCUSED_PAGE_WORK_BUDGET = 6;
+    private static final int FOCUSED_PAGE_WORK_BUDGET = 12;
     private final String[] completedPublicationScanBuffer =
             new String[COMPLETED_MAINTENANCE_SCAN_LIMIT];
     private static final int MAX_RESIDENCY_RESTORE_QUEUE = MAX_TEXTURE_PAGES;
-    private static final int RESIDENCY_RESTORE_SCAN_LIMIT = 24;
-    private static final long RESIDENCY_RESTORE_RETRY_NANOS = 80_000_000L;
+    private static final int RESIDENCY_RESTORE_SCAN_LIMIT = 64;
+    private static final long RESIDENCY_RESTORE_RETRY_NANOS = 20_000_000L;
     /** Newly uploaded exact leaves may not immediately become atlas victims. */
-    private static final long SURFACE_RESIDENCY_MIN_HOLD_NANOS = 750_000_000L;
+    private static final long SURFACE_RESIDENCY_MIN_HOLD_NANOS = 350_000_000L;
     private long lastCompletedMaintenanceNanos;
     /**
      * GPU-evicted exact pages retain their coherent CPU pixels. Re-uploading them
@@ -888,10 +888,14 @@ public class MapTextureManager {
             long nowMs = System.currentTimeMillis();
             int active = activeDemandCount(effectiveLane, nowMs);
             int available = Math.max(0, exactWindow - active);
+            boolean scaleRequiresCoarse = MapRegionLodPolicy.directProjectionEnabled(scale);
             boolean coarseCoverageAccepted =
                     MapRegionLodPolicy.directProjectionEnabled(scale,
                             minGlobalPageX, maxGlobalPageX,
                             minGlobalPageZ, maxGlobalPageZ);
+            long exactCapacity = (long) MapMemoryBudgetPolicy.surfaceLeafColumns()
+                    * MapMemoryBudgetPolicy.surfaceLeafColumns();
+            long safeWorkingSet = Math.max(64L, exactCapacity * 7L / 8L);
             int slicesChecked = Math.min(8,
                     Math.max(2, maxGlobalPageZ - minGlobalPageZ + 1));
             for (int checked = 0; checked < slicesChecked; checked++) {
@@ -903,8 +907,10 @@ public class MapTextureManager {
                     int pageX = MapViewLoadPlanner.packedX(candidate);
                     int pageZ = MapViewLoadPlanner.packedZ(candidate);
                     int ordinal = sliceStartOrdinal + i;
+                    boolean allowCoarseReplacement = scaleRequiresCoarse
+                            || (coarseCoverageAccepted && ordinal >= safeWorkingSet);
                     FullscreenLeafState state = fullscreenLeafState(
-                            pageX, pageZ, nowMs, coarseCoverageAccepted);
+                            pageX, pageZ, nowMs, allowCoarseReplacement);
                     if (state == FullscreenLeafState.SATISFIED) continue;
                     if (state == FullscreenLeafState.UNAVAILABLE) {
                         clearFullscreenDemand(pageX, pageZ);

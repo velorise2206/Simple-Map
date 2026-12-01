@@ -105,6 +105,7 @@ public class MapScreen extends Screen {
     private long lastFrameNanos;
     private long lastDragSampleNanos;
     private long lastViewportInteractionNanos;
+    private long lastSurfaceBackfillCheckNanos = 0L;
     private double momentumX;
     private double momentumZ;
     private int cachedCursorX = Integer.MIN_VALUE;
@@ -495,6 +496,7 @@ public class MapScreen extends Screen {
         else manager.switchToDimension(selectedDimension);
         restoreDimensionCamera(previous, selectedDimension);
         if (caveLayerSlider != null) caveLayerSlider.syncBoundsFromDimension();
+        updateCaveControlLayout();
         cursorCacheValid = false;
         isPopupMenuOpen = false;
         updateToolbarTooltips();
@@ -899,6 +901,16 @@ public class MapScreen extends Screen {
                 centerX - demandHalfW, centerX + demandHalfW,
                 centerZ - demandHalfH, centerZ + demandHalfH,
                 demandScale, centerX, centerZ, viewportInteracting);
+        if (!CaveMode.isActive(this.minecraft)
+                && (frameNow - lastSurfaceBackfillCheckNanos) >= 1_500_000_000L) {
+            lastSurfaceBackfillCheckNanos = frameNow;
+            int minVisRx = (int) Math.floor((centerX - demandHalfW) / 512.0);
+            int maxVisRx = (int) Math.floor((centerX + demandHalfW) / 512.0);
+            int minVisRz = (int) Math.floor((centerZ - demandHalfH) / 512.0);
+            int maxVisRz = (int) Math.floor((centerZ + demandHalfH) / 512.0);
+            MapManager.getInstance().ensureCeilingSurfaceRegionsBackfilled(
+                    minVisRx, maxVisRx, minVisRz, maxVisRz);
+        }
 
         // Draw map fullscreen directly to the main framebuffer, North-up, no rotation.
         boolean drawPlayerInCurrentDimension = MapManager.getInstance().isViewingLiveDimension();

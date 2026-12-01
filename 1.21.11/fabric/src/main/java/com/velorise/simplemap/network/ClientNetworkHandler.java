@@ -84,6 +84,7 @@ public final class ClientNetworkHandler {
 
     static void handleSyncConfig(SyncConfigPayload payload, Executor executor) {
         executor.execute(() -> {
+            if (Minecraft.getInstance().getConnection() == null) return;
             MapConfig.applyServerSyncConfig(payload.requireMapBook(), payload.caveMapMode());
             if (MapConfig.serverCaveMapMode == 0) {
                 CaveMapManager.getInstance().deactivate();

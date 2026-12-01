@@ -67,6 +67,7 @@ public final class ClientNetworkHandler {
 
     static void handleSyncConfig(SyncConfigPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
+            if (Minecraft.getInstance().getConnection() == null) return;
             MapConfig.applyServerSyncConfig(payload.requireMapBook(), payload.caveMapMode());
             if (MapConfig.serverCaveMapMode == 0) {
                 // Server permission gates rendering only. Preserve the per-dimension

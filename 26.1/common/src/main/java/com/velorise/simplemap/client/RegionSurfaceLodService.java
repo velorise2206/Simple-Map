@@ -1460,7 +1460,7 @@ public final class RegionSurfaceLodService {
             long pagesHigh = Math.max(1L, (long) maxPageZ - minPageZ + 1L);
             long exactCapacity = (long) MapMemoryBudgetPolicy.surfaceLeafColumns()
                     * MapMemoryBudgetPolicy.surfaceLeafColumns();
-            long safeWorkingSet = Math.max(64L, exactCapacity * 3L / 4L);
+            long safeWorkingSet = Math.max(64L, exactCapacity * 7L / 8L);
             return pagesWide * pagesHigh > safeWorkingSet;
         }
 
