@@ -270,6 +270,10 @@ public class MapScreen extends Screen {
 
     @Override
     protected void init() {
+        rightPressActive = false;
+        rightDragMoved = false;
+        exportModalOpen = false;
+        slimeSeedModalOpen = false;
         markViewportInteraction();
         FullscreenMapFramebufferRenderer.getInstance().resetFailureState();
         if (this.minecraft != null) {
@@ -1171,14 +1175,24 @@ public class MapScreen extends Screen {
 
     private void drawExportStatusToast(GuiGraphics guiGraphics) {
         if (exportStatusMessage == null || System.nanoTime() > exportStatusUntilNanos) return;
-        String clean = exportStatusMessage.replaceAll("\u00a7.", "");
-        int tw = this.font.width(clean);
-        int boxW = Math.min(this.width - 24, tw + 16);
+        String clean = exportStatusMessage.replaceAll("\\u00a7.", "");
+        int maxBoxW = Math.max(120, this.width - 68);
+        int maxTextW = maxBoxW - 16;
+        String shown = clean;
+        if (this.font.width(shown) > maxTextW) {
+            int ellipsisW = this.font.width("...");
+            shown = this.font.plainSubstrByWidth(shown, Math.max(16, maxTextW - ellipsisW)) + "...";
+        }
+        int tw = this.font.width(shown);
+        int boxW = Math.min(maxBoxW, tw + 16);
         int bx = (this.width - boxW) / 2;
-        int by = Math.max(24, this.height - 46);
+        int by = Math.max(36, topCoordPanelBottom + 6);
+        if (by + 18 > this.height - 56) {
+            by = 28;
+        }
         guiGraphics.fill(bx, by, bx + boxW, by + 18, 0xE614171C);
         guiGraphics.renderOutline(bx, by, boxW, 18, exportStatusColor);
-        guiGraphics.drawString(this.font, clean, bx + 8, by + 5, exportStatusColor, false);
+        guiGraphics.drawString(this.font, shown, bx + 8, by + 5, exportStatusColor, false);
     }
 
     private boolean handleExportModalClick(double mouseX, double mouseY, int button) {
@@ -2884,7 +2898,7 @@ public class MapScreen extends Screen {
         }
 
         // Click the visible bottom-right player-coordinate panel to share in chat.
-        if (this.minecraft != null && this.minecraft.player != null) {
+        if (button == 0 && this.minecraft != null && this.minecraft.player != null) {
             String playerText = getPlayerCoordinatesText();
             int panelWidth = this.font.width(playerText) + 10;
             int panelRight = this.width - PLAYER_PANEL_MARGIN;

@@ -547,9 +547,9 @@ public class SimpleMap implements ModInitializer {
 
         private static final java.util.regex.Pattern CHAT_COORDINATE_PATTERN =
                 java.util.regex.Pattern.compile(
-                        "(\\[\\s*(?:[xX]\\s*[:=]\\s*)?(-?\\d{1,7})\\s*(?:,\\s*|\\s+)(?:(?:[yY]\\s*[:=]\\s*)?(-?\\d{1,4}|\\?|~)\\s*(?:,\\s*|\\s+))?(?:[zZ]\\s*[:=]\\s*)?(-?\\d{1,7})\\s*\\])"
-                        + "|(?i:\\b[xX]\\s*[:=]\\s*(-?\\d{1,7})\\s*(?:,\\s*|\\s+)(?:[yY]\\s*[:=]\\s*(-?\\d{1,4}|\\?|~)\\s*(?:,\\s*|\\s+))?[zZ]\\s*[:=]\\s*(-?\\d{1,7})\\b)"
-                        + "|(?<![\\d.,-])((-?\\d{1,7})\\s*,\\s*(-?\\d{1,4}|\\?)\\s*,\\s*(-?\\d{1,7}))(?![\\d.,-])");
+                        "(\\[\\s*(?:[xX]\\s*[:=]\\s*)?(-?\\d{1,8})\\s*(?:,\\s*|\\s+)(?:(?:[yY]\\s*[:=]\\s*)?(-?\\d{1,4}|\\?|~)\\s*(?:,\\s*|\\s+))?(?:[zZ]\\s*[:=]\\s*)?(-?\\d{1,8})\\s*\\])"
+                        + "|(?i:\\b[xX]\\s*[:=]\\s*(-?\\d{1,8})\\s*(?:,\\s*|\\s+)(?:[yY]\\s*[:=]\\s*(-?\\d{1,4}|\\?|~)\\s*(?:,\\s*|\\s+))?[zZ]\\s*[:=]\\s*(-?\\d{1,8})\\b)"
+                        + "|(?<![\\d.,-])((-?\\d{1,8})\\s*,\\s*(-?\\d{1,4}|\\?)\\s*,\\s*(-?\\d{1,8}))(?![\\d.,-])");
 
         public static Component enhanceIncomingChatMessage(Component original) {
             if (original == null) return null;
