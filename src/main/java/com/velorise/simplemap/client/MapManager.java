@@ -518,6 +518,30 @@ public class MapManager {
         return new ArrayList<>(result);
     }
 
+    /** Canonical ids of all known dimensions (explored + vanilla defaults + client/server registry),
+     * used by the hidden Shift+Click dimension switcher to inspect unexplored dimensions. */
+    public List<String> getAllKnownDimensions(Minecraft mc) {
+        LinkedHashSet<String> result = new LinkedHashSet<>(getSelectableDimensions());
+        result.add("minecraft:overworld");
+        result.add("minecraft:the_nether");
+        result.add("minecraft:the_end");
+        if (mc != null && mc.player != null && mc.player.connection != null) {
+            for (var key : mc.player.connection.levels()) {
+                if (key != null) {
+                    result.add(canonicalDimensionId(key.identifier().toString()));
+                }
+            }
+        }
+        if (mc != null && mc.isLocalServer() && mc.getSingleplayerServer() != null) {
+            for (var key : mc.getSingleplayerServer().levelKeys()) {
+                if (key != null) {
+                    result.add(canonicalDimensionId(key.identifier().toString()));
+                }
+            }
+        }
+        return new ArrayList<>(result);
+    }
+
     public List<String> getDiscoveredDimensions() {
         return new ArrayList<>(discoveredDimensionsSnapshot);
     }
@@ -1603,6 +1627,8 @@ public class MapManager {
 
         try {
             server.execute(() -> {
+                boolean hitBudget = false;
+                int scannedChunks = 0;
                 try {
                     if (generation != worldGeneration.get()) return;
                     net.minecraft.server.level.ServerLevel serverLevel = server.getLevel(liveDimKey);
@@ -1623,18 +1649,40 @@ public class MapManager {
                             new net.minecraft.core.BlockPos.MutableBlockPos();
                     java.util.Set<Long> dirtyRegionKeys = new java.util.HashSet<>();
                     java.util.List<int[]> dirtyChunks = new java.util.ArrayList<>();
-                    long deadlineNanos = System.nanoTime() + 10_000_000L;
-                    int scannedChunks = 0;
+                    long deadlineNanos = System.nanoTime() + 12_000_000L;
 
+                    // Scan outward in concentric Chebyshev square rings (Xaero-style)
+                    // and chain a follow-up pass when the per-tick budget is hit so
+                    // no corner strips are left behind.
                     outer:
-                    for (int dz = -radius; dz <= radius; dz++) {
-                        int cz = playerCz + dz;
-                        for (int dx = -radius; dx <= radius; dx++) {
-                            if (scannedChunks >= 96 || System.nanoTime() >= deadlineNanos) {
+                    for (int ring = 0; ring <= radius; ring++) {
+                        int sideLen = ring == 0 ? 1 : (ring * 8);
+                        for (int step = 0; step < sideLen; step++) {
+                            if (scannedChunks >= 128 || System.nanoTime() >= deadlineNanos) {
+                                hitBudget = true;
                                 break outer;
                             }
                             if (generation != worldGeneration.get()) return;
+                            int dx;
+                            int dz;
+                            if (ring == 0) {
+                                dx = 0;
+                                dz = 0;
+                            } else if (step < ring * 2) {
+                                dx = -ring + step;
+                                dz = -ring;
+                            } else if (step < ring * 4) {
+                                dx = ring;
+                                dz = -ring + (step - ring * 2);
+                            } else if (step < ring * 6) {
+                                dx = ring - (step - ring * 4);
+                                dz = ring;
+                            } else {
+                                dx = -ring;
+                                dz = ring - (step - ring * 6);
+                            }
                             int cx = playerCx + dx;
+                            int cz = playerCz + dz;
                             int rx = cx >> 5;
                             int rz = cz >> 5;
                             int localCx = cx & 31;
@@ -1857,6 +1905,9 @@ public class MapManager {
                 } catch (Throwable ignored) {
                 } finally {
                     serverCornerScanInFlight.set(false);
+                    if (hitBudget && scannedChunks > 0 && generation == worldGeneration.get()) {
+                        mc.execute(this::backfillSurfaceCornersFromIntegratedServer);
+                    }
                 }
             });
         } catch (Throwable ignored) {

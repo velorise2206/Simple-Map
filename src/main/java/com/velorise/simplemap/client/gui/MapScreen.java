@@ -389,26 +389,7 @@ public class MapScreen extends Screen {
 
         if (this.minecraft != null && this.minecraft.level != null) {
             caveLayerModeButton = new PixelIconButton(0, 0, TOOLBAR_BUTTON_SIZE, TOOLBAR_BUTTON_SIZE, MapUiIcons.Icon.CAVE_OFF, button -> {
-                if (MapConfig.getEffectiveCaveMapMode() == 0) return;
-                markViewportInteraction();
-                CaveMode.cycleCaveType(this.minecraft);
-                clampScaleForCurrentMode();
-                FullscreenMapFramebufferRenderer.getInstance().invalidate();
-                FullscreenMapFramebufferRenderer.getInstance().resetFailureState();
-                MapRenderer.getInstance().clearFullscreenFallback();
-                this.lastViewportInteractionNanos = 0L;
-                MapPerformanceGovernor.getInstance().setFullscreenState(true, false);
-                if (CaveMode.getCaveType(this.minecraft) == CaveMode.CaveType.OFF) {
-                    MapManager.getInstance().ensureCeilingSurfaceRegionsBackfilled();
-                    ChunkScanner.getInstance().requestImmediateSurfaceRefresh(this.minecraft);
-                } else if (CaveMode.getCaveType(this.minecraft) == CaveMode.CaveType.LAYERED) {
-                    ChunkScanner.getInstance().requestImmediateCaveLayerRefresh(this.minecraft);
-                } else {
-                    ChunkScanner.getInstance().requestImmediateCaveLayerRefresh(
-                            this.minecraft);
-                }
-                if (caveLayerSlider != null) caveLayerSlider.syncFromMode();
-                updateCaveControlLayout();
+                handleCaveModeButtonPress();
             });
             this.addRenderableWidget(caveLayerModeButton);
 
@@ -530,9 +511,13 @@ public class MapScreen extends Screen {
         }
         saveCurrentDimensionCamera();
 
+        boolean forceAllDimensions = Minecraft.getInstance().hasShiftDown();
+        List<String> sourceDimensions = forceAllDimensions
+                ? manager.getAllKnownDimensions(this.minecraft)
+                : manager.getSelectableDimensions();
         List<String> options = new ArrayList<>();
         options.add("LIVE");
-        for (String dimension : manager.getSelectableDimensions()) {
+        for (String dimension : sourceDimensions) {
             if (dimension == null || dimension.isBlank()
                     || dimension.equals(liveDimension) || options.contains(dimension)) {
                 continue;
@@ -556,6 +541,31 @@ public class MapScreen extends Screen {
         cursorCacheValid = false;
         isPopupMenuOpen = false;
         updateToolbarTooltips();
+        this.setFocused(null);
+    }
+
+    private void handleCaveModeButtonPress() {
+        if (this.minecraft == null || MapConfig.getEffectiveCaveMapMode() == 0) return;
+        markViewportInteraction();
+        CaveMode.cycleCaveType(this.minecraft);
+        clampScaleForCurrentMode();
+        FullscreenMapFramebufferRenderer.getInstance().invalidate();
+        FullscreenMapFramebufferRenderer.getInstance().resetFailureState();
+        MapRenderer.getInstance().clearFullscreenFallback();
+        this.lastViewportInteractionNanos = 0L;
+        MapPerformanceGovernor.getInstance().setFullscreenState(true, false);
+        if (CaveMode.getCaveType(this.minecraft) == CaveMode.CaveType.OFF) {
+            MapManager.getInstance().ensureCeilingSurfaceRegionsBackfilled();
+            ChunkScanner.getInstance().requestImmediateSurfaceRefresh(this.minecraft);
+        } else if (CaveMode.getCaveType(this.minecraft) == CaveMode.CaveType.LAYERED) {
+            ChunkScanner.getInstance().requestImmediateCaveLayerRefresh(this.minecraft);
+        } else {
+            ChunkScanner.getInstance().requestImmediateCaveLayerRefresh(
+                    this.minecraft);
+        }
+        if (caveLayerSlider != null) caveLayerSlider.syncFromMode();
+        updateCaveControlLayout();
+        this.setFocused(null);
     }
 
     private void saveCurrentDimensionCamera() {
@@ -1906,7 +1916,7 @@ public class MapScreen extends Screen {
                     caveFillRatio = Math.max(0.0f, Math.min(1.0f, (topY - minY) / (float) span));
                 }
             }
-            if (isHoveredOrFocused()) {
+            if (isHovered()) {
                 graphics.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), 0x12FFFFFF);
             }
             if (drawDynamicLayeredCave) {
@@ -3343,6 +3353,21 @@ public class MapScreen extends Screen {
         //?} else {
         /*if (super.mouseClicked(mouseX, mouseY, button)) {*/
         //?}
+            if (this.getFocused() instanceof PixelIconButton) {
+                this.setFocused(null);
+            }
+            return true;
+        }
+
+        // Extend Cave button hit-zone into the 3px bottom-left screen margin (Fitts's Law corner)
+        if (button == 0 && caveLayerModeButton != null
+                && caveLayerModeButton.visible && caveLayerModeButton.active
+                && mouseX >= 0 && mouseX <= caveLayerModeButton.getX() + caveLayerModeButton.getWidth()
+                && mouseY >= caveLayerModeButton.getY() && mouseY <= this.height) {
+            if (this.minecraft != null) {
+                caveLayerModeButton.playDownSound(this.minecraft.getSoundManager());
+            }
+            handleCaveModeButtonPress();
             return true;
         }
 
