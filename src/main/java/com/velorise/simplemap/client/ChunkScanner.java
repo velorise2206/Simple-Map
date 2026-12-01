@@ -2052,9 +2052,7 @@ public class ChunkScanner {
         int topY = isCaveLikeDimension(level)
                 ? ceilingCap
                 : Math.max(minimumY, Math.min(ceilingCap,
-                        (chunk != null
-                                ? chunk.getHeight(Heightmap.Types.WORLD_SURFACE, blockX & 15, blockZ & 15)
-                                : level.getHeight(Heightmap.Types.WORLD_SURFACE, blockX, blockZ)) + 1));
+                        resolveColumnSurfaceY(level, chunk, blockX, blockZ, minimumY) + 1));
         if (topY <= minimumY) return packCavePixel(0, CaveRegion.NO_SURFACE, false, false);
         int caveMidpoint = isCaveLikeDimension(level) ? 64 : 0;
         return scanCaveColumn(level, chunk, blockX, blockZ, topY, minimumY, caveMidpoint, true);
@@ -2164,12 +2162,7 @@ public class ChunkScanner {
                 continue;
             }
 
-            int worldSurfaceY = (hasSkyLight && !fullView)
-                    ? (chunk != null
-                            ? chunk.getHeight(Heightmap.Types.WORLD_SURFACE, blockX & 15, blockZ & 15)
-                            : level.getHeight(Heightmap.Types.WORLD_SURFACE, blockX, blockZ))
-                    : Integer.MAX_VALUE;
-            boolean trueOpenSky = hasSkyLight && !fullView && !passedSolidRoof && y >= worldSurfaceY - 1;
+            boolean canBeOpenSky = hasSkyLight && !fullView && !passedSolidRoof;
 
             // 4. Water column encountered below air: walk down to solid basin floor.
             if (state.getFluidState().is(net.minecraft.tags.FluidTags.WATER)) {
@@ -2200,9 +2193,12 @@ public class ChunkScanner {
                 }
                 lightPos.set(blockX, Math.min(level.getMaxY(), waterSurfaceY + 1), blockZ);
                 int blockLight = Math.max(level.getBrightness(LightLayer.BLOCK, lightPos), colorState.getLightEmission());
-                int skyLight = trueOpenSky
-                        ? 15
-                        : ((hasSkyLight && !fullView) ? level.getBrightness(LightLayer.SKY, lightPos) : 0);
+                int skyLight = (hasSkyLight && !fullView) ? level.getBrightness(LightLayer.SKY, lightPos) : 0;
+                if (skyLight == 0 && canBeOpenSky
+                        && isColumnOpenToSky(level, chunk, sections, minSectionY, blockX, blockZ,
+                                waterSurfaceY, minimumY, showFlowers)) {
+                    skyLight = 15;
+                }
                 scratch.lastCaveBlockId = visualClassifier.info(colorState).blockId();
                 scratch.lastCaveBiomeId = resolveSurfaceBiomeId(level, chunk, colorPos, scratch);
                 int shadeOffset = CaveTextureManager.computeCaveVerticalOffset(floorY);
@@ -2222,7 +2218,12 @@ public class ChunkScanner {
                 int blockLight = isGlowing ? 15 : Math.max(level.getBrightness(LightLayer.BLOCK, lightPos), state.getLightEmission());
                 int skyLight = (isGlowing || !hasSkyLight || fullView)
                         ? 0
-                        : (trueOpenSky ? 15 : level.getBrightness(LightLayer.SKY, lightPos));
+                        : level.getBrightness(LightLayer.SKY, lightPos);
+                if (!isGlowing && skyLight == 0 && canBeOpenSky
+                        && isColumnOpenToSky(level, chunk, sections, minSectionY, blockX, blockZ,
+                                y, minimumY, showFlowers)) {
+                    skyLight = 15;
+                }
                 scratch.lastCaveBlockId = visualClassifier.info(state).blockId();
                 scratch.lastCaveBiomeId = resolveSurfaceBiomeId(level, chunk, colorPos, scratch);
                 int shadeOffset = CaveTextureManager.computeCaveVerticalOffset(y);
@@ -2261,8 +2262,13 @@ public class ChunkScanner {
                             state.getLightEmission());
             int skyLight = (isGlowing || !hasSkyLight || fullView)
                     ? 0
-                    : (trueOpenSky ? 15 : Math.max(level.getBrightness(LightLayer.SKY, lightPos),
-                            level.getBrightness(LightLayer.SKY, colorPos)));
+                    : Math.max(level.getBrightness(LightLayer.SKY, lightPos),
+                            level.getBrightness(LightLayer.SKY, colorPos));
+            if (!isGlowing && skyLight == 0 && canBeOpenSky
+                    && isColumnOpenToSky(level, chunk, sections, minSectionY, blockX, blockZ,
+                            y, minimumY, showFlowers)) {
+                skyLight = 15;
+            }
             scratch.lastCaveBlockId = visualClassifier.info(state).blockId();
             scratch.lastCaveBiomeId = resolveSurfaceBiomeId(level, chunk, colorPos, scratch);
             int effectiveY = (shortBlock && y > minimumY) ? (y - 1) : y;
@@ -2273,6 +2279,78 @@ public class ChunkScanner {
         }
 
         return packCavePixel(0, CaveRegion.NO_SURFACE, false, false, false);
+    }
+
+    private static int resolveColumnSurfaceY(Level level, LevelChunk chunk, int blockX, int blockZ, int minimumY) {
+        int localX = blockX & 15;
+        int localZ = blockZ & 15;
+        int worldSurfaceY = chunk != null
+                ? chunk.getHeight(Heightmap.Types.WORLD_SURFACE, localX, localZ)
+                : level.getHeight(Heightmap.Types.WORLD_SURFACE, blockX, blockZ);
+        int motionY = chunk != null
+                ? chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, localX, localZ)
+                : level.getHeight(Heightmap.Types.MOTION_BLOCKING, blockX, blockZ);
+        int bestY = Math.max(worldSurfaceY, motionY);
+        if (bestY > minimumY) {
+            return bestY;
+        }
+        if (chunk != null) {
+            LevelChunkSection[] sections = chunk.getSections();
+            int minSecY = Math.floorDiv(minimumY, 16);
+            int maxBuildY = level.getMaxY();
+            for (int s = sections.length - 1; s >= 0; s--) {
+                LevelChunkSection sec = sections[s];
+                if (sec == null || sec.hasOnlyAir()) continue;
+                int secTop = Math.min(maxBuildY, ((minSecY + s) << 4) + 15);
+                int secBottom = Math.max(minimumY, (minSecY + s) << 4);
+                for (int cy = secTop; cy >= secBottom; cy--) {
+                    BlockState above = sec.getBlockState(localX, cy & 15, localZ);
+                    if (above != null && !above.isAir()) {
+                        return cy;
+                    }
+                }
+            }
+        }
+        return minimumY;
+    }
+
+    /**
+     * Verifies that a column at {@code surfaceY} genuinely has open sky all the way to the top of the world.
+     * Used only when vanilla {@code LightLayer.SKY} returns 0 on outer render-distance client chunks, so
+     * underground caves/aquifers whose cavity crosses {@code Top Y} are never misclassified as open sky even
+     * when {@code Heightmap.Types.WORLD_SURFACE} is unsynced on {@code ClientLevel}.
+     */
+    private static boolean isColumnOpenToSky(Level level, LevelChunk chunk, LevelChunkSection[] sections,
+            int minSectionY, int blockX, int blockZ, int surfaceY, int minimumY, boolean showFlowers) {
+        int localX = blockX & 15;
+        int localZ = blockZ & 15;
+        int motionY = chunk != null
+                ? chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, localX, localZ)
+                : level.getHeight(Heightmap.Types.MOTION_BLOCKING, blockX, blockZ);
+        if (motionY > minimumY && surfaceY < motionY - 1) {
+            return false;
+        }
+        int maxBuildY = level.getMaxY();
+        if (sections != null) {
+            for (int checkY = surfaceY + 1; checkY <= maxBuildY; checkY++) {
+                int sIdx = (checkY - minimumY) >> 4;
+                if (sIdx < 0 || sIdx >= sections.length) break;
+                LevelChunkSection sec = sections[sIdx];
+                if (sec == null || sec.hasOnlyAir()) {
+                    int secTop = ((minSectionY + sIdx) << 4) + 15;
+                    if (secTop > checkY) {
+                        checkY = Math.min(secTop, maxBuildY);
+                    }
+                    continue;
+                }
+                BlockState above = sec.getBlockState(localX, checkY & 15, localZ);
+                if (above != null && !above.isAir() && !CaveMode.isCaveOpenOrInvisible(above, showFlowers)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return motionY > minimumY && surfaceY >= motionY - 1;
     }
 
     private boolean isUndergroundTerrainEntry(Level level, BlockPos pos,
