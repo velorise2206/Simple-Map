@@ -1070,16 +1070,23 @@ public static class AddWaypointScreen extends Screen {
                     + "(?:[zZ]\\s*[:=]?\\s*)?([+-]?\\d+(?:\\.\\d+)?)"
                     + "[\\]\\)\\}]?\\s*$");
 
-    private EditBox coordinateBox(int x, int y, int width, double value, String narrationKey) {
-        EditBox box = new EditBox(this.font, x, y, width, 18, Component.translatable(narrationKey)) {
-            @Override
-            public void insertText(String textToWrite) {
-                if (tryApplyPastedCoordinates(textToWrite)) {
-                    return;
-                }
-                super.insertText(textToWrite);
+    private final class CoordinateEditBox extends EditBox {
+        private CoordinateEditBox(net.minecraft.client.gui.Font font, int x, int y, int width, int height,
+                Component message) {
+            super(font, x, y, width, height, message);
+        }
+
+        @Override
+        public void insertText(String textToWrite) {
+            if (tryApplyPastedCoordinates(textToWrite)) {
+                return;
             }
-        };
+            super.insertText(textToWrite);
+        }
+    }
+
+    private EditBox coordinateBox(int x, int y, int width, double value, String narrationKey) {
+        EditBox box = new CoordinateEditBox(this.font, x, y, width, 18, Component.translatable(narrationKey));
         box.setMaxLength(18);
         box.setValue(formatCoordinate(value));
         addRenderableWidget(box);
