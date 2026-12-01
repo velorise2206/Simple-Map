@@ -2111,6 +2111,7 @@ public final class CaveTextureManager {
         }
 
         public void invalidateStyle() {
+            CaveVerticalRunArchive.clearRamCache();
             clearColorCache();
             List<CaveRegion> toReslice = new ArrayList<>();
             int currentLayer = activeLayerY;
@@ -2186,6 +2187,7 @@ public final class CaveTextureManager {
         }
 
         public synchronized void setCacheDirectory(File directory) {
+            CaveVerticalRunArchive.clearRamCache();
             setBaseDirectory(directory, null);
         }
 
@@ -4443,8 +4445,20 @@ public final class CaveTextureManager {
                 int scanMinimum = isFullCave ? worldMinY : Math.max(worldMinY, clampedLayerY - 31);
                 if (scanMaximum < scanMinimum) return;
                 int waterFloorMinimum = Math.max(worldMinY, scanMinimum - 48);
-                int minSecY = Math.max(worldMinY, waterFloorMinimum) >> 4;
-                int maxSecY = Math.min(maxBuildY, scanMaximum + 1) >> 4;
+                int scvrStyleEpoch = currentScvrStyleEpoch();
+                File scvrFile = CaveVerticalRunArchive.getArchiveFile(region.regionBaseDir, rx, rz);
+                if (tryProjectRegionFromScvr(region, layerY, rx, rz, scvrFile,
+                        observedMcaMod, observedMcaLen, scvrStyleEpoch, profile, ceilingDim, buffers)) {
+                    return;
+                }
+                CaveVerticalRunArchive.Builder vrBuilder = scvrFile != null
+                        ? new CaveVerticalRunArchive.Builder() : null;
+                List<String> vrBlockPalette = vrBuilder != null ? new ArrayList<>() : null;
+                Map<String, Short> vrBlockMap = vrBuilder != null ? new HashMap<>() : null;
+                List<String> vrBiomePalette = vrBuilder != null ? new ArrayList<>() : null;
+                Map<String, Byte> vrBiomeMap = vrBuilder != null ? new HashMap<>() : null;
+                int minSecY = vrBuilder != null ? (worldMinY >> 4) : (Math.max(worldMinY, waterFloorMinimum) >> 4);
+                int maxSecY = vrBuilder != null ? (dimensionCeilingCap >> 4) : (Math.min(maxBuildY, scanMaximum + 1) >> 4);
 
                 byte[] chunkFullStatus = getOrCreateRegionFullStatusCache(mcaFile, observedMcaMod, observedMcaLen);
                 RawAnvilChunk[] rawChunkCache = buffers.rawChunkCache;
@@ -4478,9 +4492,12 @@ public final class CaveTextureManager {
                         if (region.isClosed() || region.hasNewerPendingAnvilSlice(layerY)
                                 || (layerY != Integer.MIN_VALUE && layerY != activeLayerY)) return;
                         for (int cz = 0; cz < 32; cz++) {
-                            if (region.isChunkLiveAtLayer(cx, cz, layerY)) {
+                            boolean chunkLiveAtLayer = region.isChunkLiveAtLayer(cx, cz, layerY);
+                            if (chunkLiveAtLayer) {
                                 hasAnyChunk = true;
-                                continue;
+                                if (vrBuilder == null) {
+                                    continue;
+                                }
                             }
                             int chunkIdx = (cz << 5) | cx;
                             if (ceilingDim) {
@@ -4507,11 +4524,16 @@ public final class CaveTextureManager {
                             if (parsed != null && parsed.full) {
                                 int chunkX = baseChunkX + cx;
                                 int chunkZ = baseChunkZ + cz;
-                                if (sliceChunkRaw(region, regionHeights, regionRawColors, regionKinds,
+                                if (!chunkLiveAtLayer && sliceChunkRaw(region, regionHeights, regionRawColors, regionKinds,
                                         regionBlockLights, regionSkyLights, regionBlockIds, regionBiomeIds,
                                         localBlockPalette, localBlockMap, localBiomePalette, localBiomeMap,
                                         parsed, cx, cz, chunkX, chunkZ, layerY, mc.level)) {
                                     hasAnyChunk = true;
+                                }
+                                if (vrBuilder != null) {
+                                    collectVerticalRunsFromChunk(vrBuilder, parsed, cx, cz,
+                                            worldMinY, maxBuildY, ceilingDim, profile.hasSkyLight() && !hasCeiling,
+                                            mc.level, vrBlockPalette, vrBlockMap, vrBiomePalette, vrBiomeMap);
                                 }
                             }
                             rawChunkCache[chunkIdx] = null;
@@ -4561,6 +4583,13 @@ public final class CaveTextureManager {
                 } finally {
                     region.unlock();
                 }
+                if (vrBuilder != null && vrBuilder.size() > 0 && !region.isClosed()) {
+                    CaveVerticalRunArchive.Data vrData = vrBuilder.build(
+                            observedMcaMod, observedMcaLen, scvrStyleEpoch,
+                            worldMinY, maxBuildY, ceilingDim, vrBlockPalette, vrBiomePalette);
+                    CaveVerticalRunArchive.putAndSave(scvrFile, vrData,
+                            raw -> new Lz4ChunkOutputStream(raw, buffers.lz4Raw, buffers.lz4Comp, buffers.lz4Hash));
+                }
             } catch (Throwable ignored) {
             } finally {
                 if (fallbackRaf != null) {
@@ -4574,6 +4603,251 @@ public final class CaveTextureManager {
                     }
                 }
                 Arrays.fill(buffers.rawChunkCache, null);
+            }
+        }
+
+
+        private int currentScvrStyleEpoch() {
+            return ((MapConfig.mapColorProfile * 31)
+                    + (MapConfig.displayFlowers ? 1 : 0)) * 31
+                    + MapConfig.blockColourMode + 7919;
+        }
+
+        private boolean tryProjectRegionFromScvr(CaveRegion region, int layerY, int rx, int rz,
+                File scvrFile, long observedMcaMod, long observedMcaLen, int styleEpoch,
+                DimensionMapProfile profile, boolean ceilingDim, AnvilSliceBuffers buffers) {
+            if (scvrFile == null) return false;
+            CaveVerticalRunArchive.Data vr = CaveVerticalRunArchive.loadOrRead(
+                    scvrFile, observedMcaMod, observedMcaLen, styleEpoch,
+                    raw -> new Lz4ChunkInputStream(raw, buffers.lz4Raw, buffers.lz4Comp));
+            if (vr == null) return false;
+
+            short[] regionHeights = buffers.heights;
+            Arrays.fill(regionHeights, CaveRegion.NO_SURFACE);
+            int[] regionRawColors = buffers.rawColors;
+            Arrays.fill(regionRawColors, 0);
+            byte[] regionKinds = buffers.kinds;
+            Arrays.fill(regionKinds, (byte) 0);
+            byte[] regionBlockLights = buffers.blockLights;
+            Arrays.fill(regionBlockLights, (byte) 0);
+            byte[] regionSkyLights = buffers.skyLights;
+            Arrays.fill(regionSkyLights, (byte) 0);
+            short[] regionBlockIds = buffers.blockIds;
+            Arrays.fill(regionBlockIds, (short) 0);
+            byte[] regionBiomeIds = buffers.biomeIds;
+            Arrays.fill(regionBiomeIds, (byte) 0);
+
+            List<String> localBlockPalette = new ArrayList<>();
+            List<String> localBiomePalette = new ArrayList<>();
+            boolean hasContent = vr.project(layerY, profile.minY(), profile.maxY(), ceilingDim,
+                    regionHeights, regionRawColors, regionKinds,
+                    regionBlockLights, regionSkyLights, regionBlockIds, regionBiomeIds,
+                    localBlockPalette, localBiomePalette);
+
+            int[] regPixels = region.getPixelsDirect();
+            short[] regHeights = region.getHeightsDirect();
+            short[] regBlockIds = region.getBlockIdsDirect();
+            byte[] regBiomeIds = region.getBiomeIdsDirect();
+            int worldBaseX = rx << 9;
+            int worldBaseZ = rz << 9;
+            boolean anyModified = false;
+            int focusLocalPageX = CaveTextureManager.getInstance().focusPageX - (rx << 3);
+            boolean rightToLeft = focusLocalPageX >= 4;
+            for (int step = 0; step < 8; step++) {
+                int pageX = rightToLeft ? (7 - step) : step;
+                if (region.isClosed() || region.hasNewerPendingAnvilSlice(layerY)
+                        || (layerY != Integer.MIN_VALUE && layerY != activeLayerY)) {
+                    return true;
+                }
+                if (publishAnvilStrip(region, rx, rz, layerY, pageX,
+                        regionHeights, regionRawColors, regionKinds,
+                        regionBlockLights, regionSkyLights, regionBlockIds, regionBiomeIds,
+                        localBlockPalette, localBiomePalette,
+                        regPixels, regHeights, regBlockIds, regBiomeIds,
+                        worldBaseX, worldBaseZ)) {
+                    anyModified = true;
+                }
+            }
+            region.lock();
+            try {
+                if (anyModified || hasContent) {
+                    region.recomputePageContentMaskLocked();
+                    region.markHasContent();
+                }
+                region.setSlicedMcaStamp(observedMcaMod, observedMcaLen);
+                region.setAnvilSliced(true);
+                region.setWrittenAnvilLayerY(layerY);
+                region.markExactSnapshotLoaded();
+            } finally {
+                region.unlock();
+            }
+            return true;
+        }
+
+        private void collectVerticalRunsFromChunk(CaveVerticalRunArchive.Builder vrBuilder,
+                RawAnvilChunk parsed, int cx, int cz, int worldMinY, int maxBuildY,
+                boolean hasCeiling, boolean hasSkyLight, Level level,
+                List<String> vrBlockPalette, Map<String, Short> vrBlockMap,
+                List<String> vrBiomePalette, Map<String, Byte> vrBiomeMap) {
+            if (vrBuilder == null || parsed == null || parsed.sections == null) return;
+            int minSecY = parsed.minSecY;
+            RawAnvilSection[] rawSectionTags = parsed.sections;
+            int secSpan = rawSectionTags.length;
+            if (secSpan <= 0 || secSpan > 64) return;
+            int highestPresentSecY = parsed.highestPresentSecY;
+            if (highestPresentSecY == Integer.MIN_VALUE) return;
+
+            DecodedSection[] sectionArray = new DecodedSection[secSpan];
+            boolean[] sectionDecoded = new boolean[secSpan];
+            int scanTop = Math.min(hasCeiling ? Math.min(122, maxBuildY) : maxBuildY,
+                    (highestPresentSecY << 4) + 15);
+            int basePx = cx << 4;
+            int basePz = cz << 4;
+
+            for (int lz = 0; lz < 16; lz++) {
+                int rowOffset = (basePz + lz) * 512;
+                for (int lx = 0; lx < 16; lx++) {
+                    int regIdx = rowOffset + basePx + lx;
+                    boolean passedSolidRoof = hasCeiling;
+                    boolean inOpen = !hasCeiling;
+                    int openTopY = scanTop;
+
+                    for (int y = scanTop; y >= worldMinY; y--) {
+                        int secY = y >> 4;
+                        int secIdx = secY - minSecY;
+                        DecodedSection sec = getOrDecodeSection(sectionArray, rawSectionTags, sectionDecoded, secIdx, secSpan, level);
+                        if (sec == null || (sec.singleBlock && sec.paletteKinds[0] == DecodedSection.KIND_AIR)) {
+                            if (!inOpen) {
+                                inOpen = true;
+                                openTopY = y;
+                            }
+                            int secBottom = secY << 4;
+                            if (y > secBottom) y = Math.max(secBottom, worldMinY);
+                            continue;
+                        }
+                        if (sec.singleBlock && sec.paletteKinds[0] == DecodedSection.KIND_SOLID_GROUND) {
+                            if (!inOpen) {
+                                passedSolidRoof = true;
+                                int secBottom = secY << 4;
+                                if (y > secBottom) y = Math.max(secBottom, worldMinY);
+                                continue;
+                            }
+                        }
+                        int kind = sec.getKind(lx, y & 15, lz);
+                        if (kind == DecodedSection.KIND_AIR || kind == DecodedSection.KIND_INVISIBLE_PASS) {
+                            if (!inOpen) {
+                                inOpen = true;
+                                openTopY = y;
+                            }
+                            continue;
+                        }
+                        if (!inOpen) {
+                            if (kind == DecodedSection.KIND_LAVA) {
+                                inOpen = true;
+                                openTopY = y;
+                            } else {
+                                passedSolidRoof = true;
+                                continue;
+                            }
+                        }
+                        // Transition from open space to a visible floor/fluid surface -> record run.
+                        int rawCol = sec.getColor(lx, y & 15, lz);
+                        boolean isGlowing = (kind == DecodedSection.KIND_LAVA) || sec.isGlowing(lx, y & 15, lz);
+                        int lightY = Math.min(maxBuildY, y + 1);
+                        DecodedSection lightSec = getOrDecodeSection(sectionArray, rawSectionTags, sectionDecoded,
+                                (lightY >> 4) - minSecY, secSpan, level);
+                        int bLight = isGlowing ? 15 : Math.max(
+                                lightSec != null ? lightSec.getBlockLight(lx, lightY & 15, lz) : 0,
+                                sec.getBlockLight(lx, y & 15, lz));
+                        boolean exposedToSky = hasSkyLight && !passedSolidRoof;
+                        int sLight = isGlowing ? 0 : (exposedToSky ? 15 : (hasSkyLight
+                                ? Math.max(lightSec != null ? lightSec.getSkyLight(lx, lightY & 15, lz) : 0,
+                                        sec.getSkyLight(lx, y & 15, lz))
+                                : 0));
+                        byte storedKind;
+                        int effectiveY = y;
+                        String blockName = sec.getBlockName(lx, y & 15, lz);
+                        String biomeName = sec.getBiomeName(lx, y & 15, lz);
+                        int nextY = y;
+                        if (kind == DecodedSection.KIND_WATER) {
+                            int floorY = CaveRegion.NO_SURFACE;
+                            int floorRawColor = 0;
+                            int depth = 1;
+                            String floorBlockName = "minecraft:water";
+                            int waterTintArgb = sec.getWaterTint(lx, y & 15, lz);
+                            String surfaceBiomeName = biomeName;
+                            int waterFloorMin = Math.max(worldMinY, y - 48);
+                            int waterScanStopY = y;
+                            for (int wy = y - 1; wy >= waterFloorMin; wy--) {
+                                waterScanStopY = wy;
+                                DecodedSection wSec = getOrDecodeSection(sectionArray, rawSectionTags, sectionDecoded,
+                                        (wy >> 4) - minSecY, secSpan, level);
+                                int wk = (wSec == null) ? DecodedSection.KIND_AIR : wSec.getKind(lx, wy & 15, lz);
+                                if (wk == DecodedSection.KIND_WATER) {
+                                    depth++;
+                                    continue;
+                                }
+                                if (wk == DecodedSection.KIND_AIR) {
+                                    waterScanStopY = wy + 1;
+                                    break;
+                                }
+                                if (wk == DecodedSection.KIND_INVISIBLE_PASS) {
+                                    continue;
+                                }
+                                floorY = wy;
+                                floorRawColor = wSec.getColor(lx, wy & 15, lz);
+                                floorBlockName = wSec.getBlockName(lx, wy & 15, lz);
+                                if (surfaceBiomeName == null) {
+                                    surfaceBiomeName = wSec.getBiomeName(lx, wy & 15, lz);
+                                }
+                                break;
+                            }
+                            if (floorY == CaveRegion.NO_SURFACE) {
+                                floorY = Math.max(waterFloorMin, y - depth);
+                                floorRawColor = 0xFF636B5E;
+                                floorBlockName = "minecraft:gravel";
+                            }
+                            rawCol = blendCaveWater(floorRawColor, depth, waterTintArgb);
+                            effectiveY = floorY;
+                            blockName = floorBlockName;
+                            biomeName = surfaceBiomeName;
+                            bLight = (lightSec != null) ? lightSec.getBlockLight(lx, lightY & 15, lz) : 0;
+                            sLight = exposedToSky
+                                    ? 15
+                                    : ((hasSkyLight && lightSec != null)
+                                            ? lightSec.getSkyLight(lx, lightY & 15, lz)
+                                            : 0);
+                            storedKind = DecodedSection.KIND_WATER;
+                            nextY = waterScanStopY;
+                        } else if (kind == DecodedSection.KIND_LAVA) {
+                            storedKind = DecodedSection.KIND_LAVA;
+                        } else if (kind == DecodedSection.KIND_LEAVES) {
+                            storedKind = (byte) (DecodedSection.KIND_LEAVES | (isGlowing ? 0x40 : 0));
+                        } else {
+                            if (kind == DecodedSection.KIND_THIN_FLOOR) {
+                                effectiveY = Math.max(worldMinY, y - 1);
+                            }
+                            storedKind = (byte) (DecodedSection.KIND_SOLID_GROUND | (isGlowing ? 0x40 : 0));
+                        }
+                        byte flg = 0;
+                        if (passedSolidRoof) flg |= CaveVerticalRunArchive.FLAG_PASSED_ROOF;
+                        if (exposedToSky) flg |= CaveVerticalRunArchive.FLAG_EXPOSED_SKY;
+                        short blkIdx = internLocalBlock(blockName, vrBlockPalette, vrBlockMap);
+                        byte bioIdx = internLocalBiome(biomeName, vrBiomePalette, vrBiomeMap);
+                        vrBuilder.addRun(regIdx, effectiveY, openTopY, rawCol, storedKind,
+                                (byte) bLight, (byte) sLight, flg, blkIdx, bioIdx);
+
+                        if (kind == DecodedSection.KIND_SOLID_GROUND
+                                || kind == DecodedSection.KIND_PASSABLE_SOLID
+                                || kind == DecodedSection.KIND_WATER) {
+                            passedSolidRoof = true;
+                            inOpen = false;
+                            if (nextY < y) {
+                                y = nextY;
+                            }
+                        }
+                    }
+                }
             }
         }
 

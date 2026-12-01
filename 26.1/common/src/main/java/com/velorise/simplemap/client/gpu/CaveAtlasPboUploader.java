@@ -107,18 +107,18 @@ public final class CaveAtlasPboUploader implements AutoCloseable {
 
     private static void fillStaging(ByteBuffer staging, int[] source,
             int sourceStride, int sourceX, int sourceY, int width, int height) {
-        for (int row = 0; row < height; row++) {
-            int sourceIndex = (sourceY + row) * sourceStride + sourceX;
-            for (int column = 0; column < width; column++) {
-                // Cave pixels are NativeImage ABGR integers. Explicit RGBA bytes
-                // make transfer semantics independent of host byte order.
-                int pixel = source[sourceIndex + column];
-                staging.put((byte) (pixel & 0xFF));
-                staging.put((byte) ((pixel >>> 8) & 0xFF));
-                staging.put((byte) ((pixel >>> 16) & 0xFF));
-                staging.put((byte) ((pixel >>> 24) & 0xFF));
+        // Bulk little-endian IntBuffer copy writes the exact same RGBA byte order
+        // as 4x per-pixel ByteBuffer.put(byte) calls while reducing CPU staging time.
+        staging.order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        java.nio.IntBuffer intView = staging.asIntBuffer();
+        if (sourceX == 0 && width == sourceStride) {
+            intView.put(source, sourceY * sourceStride, width * height);
+        } else {
+            for (int row = 0; row < height; row++) {
+                intView.put(source, (sourceY + row) * sourceStride + sourceX, width);
             }
         }
+        staging.position(width * height * Integer.BYTES);
         staging.flip();
     }
 
