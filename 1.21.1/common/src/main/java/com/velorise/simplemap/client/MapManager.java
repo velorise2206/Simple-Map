@@ -1194,13 +1194,31 @@ public class MapManager {
             File legacy = new File(currentWorldDir, fileName);
             if (legacy.isFile()) candidate = legacy;
         }
-        if (candidate == null || !candidate.isFile()) return null;
-        try {
-            return RegionDataStore.read(candidate);
-        } catch (Exception e) {
-            LOGGER.debug("Skipping unreadable region {} for export: {}", candidate, e.getMessage());
-            return null;
+        if (candidate != null && candidate.isFile()) {
+            try {
+                return RegionDataStore.read(candidate);
+            } catch (Exception e) {
+                LOGGER.debug("Skipping unreadable region {} for export: {}", candidate, e.getMessage());
+            }
         }
+        // Singleplayer fallback: reconstruct Surface region directly from .mca when .smdat is absent.
+        if (hasMcaRegionFile(currentDimensionResourceId, regionX, regionZ)) {
+            long[] pixels = new long[512 * 512];
+            Arrays.fill(pixels, MapBlockData.EMPTY_PACKED);
+            int[] tints = new int[512 * 512];
+            Arrays.fill(tints, SurfaceTintData.UNKNOWN);
+            long[] completeChunks = new long[RegionDataStore.COMPLETE_CHUNK_WORDS];
+            List<String> biomePalette = new ArrayList<>();
+            List<String> blockPalette = new ArrayList<>();
+            if (backfillCeilingSurfaceFromAnvil(regionX, regionZ, currentDimensionResourceId,
+                    pixels, tints, completeChunks, biomePalette, blockPalette)) {
+                return new RegionDataStore.StoredRegion(
+                        pixels, tints,
+                        biomePalette.toArray(new String[0]),
+                        blockPalette.toArray(new String[0]));
+            }
+        }
+        return null;
     }
 
     /**
@@ -1569,7 +1587,7 @@ public class MapManager {
      * Minecraft autosaves .mca to disk and outside the client's circular render distance).
      * Never forces chunk generation and never overwrites live client-scanned pixels.
      */
-    private void backfillSurfaceCornersFromIntegratedServer() {
+    public void backfillSurfaceCornersFromIntegratedServer() {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || !mc.isLocalServer() || mc.getSingleplayerServer() == null
                 || mc.level == null || mc.player == null || !isViewingLiveDimension()) {
@@ -1611,6 +1629,7 @@ public class MapManager {
                     net.minecraft.core.BlockPos.MutableBlockPos mPos =
                             new net.minecraft.core.BlockPos.MutableBlockPos();
                     java.util.Set<Long> dirtyRegionKeys = new java.util.HashSet<>();
+                    java.util.List<int[]> dirtyChunks = new java.util.ArrayList<>();
                     long deadlineNanos = System.nanoTime() + 10_000_000L;
                     int scannedChunks = 0;
 
@@ -1821,17 +1840,25 @@ public class MapManager {
                                             topYs, floorYs, flagsArr, blkNames, bioNames,
                                             allNeighborsLoaded)) {
                                 dirtyRegionKeys.add(key(rx, rz));
+                                dirtyChunks.add(new int[] { cx, cz, rx, rz, (localCz << 5) | localCx });
                             }
                             scannedChunks++;
                         }
                     }
 
-                    if (!dirtyRegionKeys.isEmpty() && generation == worldGeneration.get()) {
+                    if (!dirtyChunks.isEmpty() && generation == worldGeneration.get()) {
                         for (long rk : dirtyRegionKeys) {
                             int drx = (int) (rk >> 32);
                             int drz = (int) rk;
+                            markRegionStorageDirty(drx, drz);
                             MapTextureManager.getInstance().markRegionSourceAvailable(drx, drz);
-                            markRegionDirty(drx, drz);
+                        }
+                        RevisionStamp stamp = MapSessionManager.getInstance().activeStamp();
+                        for (int[] c : dirtyChunks) {
+                            MapTextureManager.getInstance().markPageDirtyForChunk(c[0], c[1]);
+                            if (stamp != null) {
+                                SurfaceRegionSourceDatabase.getInstance().markChunkDirty(c[2], c[3], c[4]);
+                            }
                         }
                     }
                 } catch (Throwable ignored) {

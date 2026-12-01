@@ -2260,10 +2260,12 @@ public class MapRenderer {
         // Source exists but neither an exact descendant nor a branch is resident
         // yet. Record pending once per overlapping region.
         if (branch == null && !exactResident && !branchResident) {
-            ancestor = findSurfaceAncestor(overviewTextures, level, nodeX, nodeZ);
-            if (ancestor != null) {
-                addAncestorQuad(builder, ancestor, level, nodeX, nodeZ);
-                return;
+            if (scale < 0.50f) {
+                ancestor = findSurfaceAncestor(overviewTextures, level, nodeX, nodeZ);
+                if (ancestor != null) {
+                    addAncestorQuad(builder, ancestor, level, nodeX, nodeZ);
+                    return;
+                }
             }
             if (collectPending) recordPendingSurfaceRegions(builder, manager,
                     Math.max(firstPageX, minPageX), Math.min(lastPageX, maxPageX),
@@ -3078,7 +3080,7 @@ public class MapRenderer {
         // Direct compatibility rendering has no phase sorter. At far L1 zoom, draw
         // exact fallback first and the partially transparent branch afterwards so
         // known L1 texels are authoritative while unknown texels keep exact data.
-        if (branch != null && !l1BranchOverlay) {
+        if (branch != null && !l1BranchOverlay && scale < 0.50f) {
             drawAtlasNode(guiGraphics, branch, nodeX, nodeZ);
             stats.branchNodes++;
         }

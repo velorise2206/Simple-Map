@@ -106,6 +106,7 @@ public class MapScreen extends Screen {
     private long lastDragSampleNanos;
     private long lastViewportInteractionNanos;
     private long lastSurfaceBackfillCheckNanos = 0L;
+    private long lastServerCornerCheckNanos = 0L;
     private double momentumX;
     private double momentumZ;
     private int cachedCursorX = Integer.MIN_VALUE;
@@ -893,70 +894,88 @@ public class MapScreen extends Screen {
         int minCz = Math.floorDiv((int) Math.floor(centerZ - halfHWorld), 16) - 1;
         int maxCz = Math.floorDiv((int) Math.ceil(centerZ + halfHWorld), 16) + 1;
         double chunkPx = 16.0 * currentRenderScale;
+        float vpCenterX = vx + vw * 0.5f;
+        float vpCenterY = vy + vh * 0.5f;
 
-        // Slime Chunk highlights (Overworld only in Mode 2)
-        if (MapConfig.chunkGridMode == 2 && this.minecraft != null
-                && "minecraft:overworld".equals(MapManager.getInstance().getCurrentDimensionResourceId())) {
-            Long seed = MapManager.getInstance().resolveActiveSlimeSeed(this.minecraft);
-            if (seed != null && chunkPx >= 2.0) {
-                for (int cz = minCz; cz <= maxCz; cz++) {
-                    int y0 = (int) Math.round(vy + vh * 0.5 + ((cz * 16) - centerZ) * currentRenderScale);
-                    int y1 = (int) Math.round(vy + vh * 0.5 + (((cz + 1) * 16) - centerZ) * currentRenderScale);
-                    int sy0 = Math.max(vy, y0);
-                    int sy1 = Math.min(vy + vh, y1);
-                    if (sy1 <= sy0) continue;
-                    for (int cx = minCx; cx <= maxCx; cx++) {
-                        if (!MapConfig.isSlimeChunk(seed, cx, cz)) continue;
-                        int x0 = (int) Math.round(vx + vw * 0.5 + ((cx * 16) - centerX) * currentRenderScale);
-                        int x1 = (int) Math.round(vx + vw * 0.5 + (((cx + 1) * 16) - centerX) * currentRenderScale);
-                        int sx0 = Math.max(vx, x0);
-                        int sx1 = Math.min(vx + vw, x1);
-                        if (sx1 > sx0) {
-                            guiGraphics.fill(sx0, sy0, sx1, sy1, 0x4A32E040);
+        guiGraphics.enableScissor(vx, vy, vx + vw, vy + vh);
+        try {
+            // Slime Chunk highlights (Overworld only in Mode 2) in exact float world-space
+            if (MapConfig.chunkGridMode == 2 && this.minecraft != null
+                    && "minecraft:overworld".equals(MapManager.getInstance().getCurrentDimensionResourceId())) {
+                Long seed = MapManager.getInstance().resolveActiveSlimeSeed(this.minecraft);
+                if (seed != null && chunkPx >= 4.0) {
+                    int originBx = minCx * 16;
+                    int originBz = minCz * 16;
+                    float originSx = (float) (vpCenterX + (originBx - centerX) * currentRenderScale);
+                    float originSy = (float) (vpCenterY + (originBz - centerZ) * currentRenderScale);
+                    guiGraphics.pose().pushMatrix();
+                    guiGraphics.pose().translate(originSx, originSy);
+                    guiGraphics.pose().scale(currentRenderScale, currentRenderScale);
+                    for (int cz = minCz; cz <= maxCz; cz++) {
+                        int lz0 = (cz - minCz) * 16;
+                        for (int cx = minCx; cx <= maxCx; cx++) {
+                            if (!MapConfig.isSlimeChunk(seed, cx, cz)) continue;
+                            int lx0 = (cx - minCx) * 16;
+                            guiGraphics.fill(lx0, lz0, lx0 + 16, lz0 + 16, 0x4A32E040);
                         }
+                    }
+                    guiGraphics.pose().popMatrix();
+                }
+            }
+
+            // Sub-pixel locked 1px Grid lines (zero jitter during pan/zoom)
+            if (chunkPx >= 4.0) {
+                for (int cx = minCx; cx <= maxCx + 1; cx++) {
+                    float sx = (float) (vpCenterX + ((cx * 16) - centerX) * currentRenderScale);
+                    if (sx >= vx - 1.0f && sx <= vx + vw + 1.0f) {
+                        int color = (cx & 31) == 0 ? 0x68FFFFFF : 0x30FFFFFF;
+                        guiGraphics.pose().pushMatrix();
+                        guiGraphics.pose().translate(sx, (float) vy);
+                        guiGraphics.fill(0, 0, 1, vh, color);
+                        guiGraphics.pose().popMatrix();
+                    }
+                }
+                for (int cz = minCz; cz <= maxCz + 1; cz++) {
+                    float sy = (float) (vpCenterY + ((cz * 16) - centerZ) * currentRenderScale);
+                    if (sy >= vy - 1.0f && sy <= vy + vh + 1.0f) {
+                        int color = (cz & 31) == 0 ? 0x68FFFFFF : 0x30FFFFFF;
+                        guiGraphics.pose().pushMatrix();
+                        guiGraphics.pose().translate((float) vx, sy);
+                        guiGraphics.fill(0, 0, vw, 1, color);
+                        guiGraphics.pose().popMatrix();
+                    }
+                }
+            } else if (512.0 * currentRenderScale >= 12.0) {
+                int minRx = Math.floorDiv(minCx, 32) - 1;
+                int maxRx = Math.floorDiv(maxCx, 32) + 1;
+                int minRz = Math.floorDiv(minCz, 32) - 1;
+                int maxRz = Math.floorDiv(maxCz, 32) + 1;
+                for (int rx = minRx; rx <= maxRx + 1; rx++) {
+                    float sx = (float) (vpCenterX + ((rx * 512) - centerX) * currentRenderScale);
+                    if (sx >= vx - 1.0f && sx <= vx + vw + 1.0f) {
+                        guiGraphics.pose().pushMatrix();
+                        guiGraphics.pose().translate(sx, (float) vy);
+                        guiGraphics.fill(0, 0, 1, vh, 0x48FFFFFF);
+                        guiGraphics.pose().popMatrix();
+                    }
+                }
+                for (int rz = minRz; rz <= maxRz + 1; rz++) {
+                    float sy = (float) (vpCenterY + ((rz * 512) - centerZ) * currentRenderScale);
+                    if (sy >= vy - 1.0f && sy <= vy + vh + 1.0f) {
+                        guiGraphics.pose().pushMatrix();
+                        guiGraphics.pose().translate((float) vx, sy);
+                        guiGraphics.fill(0, 0, vw, 1, 0x48FFFFFF);
+                        guiGraphics.pose().popMatrix();
                     }
                 }
             }
-        }
-
-        // Grid lines
-        if (chunkPx >= 4.0) {
-            for (int cx = minCx; cx <= maxCx + 1; cx++) {
-                int sx = (int) Math.round(vx + vw * 0.5 + ((cx * 16) - centerX) * currentRenderScale);
-                if (sx >= vx && sx < vx + vw) {
-                    int color = (cx & 31) == 0 ? 0x68FFFFFF : 0x30FFFFFF;
-                    guiGraphics.fill(sx, vy, sx + 1, vy + vh, color);
-                }
-            }
-            for (int cz = minCz; cz <= maxCz + 1; cz++) {
-                int sy = (int) Math.round(vy + vh * 0.5 + ((cz * 16) - centerZ) * currentRenderScale);
-                if (sy >= vy && sy < vy + vh) {
-                    int color = (cz & 31) == 0 ? 0x68FFFFFF : 0x30FFFFFF;
-                    guiGraphics.fill(vx, sy, vx + vw, sy + 1, color);
-                }
-            }
-        } else if (512.0 * currentRenderScale >= 12.0) {
-            int minRx = Math.floorDiv(minCx, 32) - 1;
-            int maxRx = Math.floorDiv(maxCx, 32) + 1;
-            int minRz = Math.floorDiv(minCz, 32) - 1;
-            int maxRz = Math.floorDiv(maxCz, 32) + 1;
-            for (int rx = minRx; rx <= maxRx + 1; rx++) {
-                int sx = (int) Math.round(vx + vw * 0.5 + ((rx * 512) - centerX) * currentRenderScale);
-                if (sx >= vx && sx < vx + vw) {
-                    guiGraphics.fill(sx, vy, sx + 1, vy + vh, 0x48FFFFFF);
-                }
-            }
-            for (int rz = minRz; rz <= maxRz + 1; rz++) {
-                int sy = (int) Math.round(vy + vh * 0.5 + ((rz * 512) - centerZ) * currentRenderScale);
-                if (sy >= vy && sy < vy + vh) {
-                    guiGraphics.fill(vx, sy, vx + vw, sy + 1, 0x48FFFFFF);
-                }
-            }
+        } finally {
+            guiGraphics.disableScissor();
         }
     }
 
     private void drawChunkSelectionOverlay(GuiGraphicsExtractor guiGraphics, int vx, int vy, int vw, int vh) {
-        if (!hasChunkSelection) return;
+        if (!hasChunkSelection || currentRenderScale <= 0.0001f) return;
         int minCx = Math.min(selectionStartChunkX, selectionEndChunkX);
         int maxCx = Math.max(selectionStartChunkX, selectionEndChunkX);
         int minCz = Math.min(selectionStartChunkZ, selectionEndChunkZ);
@@ -966,29 +985,49 @@ public class MapScreen extends Screen {
         int minBz = minCz * 16;
         int maxBz = (maxCz + 1) * 16;
 
-        int sx0 = (int) Math.round(vx + vw * 0.5 + (minBx - centerX) * currentRenderScale);
-        int sx1 = (int) Math.round(vx + vw * 0.5 + (maxBx - centerX) * currentRenderScale);
-        int sy0 = (int) Math.round(vy + vh * 0.5 + (minBz - centerZ) * currentRenderScale);
-        int sy1 = (int) Math.round(vy + vh * 0.5 + (maxBz - centerZ) * currentRenderScale);
+        float sx0 = (float) (vx + vw * 0.5 + (minBx - centerX) * currentRenderScale);
+        float sx1 = (float) (vx + vw * 0.5 + (maxBx - centerX) * currentRenderScale);
+        float sy0 = (float) (vy + vh * 0.5 + (minBz - centerZ) * currentRenderScale);
+        float sy1 = (float) (vy + vh * 0.5 + (maxBz - centerZ) * currentRenderScale);
+        if (sx1 <= vx || sx0 >= vx + vw || sy1 <= vy || sy0 >= vy + vh) return;
 
-        int cx0 = Math.max(vx, sx0);
-        int cx1 = Math.min(vx + vw, sx1);
-        int cy0 = Math.max(vy, sy0);
-        int cy1 = Math.min(vy + vh, sy1);
-        if (cx1 > cx0 && cy1 > cy0) {
-            guiGraphics.fill(cx0, cy0, cx1, cy1, 0x3628B8FF);
-            guiGraphics.outline(cx0, cy0, cx1 - cx0, cy1 - cy0, 0xCC40C4FF);
-            int chunksW = maxCx - minCx + 1;
-            int chunksH = maxCz - minCz + 1;
-            String label = String.format(Locale.ROOT, "%dx%d chunks (%dx%d px)",
-                    chunksW, chunksH, chunksW * 16, chunksH * 16);
-            int lw = this.font.width(label) + 8;
-            int lx = Math.max(vx + 4, Math.min(vx + vw - lw - 4, cx0));
-            int ly = cy0 >= vy + 18 ? cy0 - 15 : cy0 + 4;
-            guiGraphics.fill(lx, ly, lx + lw, ly + 13, 0xCC0D1117);
-            guiGraphics.outline(lx, ly, lw, 13, 0x9940C4FF);
-            guiGraphics.text(this.font, label, lx + 4, ly + 3, 0xFF80E5FF, false);
+        guiGraphics.enableScissor(vx, vy, vx + vw, vy + vh);
+        try {
+            guiGraphics.pose().pushMatrix();
+            guiGraphics.pose().translate(sx0, sy0);
+            guiGraphics.pose().scale(currentRenderScale, currentRenderScale);
+            guiGraphics.fill(0, 0, maxBx - minBx, maxBz - minBz, 0x3628B8FF);
+            guiGraphics.pose().popMatrix();
+
+            int bw = Math.max(1, Math.round(sx1 - sx0));
+            int bh = Math.max(1, Math.round(sy1 - sy0));
+            guiGraphics.pose().pushMatrix();
+            guiGraphics.pose().translate(sx0, sy0);
+            guiGraphics.fill(0, 0, bw, 1, 0xCC40C4FF);
+            guiGraphics.fill(0, 0, 1, bh, 0xCC40C4FF);
+            guiGraphics.pose().popMatrix();
+            guiGraphics.pose().pushMatrix();
+            guiGraphics.pose().translate(sx0, sy1 - 1.0f);
+            guiGraphics.fill(0, 0, bw, 1, 0xCC40C4FF);
+            guiGraphics.pose().popMatrix();
+            guiGraphics.pose().pushMatrix();
+            guiGraphics.pose().translate(sx1 - 1.0f, sy0);
+            guiGraphics.fill(0, 0, 1, bh, 0xCC40C4FF);
+            guiGraphics.pose().popMatrix();
+        } finally {
+            guiGraphics.disableScissor();
         }
+
+        int chunksW = maxCx - minCx + 1;
+        int chunksH = maxCz - minCz + 1;
+        String label = String.format(Locale.ROOT, "%dx%d chunks (%dx%d px)",
+                chunksW, chunksH, chunksW * 16, chunksH * 16);
+        int lw = this.font.width(label) + 8;
+        int lx = Math.max(vx + 4, Math.min(vx + vw - lw - 4, Math.round(sx0)));
+        int ly = Math.round(sy0) >= vy + 18 ? Math.round(sy0) - 15 : Math.max(vy + 4, Math.round(sy0) + 4);
+        guiGraphics.fill(lx, ly, lx + lw, ly + 13, 0xCC0D1117);
+        guiGraphics.outline(lx, ly, lw, 13, 0x9940C4FF);
+        guiGraphics.text(this.font, label, lx + 4, ly + 3, 0xFF80E5FF, false);
     }
 
     private void drawExportModal(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY) {
@@ -1435,15 +1474,20 @@ public class MapScreen extends Screen {
                 centerX - demandHalfW, centerX + demandHalfW,
                 centerZ - demandHalfH, centerZ + demandHalfH,
                 demandScale, centerX, centerZ, viewportInteracting);
-        if (!CaveMode.isActive(this.minecraft)
-                && (frameNow - lastSurfaceBackfillCheckNanos) >= 1_500_000_000L) {
-            lastSurfaceBackfillCheckNanos = frameNow;
-            int minVisRx = (int) Math.floor((centerX - demandHalfW) / 512.0);
-            int maxVisRx = (int) Math.floor((centerX + demandHalfW) / 512.0);
-            int minVisRz = (int) Math.floor((centerZ - demandHalfH) / 512.0);
-            int maxVisRz = (int) Math.floor((centerZ + demandHalfH) / 512.0);
-            MapManager.getInstance().ensureCeilingSurfaceRegionsBackfilled(
-                    minVisRx, maxVisRx, minVisRz, maxVisRz);
+        if (!CaveMode.isActive(this.minecraft)) {
+            if ((frameNow - lastServerCornerCheckNanos) >= 350_000_000L) {
+                lastServerCornerCheckNanos = frameNow;
+                MapManager.getInstance().backfillSurfaceCornersFromIntegratedServer();
+            }
+            if ((frameNow - lastSurfaceBackfillCheckNanos) >= 1_500_000_000L) {
+                lastSurfaceBackfillCheckNanos = frameNow;
+                int minVisRx = (int) Math.floor((centerX - demandHalfW) / 512.0);
+                int maxVisRx = (int) Math.floor((centerX + demandHalfW) / 512.0);
+                int minVisRz = (int) Math.floor((centerZ - demandHalfH) / 512.0);
+                int maxVisRz = (int) Math.floor((centerZ + demandHalfH) / 512.0);
+                MapManager.getInstance().ensureCeilingSurfaceRegionsBackfilled(
+                        minVisRx, maxVisRx, minVisRz, maxVisRz);
+            }
         }
 
         // Draw map fullscreen directly to the main framebuffer, North-up, no rotation.
@@ -2849,8 +2893,11 @@ public class MapScreen extends Screen {
         if (handleExportModalClick(mouseX, mouseY, button)) {
             return true;
         }
-        if (handleSlimeSeedModalClick(mouseX, mouseY, button)) {
-            return true;
+        if (slimeSeedModalOpen) {
+            if (handleSlimeSeedModalClick(mouseX, mouseY, button)) {
+                return true;
+            }
+            return super.mouseClicked(event, doubleClick) || true;
         }
 
         // Click the top-center cursor-coordinate panel to open Go-To coordinate input.
@@ -3266,6 +3313,9 @@ public class MapScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (exportModalOpen || slimeSeedModalOpen) {
+            return true;
+        }
         if (!com.velorise.simplemap.SimpleMap.isMapUnlocked(this.minecraft.player)) {
             return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         }

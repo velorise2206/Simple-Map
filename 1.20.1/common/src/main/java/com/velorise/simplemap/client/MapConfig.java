@@ -166,7 +166,15 @@ public class MapConfig {
                 + (long) (chunkX * 0x5ac0db)
                 + (long) (chunkZ * chunkZ) * 0x4307a7L
                 + (long) (chunkZ * 0x5f24f) ^ 0x3ad8025fL;
-        return new java.util.Random(scramble).nextInt(10) == 0;
+        long state = (scramble ^ 0x5DEECE66DL) & 0xFFFF_FFFF_FFFFL;
+        int bits;
+        int val;
+        do {
+            state = (state * 0x5DEECE66DL + 0xBL) & 0xFFFF_FFFF_FFFFL;
+            bits = (int) (state >>> 17);
+            val = bits % 10;
+        } while (bits - val + 9 < 0);
+        return val == 0;
     }
 
     public static boolean isStencilEnabled(Object renderTarget) {
