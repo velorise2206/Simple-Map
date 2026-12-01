@@ -48,8 +48,10 @@ apply(from = rootProject.file("gradle/common.gradle.kts"))
 sourceSets.configureEach {
 	java.exclude(
 		"com/velorise/simplemap/mixin/SimpleMapChatComponentMixin.java",
+		"com/velorise/simplemap/mixin/SimpleMapGuiMixin.java",
 		"com/velorise/simplemap/mixin/SimpleMapResultSlotAccessor.java",
 		"com/velorise/simplemap/mixin/SimpleMapResultSlotMixin.java",
+		"com/velorise/simplemap/client/SimpleMapModMenuIntegration.java",
 	)
 }
 
