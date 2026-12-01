@@ -1450,26 +1450,54 @@ public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int
         }
     } else {
         int borderColor = isHovered || selectedMinimap ? 0xFF00C8FF : 0xFF666666;
-        guiGraphics.fill(x, y, x + size, y + size, 0x55000000);
-        guiGraphics.outline(x, y, size, size, borderColor);
+        if (MapConfig.minimapCircle) {
+            float circleRadius = size / 2.0f;
+            float circleCx = x + circleRadius;
+            float circleCy = y + circleRadius;
+            MinimapRenderer.getInstance().drawSolidCircle(
+                    guiGraphics, circleCx, circleCy, circleRadius, 64, 0x55000000);
+            MinimapRenderer.getInstance().drawCircleRing(
+                    guiGraphics, circleCx, circleCy,
+                    Math.max(1.0f, circleRadius - 1.2f), circleRadius + 0.4f, 64, borderColor);
+        } else {
+            guiGraphics.fill(x, y, x + size, y + size, 0x55000000);
+            guiGraphics.outline(x, y, size, size, borderColor);
+        }
         String text = Component.translatable("gui.simplemap.preview.minimap_disabled").getString();
         guiGraphics.text(this.font, text, x + (size - this.font.width(text)) / 2, y + (size - 9) / 2,
                 0xFFAAAAAA, false);
     }
 
-    // 2. Render Coordinates (Coords)
-    String coords = "0, 80, 0";
-    if (this.minecraft != null && this.minecraft.player != null) {
-        coords = String.format("%d, %d, %d",
-                (int) Math.floor(this.minecraft.player.getX()),
-                (int) Math.floor(this.minecraft.player.getY()),
-                (int) Math.floor(this.minecraft.player.getZ()));
+    // 2. Render Coordinates + optional Biome & Game Time HUD preview
+    java.util.List<String> hudLines = new java.util.ArrayList<>(3);
+    if (MapConfig.coordsEnabled) {
+        String coords = "0, 80, 0";
+        if (this.minecraft != null && this.minecraft.player != null) {
+            coords = String.format("%d, %d, %d",
+                    (int) Math.floor(this.minecraft.player.getX()),
+                    (int) Math.floor(this.minecraft.player.getY()),
+                    (int) Math.floor(this.minecraft.player.getZ()));
+        }
+        hudLines.add(coords);
+    }
+    if (MapConfig.minimapShowBiome && this.minecraft != null && this.minecraft.player != null) {
+        String biomeText = MinimapRenderer.getInstance().currentBiomeText(this.minecraft, this.minecraft.player);
+        if (!biomeText.isEmpty()) hudLines.add(biomeText);
+    }
+    if (MapConfig.minimapTimeMode > 0 && this.minecraft != null && this.minecraft.level != null) {
+        hudLines.add(MinimapRenderer.formatInGameTime(
+                this.minecraft.level.getOverworldClockTime(), MapConfig.minimapTimeMode));
     }
 
     int cx, cy;
-    if (MapConfig.coordsEnabled) {
-        int textWidth = (int) (this.font.width(coords) * MapConfig.coordsScale);
-        int textHeight = (int) (9 * MapConfig.coordsScale);
+    if (!hudLines.isEmpty()) {
+        int maxRawWidth = 0;
+        for (String line : hudLines) {
+            maxRawWidth = Math.max(maxRawWidth, this.font.width(line));
+        }
+        int totalRawHeight = hudLines.size() * 10 - 1;
+        int textWidth = (int) (maxRawWidth * MapConfig.coordsScale);
+        int textHeight = (int) (totalRawHeight * MapConfig.coordsScale);
 
         if (MapConfig.coordsXPercent < 0 || MapConfig.coordsYPercent < 0) {
             cx = x + (size - textWidth) / 2;
@@ -1486,10 +1514,14 @@ public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int
         guiGraphics.pose().translate((float)(cx), (float)(cy));
         guiGraphics.pose().scale((float)(MapConfig.coordsScale), (float)(MapConfig.coordsScale));
 
-        int rawWidth = this.font.width(coords);
-        guiGraphics.fill(-3, -2, rawWidth + 3, 9, 0x88000000);
+        guiGraphics.fill(-3, -2, maxRawWidth + 3, totalRawHeight + 1, 0x88000000);
         int coordsColor = MapRenderer.getInstance().getActualPointerColor(MapConfig.coordsTextColor);
-        guiGraphics.text(this.font, coords, 0, 0, (coordsColor & 0xFF000000) == 0 ? (0xFF000000 | coordsColor) : coordsColor, false);
+        int argbCoords = (coordsColor & 0xFF000000) == 0 ? (0xFF000000 | coordsColor) : coordsColor;
+        for (int i = 0; i < hudLines.size(); i++) {
+            String line = hudLines.get(i);
+            int lineX = (maxRawWidth - this.font.width(line)) / 2;
+            guiGraphics.text(this.font, line, lineX, i * 10, argbCoords, false);
+        }
         guiGraphics.pose().popMatrix();
 
         boolean isCoordsHovered = mouseX >= cx - 3 && mouseX < cx + textWidth + 3 && mouseY >= cy - 2
@@ -1543,14 +1575,7 @@ public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int
     // Draw widgets (sliders, buttons, editbox)
     super.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
 
-    // Simple hint above Done button
-    int panelCenterX = doneButton.getX() + doneButton.getWidth() / 2;
-    int hintY = doneButton.getY() - 14;
-
-    String hint = activeTab == 2 ? Component.translatable("gui.simplemap.hint.color_tab").getString() : "";
-    if (!hint.isEmpty()) {
-        guiGraphics.centeredText(this.font, hint, panelCenterX, hintY, 0xFF808080);
-    }
+    // Hint above Done button removed: Row 7 now holds customBlockColorsButton on Tab 2 (Style).
 }
 
 @Override

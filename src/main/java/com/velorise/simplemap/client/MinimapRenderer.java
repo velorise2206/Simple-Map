@@ -154,10 +154,11 @@ public class MinimapRenderer {
         int rightCornerX = outerX + outerSize - corner;
         int bottomCornerY = outerY + outerSize - corner;
 
-        // Fill inner parchment bed (#D6BE96) so the map surface touches the parchment
-        // seamlessly with no 1px outline gap.
+        // Fill outer 2px parchment rim (#D6BE96) then opaque dark interior (#080A0C)
+        // so parchment never bleeds through semi-transparent terrain edges on the minimap.
         guiGraphics.fill(x - 2, y - 2, x + size + 2, y + size + 2,
                 VANILLA_PARCHMENT_BED_COLOR);
+        guiGraphics.fill(x, y, x + size, y + size, 0xFF080A0C);
 
         // 1:1 Tiled Horizontal Edges (Top & Bottom, U = 8..56, V = 0 and V = 56)
         int edgeStartX = outerX + corner;
@@ -444,7 +445,7 @@ public class MinimapRenderer {
         return Math.max(0.35f, Math.min(baseScale, fitScale));
     }
 
-    private String currentBiomeText(Minecraft mc, Player player) {
+    public String currentBiomeText(Minecraft mc, Player player) {
         if (mc == null || mc.level == null || player == null) return "";
         int bx = (int) Math.floor(player.getX());
         int by = (int) Math.floor(player.getY());
@@ -478,7 +479,7 @@ public class MinimapRenderer {
         return "";
     }
 
-    private static String formatInGameTime(long dayTime, int mode) {
+    public static String formatInGameTime(long dayTime, int mode) {
         long safeTime = Math.max(0L, dayTime);
         long day = (safeTime / 24000L) + 1L;
         long ticks = (safeTime + 6000L) % 24000L;
@@ -974,7 +975,7 @@ public class MinimapRenderer {
         guiGraphics.text(mc.font, label, -rawWidth / 2, 0, 0xFFFFFFFF, false);
         guiGraphics.pose().popMatrix();
     }
-    private void drawSolidCircle(GuiGraphicsExtractor guiGraphics, float cx, float cy, float radius, int numSegments,
+    public void drawSolidCircle(GuiGraphicsExtractor guiGraphics, float cx, float cy, float radius, int numSegments,
             int color) {
         //? if >=1.21.11 {
         MapScreen.drawSolidCircleHelper(guiGraphics, cx, cy, radius, numSegments, color, 0.0f);
@@ -1045,7 +1046,7 @@ public class MinimapRenderer {
         //?}
     }
 
-    private void drawCircleRing(GuiGraphicsExtractor guiGraphics, float cx, float cy, float r1, float r2, int numSegments,
+    public void drawCircleRing(GuiGraphicsExtractor guiGraphics, float cx, float cy, float r1, float r2, int numSegments,
             int color) {
         //? if >=1.21.11 {
         MapScreen.drawCircleRing(guiGraphics, cx, cy, r1, r2, numSegments, color);

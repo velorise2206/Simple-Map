@@ -199,7 +199,7 @@ public final class MinimapFramebufferRenderer {
             int targetSize = MapRenderScalePolicy.physicalPixels(TARGET_SIZE, fboScale);
             int contentSize = MapRenderScalePolicy.physicalPixels(CONTENT_SIZE, fboScale);
             int overscan = Math.max(1, (targetSize - contentSize) / 2);
-            ensureTarget(targetSize);
+            boolean targetReallocated = ensureTarget(targetSize);
             if (frontTarget == null || backTarget == null) return false;
 
             // CONTENT_SIZE maps to the final logical display span. Raster geometry
@@ -319,10 +319,11 @@ public final class MinimapFramebufferRenderer {
                         fallbackFrames++;
                         return false;
                     }
-                } else if (!RetainedMinimapHandoffPolicy
-                        .canPublishSuccessfulRedraw(lastGoodCompatible,
-                                redraw.retainedUnderlayDrawn(),
-                                redraw.coldCoverageReady())) {
+                } else if (!targetReallocated && frontFrameValid
+                        && !RetainedMinimapHandoffPolicy
+                                .canPublishSuccessfulRedraw(lastGoodCompatible,
+                                        redraw.retainedUnderlayDrawn(),
+                                        redraw.coldCoverageReady())) {
                     //
 //                     * Only a genuinely cold authority switch (projection/scale/large
 //                     * teleport) waits for complete hierarchy coverage. For ordinary
@@ -585,17 +586,19 @@ public final class MinimapFramebufferRenderer {
         framePolicy.invalidate();
     }
 
-    private void ensureTarget(int targetSize) {
+    private boolean ensureTarget(int targetSize) {
         if (frontTarget != null && backTarget != null
                 && frontTarget.width == targetSize
                 && frontTarget.height == targetSize
                 && backTarget.width == targetSize
-                && backTarget.height == targetSize) return;
+                && backTarget.height == targetSize) return false;
         destroy();
         frontTarget = createTarget(targetSize);
         backTarget = createTarget(targetSize);
         reallocations += 2L;
+        nextColdRedrawAttemptNanos = 0L;
         framePolicy.invalidate();
+        return true;
     }
 
     private static TextureTarget createTarget(int targetSize) {
@@ -810,8 +813,12 @@ public final class MinimapFramebufferRenderer {
             }
             float half = displaySpan * 0.5f;
             Matrix4f matrix = guiGraphics.pose().last().pose();
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
+            if (MapConfig.minimapCircle) {
+                RenderSystem.enableBlend();
+                RenderSystem.defaultBlendFunc();
+            } else {
+                RenderSystem.disableBlend();
+            }
             RenderSystem.setShader(GameRenderer::getPositionTexShader);
             RenderSystem.setShaderTexture(0, frontTarget.getColorTextureId());
             if (MapConfig.minimapCircle) {

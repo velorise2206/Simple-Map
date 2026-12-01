@@ -247,6 +247,8 @@ public final class MapUiIcons {
         int drawWidth = Math.max(1, Math.round(icon.width * safeScale));
         int drawHeight = Math.max(1, Math.round(icon.height * safeScale));
         float alpha = enabled ? 1.0f : 0.42f;
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
         com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, alpha);
         graphics.blit(ATLAS,
                 centerX - drawWidth / 2, centerY - drawHeight / 2,
@@ -254,6 +256,7 @@ public final class MapUiIcons {
                 (float) icon.u, (float) icon.v,
                 icon.width, icon.height, ATLAS_SIZE, ATLAS_SIZE);
         com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+        com.mojang.blaze3d.systems.RenderSystem.disableBlend();
     }
 
     ///
@@ -274,6 +277,8 @@ public final class MapUiIcons {
         int dstFillH = Math.max(1, Math.round(srcFillH * safeScale));
         int dstOffsetY = drawHeight - dstFillH;
         float alpha = enabled ? 1.0f : 0.42f;
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
         com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, alpha);
         graphics.blit(ATLAS, drawX, drawY, drawWidth, drawHeight,
                 (float) Icon.CAVE_ON.u, (float) Icon.CAVE_ON.v,
@@ -282,6 +287,7 @@ public final class MapUiIcons {
                 (float) Icon.CAVE_OFF.u, (float) (Icon.CAVE_OFF.v + srcOffsetY),
                 Icon.CAVE_OFF.width, srcFillH, ATLAS_SIZE, ATLAS_SIZE);
         com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+        com.mojang.blaze3d.systems.RenderSystem.disableBlend();
     }
 }
 
