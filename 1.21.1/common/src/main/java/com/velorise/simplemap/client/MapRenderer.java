@@ -1267,7 +1267,7 @@ public class MapRenderer {
             if (minimapLogicalSurface) {
                 collectMinimapRegionRootCoverage(builder,
                         minRegionX, maxRegionX, minRegionZ, maxRegionZ);
-            } else if (collectPending || !centerOutTraversal) {
+            } else if ((collectPending || !centerOutTraversal) && scale < 0.50f) {
                 collectRegionSurfaceCoverage(builder, overviewTextures,
                         minRegionX, maxRegionX, minRegionZ, maxRegionZ,
                         scale, attentionPageX, attentionPageZ, regionOnly,
