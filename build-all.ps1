@@ -3,81 +3,74 @@ $Root = $PSScriptRoot
 $OutDir = Join-Path (Split-Path -Parent $Root) 'mods\simplemap'
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
-function Resolve-Jdk([string]$EnvVar, [string[]]$Patterns) {
-    $val = [Environment]::GetEnvironmentVariable($EnvVar)
+function Resolve-Jdk25 {
+    $val = [Environment]::GetEnvironmentVariable('JAVA25_HOME')
     if ($val -and (Test-Path (Join-Path $val 'bin\java.exe'))) { return $val }
-    foreach ($pat in $Patterns) {
+    $patterns = @(
+        'C:\Program Files\Eclipse Adoptium\jdk-25*',
+        'C:\Program Files\Java\jdk-25*',
+        'C:\Program Files\Microsoft\jdk-25*',
+        'C:\Program Files\Zulu\zulu-25*',
+        'C:\Program Files\Amazon Corretto\jdk25*',
+        "$env:LOCALAPPDATA\Programs\Eclipse Adoptium\jdk-25*",
+        "$env:USERPROFILE\.jdks\*25*"
+    )
+    foreach ($pat in $patterns) {
         $match = Get-ChildItem -Path $pat -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
         if ($match -and (Test-Path (Join-Path $match.FullName 'bin\java.exe'))) { return $match.FullName }
     }
     return $null
 }
 
-$buildResults = [System.Collections.Generic.List[PSCustomObject]]::new()
+$jdk25 = Resolve-Jdk25
+if (-not $jdk25) { throw 'Missing JDK 25. Set JAVA25_HOME or install JDK 25.' }
 
-function Invoke-Build([string]$Label, [string]$RelDir, [string]$JavaVar, [string]$JdkName) {
-    $verNum = switch ($JavaVar) {
-        'JAVA17_HOME' { '17' }
-        'JAVA21_HOME' { '21' }
-        'JAVA25_HOME' { '25' }
-    }
-    $patterns = @(
-        "C:\Program Files\Eclipse Adoptium\jdk-$verNum*",
-        "C:\Program Files\Java\jdk-$verNum*",
-        "C:\Program Files\Microsoft\jdk-$verNum*",
-        "C:\Program Files\Zulu\zulu-$verNum*",
-        "C:\Program Files\Amazon Corretto\jdk$verNum*",
-        "$env:LOCALAPPDATA\Programs\Eclipse Adoptium\jdk-$verNum*",
-        "$env:USERPROFILE\.jdks\*$verNum*"
-    )
-    $jdk = Resolve-Jdk $JavaVar $patterns
-    if (-not $jdk) { throw "Missing $JdkName. Set $JavaVar or install $JdkName." }
-    Write-Host "`n=== Building $Label ($RelDir) with $jdk ===" -ForegroundColor Cyan
-    Push-Location (Join-Path $Root $RelDir)
-    try {
-        $env:JAVA_HOME = $jdk
-        $env:PATH = "$jdk\bin;$env:PATH"
-        & .\gradlew.bat build --stacktrace
-        if ($LASTEXITCODE -ne 0) { throw "Build failed for $Label" }
-        $jar = Get-ChildItem -Path 'build\libs\*.jar' | Where-Object {
-            $_.Name -notmatch 'sources|dev|javadoc' -and $_.Name -match '2\.1\.0'
-        } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-
-        if (-not $jar) {
-            $jar = Get-ChildItem -Path 'build\libs\*.jar' | Where-Object {
-                $_.Name -notmatch 'sources|dev|javadoc'
-            } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        }
-
-        if ($jar) {
-            Copy-Item $jar.FullName -Destination $OutDir -Force
-            Write-Host "[OK] Copied $($jar.Name) -> $OutDir" -ForegroundColor Green
-            $script:buildResults.Add([PSCustomObject]@{
-                Target = $Label
-                Jar    = $jar.Name
-                Size   = "$([math]::Round($jar.Length / 1MB, 2)) MB"
-                Status = 'OK'
-            })
-        } else {
-            throw "No output jar found in $RelDir\build\libs"
-        }
-    } finally {
-        Pop-Location
-    }
+Write-Host "=== Building all 12 Simple Map Stonecutter ports with $jdk25 ===" -ForegroundColor Cyan
+Push-Location $Root
+try {
+    $env:JAVA_HOME = $jdk25
+    $env:PATH = "$jdk25\bin;$env:PATH"
+    & .\gradlew.bat build --stacktrace
+    if ($LASTEXITCODE -ne 0) { throw 'Stonecutter build failed' }
+} finally {
+    Pop-Location
 }
 
-Invoke-Build 'Fabric 1.20.1'    '1.20.1\fabric'    'JAVA17_HOME' 'JDK 17'
-Invoke-Build 'Forge 1.20.1'     '1.20.1\forge'     'JAVA17_HOME' 'JDK 17'
-Invoke-Build 'Fabric 1.21.1'    '1.21.1\fabric'    'JAVA21_HOME' 'JDK 21'
-Invoke-Build 'NeoForge 1.21.1'  '1.21.1\neoforge'  'JAVA21_HOME' 'JDK 21'
-Invoke-Build 'Fabric 1.21.11'   '1.21.11\fabric'   'JAVA21_HOME' 'JDK 21'
-Invoke-Build 'NeoForge 1.21.11' '1.21.11\neoforge' 'JAVA21_HOME' 'JDK 21'
-Invoke-Build 'Fabric 26.1'      '26.1\fabric'      'JAVA25_HOME' 'JDK 25'
-Invoke-Build 'NeoForge 26.1'    '26.1\neoforge'    'JAVA25_HOME' 'JDK 25'
-Invoke-Build 'Fabric 26.2'      '26.2\fabric'      'JAVA25_HOME' 'JDK 25'
-Invoke-Build 'NeoForge 26.2'    '26.2\neoforge'    'JAVA25_HOME' 'JDK 25'
-Invoke-Build 'Fabric 26.3'      '26.3\fabric'      'JAVA25_HOME' 'JDK 25'
-Invoke-Build 'NeoForge 26.3'    '26.3\neoforge'    'JAVA25_HOME' 'JDK 25'
+$targets = @(
+    @{ Label = 'Fabric 1.20.1';    Dir = '1.20.1' },
+    @{ Label = 'Forge 1.20.1';     Dir = '1.20.1-forge' },
+    @{ Label = 'Fabric 1.21.1';    Dir = '1.21.1' },
+    @{ Label = 'NeoForge 1.21.1';  Dir = '1.21.1-neoforge' },
+    @{ Label = 'Fabric 1.21.11';   Dir = '1.21.11' },
+    @{ Label = 'NeoForge 1.21.11'; Dir = '1.21.11-neoforge' },
+    @{ Label = 'Fabric 26.1';      Dir = '26.1' },
+    @{ Label = 'NeoForge 26.1';    Dir = '26.1-neoforge' },
+    @{ Label = 'Fabric 26.2';      Dir = '26.2' },
+    @{ Label = 'NeoForge 26.2';    Dir = '26.2-neoforge' },
+    @{ Label = 'Fabric 26.3';      Dir = '26.3' },
+    @{ Label = 'NeoForge 26.3';    Dir = '26.3-neoforge' }
+)
+
+$buildResults = [System.Collections.Generic.List[PSCustomObject]]::new()
+foreach ($t in $targets) {
+    $libsDir = Join-Path $Root "versions\$($t.Dir)\build\libs"
+    $jar = Get-ChildItem -Path (Join-Path $libsDir 'simplemap-*.jar') -ErrorAction SilentlyContinue | Where-Object {
+        $_.Name -notmatch 'sources|dev|javadoc'
+    } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+
+    if (-not $jar) {
+        throw "No output jar found in $libsDir"
+    }
+
+    Copy-Item $jar.FullName -Destination $OutDir -Force
+    Write-Host "[OK] Copied $($jar.Name) -> $OutDir" -ForegroundColor Green
+    $buildResults.Add([PSCustomObject]@{
+        Target = $t.Label
+        Jar    = $jar.Name
+        Size   = "$([math]::Round($jar.Length / 1MB, 2)) MB"
+        Status = 'OK'
+    })
+}
 
 Write-Host "`nAll 12 Simple Map builds completed! Output: $OutDir" -ForegroundColor Green
 $buildResults | Format-Table -AutoSize

@@ -1,4 +1,4 @@
-name: Build Simple Map (12 Ports — Phase 2 — Common MultiLoader)
+name: Build Simple Map (12 Ports — Stonecutter + Paper)
 
 on:
   push:
@@ -6,233 +6,32 @@ on:
   workflow_dispatch:
 
 jobs:
-  fabric-1-20-1:
+  stonecutter-12-ports:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: 1.20.1/fabric
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
       - run: chmod +x gradlew
       - run: ./gradlew build --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: simple-map-1.20.1-fabric
-          path: 1.20.1/fabric/build/libs/*.jar
-
-  forge-1-20-1:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: 1.20.1/forge
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-          cache: gradle
-      - run: chmod +x gradlew
-      - run: ./gradlew build --stacktrace
-      - uses: actions/upload-artifact@v4
-        with:
-          name: simple-map-1.20.1-forge
-          path: 1.20.1/forge/build/libs/*.jar
-
-  fabric-1-21-1:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: 1.21.1/fabric
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: gradle
-      - run: chmod +x gradlew
-      - run: ./gradlew build --stacktrace
-      - uses: actions/upload-artifact@v4
-        with:
-          name: simple-map-1.21.1-fabric
-          path: 1.21.1/fabric/build/libs/*.jar
-
-  neoforge-1-21-1:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: 1.21.1/neoforge
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: gradle
-      - run: chmod +x gradlew
-      - run: ./gradlew build --stacktrace
-      - uses: actions/upload-artifact@v4
-        with:
-          name: simple-map-1.21.1-neoforge
-          path: 1.21.1/neoforge/build/libs/*.jar
-
-  fabric-1-21-11:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: 1.21.11/fabric
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: gradle
-      - run: chmod +x gradlew
-      - run: ./gradlew build --stacktrace
-      - uses: actions/upload-artifact@v4
-        with:
-          name: simple-map-1.21.11-fabric
-          path: 1.21.11/fabric/build/libs/*.jar
-
-  neoforge-1-21-11:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: 1.21.11/neoforge
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: gradle
-      - run: chmod +x gradlew
-      - run: ./gradlew build --stacktrace
-      - uses: actions/upload-artifact@v4
-        with:
-          name: simple-map-1.21.11-neoforge
-          path: 1.21.11/neoforge/build/libs/*.jar
-
-  fabric-26-1:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: 26.1/fabric
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: gradle
-      - run: chmod +x gradlew
-      - run: ./gradlew build --stacktrace
-      - uses: actions/upload-artifact@v4
-        with:
-          name: simple-map-26.1.2-fabric
-          path: 26.1/fabric/build/libs/*.jar
-
-  neoforge-26-1:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: 26.1/neoforge
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: gradle
-      - run: chmod +x gradlew
-      - run: ./gradlew build --stacktrace
-      - uses: actions/upload-artifact@v4
-        with:
-          name: simple-map-26.1.2-neoforge
-          path: 26.1/neoforge/build/libs/*.jar
-
-  fabric-26-2:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: 26.2/fabric
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: gradle
-      - run: chmod +x gradlew
-      - run: ./gradlew build --stacktrace
-      - uses: actions/upload-artifact@v4
-        with:
-          name: simple-map-26.2-fabric
-          path: 26.2/fabric/build/libs/*.jar
-
-  neoforge-26-2:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: 26.2/neoforge
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: gradle
-      - run: chmod +x gradlew
-      - run: ./gradlew build --stacktrace
-      - uses: actions/upload-artifact@v4
-        with:
-          name: simple-map-26.2-neoforge
-          path: 26.2/neoforge/build/libs/*.jar
-
-  fabric-26-3:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: 26.3/fabric
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: gradle
-      - run: chmod +x gradlew
-      - run: ./gradlew build --stacktrace
-      - uses: actions/upload-artifact@v4
-        with:
-          name: simple-map-26.3-fabric
-          path: 26.3/fabric/build/libs/*.jar
-
-  neoforge-26-3:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: 26.3/neoforge
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: gradle
-      - run: chmod +x gradlew
-      - run: ./gradlew build --stacktrace
-      - uses: actions/upload-artifact@v4
-        with:
-          name: simple-map-26.3-neoforge
-          path: 26.3/neoforge/build/libs/*.jar
+          name: simple-map-12-ports
+          path: |
+            versions/*/build/libs/simplemap-*.jar
+            !versions/*/build/libs/*-sources.jar
+            !versions/*/build/libs/*-dev.jar
 
   paper-plugin:
     runs-on: ubuntu-latest

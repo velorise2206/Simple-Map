@@ -1,5 +1,5 @@
 @echo off
-setlocal
+setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 set "CHOICE=%~1"
@@ -11,18 +11,18 @@ echo =====================================================================
 echo                VELORISE SIMPLE MAP - CLIENT LAUNCHER
 echo =====================================================================
 echo   [NORMAL CLIENT RUN]
-echo      1) Fabric 26.3     (Java 25)
-echo      2) NeoForge 26.3   (Java 25)
-echo      3) Fabric 26.2     (Java 25)
-echo      4) NeoForge 26.2   (Java 25)
-echo      5) Fabric 26.1     (Java 25)
-echo      6) NeoForge 26.1   (Java 25)
-echo      7) Fabric 1.21.11  (Java 21)
-echo      8) NeoForge 1.21.11(Java 21)
-echo      9) Fabric 1.21.1   (Java 21)
-echo     10) NeoForge 1.21.1 (Java 21)
-echo     11) Forge 1.20.1    (Java 17)
-echo     12) Fabric 1.20.1   (Java 17)
+echo      1) Fabric 26.3     (Minecraft 26.3)
+echo      2) NeoForge 26.3   (Minecraft 26.3)
+echo      3) Fabric 26.2     (Minecraft 26.2)
+echo      4) NeoForge 26.2   (Minecraft 26.2)
+echo      5) Fabric 26.1     (Minecraft 26.1.2)
+echo      6) NeoForge 26.1   (Minecraft 26.1.2)
+echo      7) Fabric 1.21.11  (Minecraft 1.21.11)
+echo      8) NeoForge 1.21.11(Minecraft 1.21.11)
+echo      9) Fabric 1.21.1   (Minecraft 1.21.1)
+echo     10) NeoForge 1.21.1 (Minecraft 1.21.1)
+echo     11) Forge 1.20.1    (Minecraft 1.20.1)
+echo     12) Fabric 1.20.1   (Minecraft 1.20.1)
 echo.
 echo   [DEBUG ^& TELEMETRY CLIENT RUN]
 echo     13) Fabric 26.3     (Debug)
@@ -43,106 +43,67 @@ echo ---------------------------------------------------------------------
 set /p "CHOICE=Select an option [1-24]: "
 
 :HANDLE_CHOICE
-if "%CHOICE%"=="1" (
-    call "%~dp0scripts\run-fabric.bat" 26.3
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="2" (
-    call "%~dp0scripts\run-neoforge.bat" 26.3
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="3" (
-    call "%~dp0scripts\run-fabric.bat" 26.2
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="4" (
-    call "%~dp0scripts\run-neoforge.bat" 26.2
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="5" (
-    call "%~dp0scripts\run-fabric.bat" 26.1
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="6" (
-    call "%~dp0scripts\run-neoforge.bat" 26.1
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="7" (
-    call "%~dp0scripts\run-fabric.bat" 1.21.11
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="8" (
-    call "%~dp0scripts\run-neoforge.bat" 1.21.11
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="9" (
-    call "%~dp0scripts\run-fabric.bat" 1.21.1
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="10" (
-    call "%~dp0scripts\run-neoforge.bat" 1.21.1
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="11" (
-    call "%~dp0scripts\run-forge-1.20.1.bat" 1
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="12" (
-    call "%~dp0scripts\run-fabric.bat" 1.20.1
-    exit /b %ERRORLEVEL%
-)
+set "TARGET_PROJ="
+set "DEBUG_MODE=0"
 
-if "%CHOICE%"=="13" (
-    call "%~dp0scripts\run-fabric-26.3-debug.bat"
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="14" (
-    call "%~dp0scripts\run-neoforge-26.3-debug.bat"
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="15" (
-    call "%~dp0scripts\run-fabric-26.2-debug.bat"
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="16" (
-    call "%~dp0scripts\run-neoforge-26.2-debug.bat"
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="17" (
-    call "%~dp0scripts\run-fabric-26.1-debug.bat"
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="18" (
-    call "%~dp0scripts\run-neoforge-26.1-debug.bat"
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="19" (
-    call "%~dp0scripts\run-fabric-1.21.11-debug.bat"
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="20" (
-    call "%~dp0scripts\run-neoforge-1.21.11-debug.bat"
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="21" (
-    call "%~dp0scripts\run-fabric-debug.bat"
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="22" (
-    call "%~dp0scripts\run-neoforge-debug.bat"
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="23" (
-    call "%~dp0scripts\run-forge-1.20.1-debug.bat"
-    exit /b %ERRORLEVEL%
-)
-if "%CHOICE%"=="24" (
-    call "%~dp0scripts\run-fabric-1.20.1-debug.bat"
-    exit /b %ERRORLEVEL%
-)
+if "%CHOICE%"=="1"  set "TARGET_PROJ=26.3"
+if "%CHOICE%"=="2"  set "TARGET_PROJ=26.3-neoforge"
+if "%CHOICE%"=="3"  set "TARGET_PROJ=26.2"
+if "%CHOICE%"=="4"  set "TARGET_PROJ=26.2-neoforge"
+if "%CHOICE%"=="5"  set "TARGET_PROJ=26.1"
+if "%CHOICE%"=="6"  set "TARGET_PROJ=26.1-neoforge"
+if "%CHOICE%"=="7"  set "TARGET_PROJ=1.21.11"
+if "%CHOICE%"=="8"  set "TARGET_PROJ=1.21.11-neoforge"
+if "%CHOICE%"=="9"  set "TARGET_PROJ=1.21.1"
+if "%CHOICE%"=="10" set "TARGET_PROJ=1.21.1-neoforge"
+if "%CHOICE%"=="11" set "TARGET_PROJ=1.20.1-forge"
+if "%CHOICE%"=="12" set "TARGET_PROJ=1.20.1"
+
+if "%CHOICE%"=="13" ( set "TARGET_PROJ=26.3" & set "DEBUG_MODE=1" )
+if "%CHOICE%"=="14" ( set "TARGET_PROJ=26.3-neoforge" & set "DEBUG_MODE=1" )
+if "%CHOICE%"=="15" ( set "TARGET_PROJ=26.2" & set "DEBUG_MODE=1" )
+if "%CHOICE%"=="16" ( set "TARGET_PROJ=26.2-neoforge" & set "DEBUG_MODE=1" )
+if "%CHOICE%"=="17" ( set "TARGET_PROJ=26.1" & set "DEBUG_MODE=1" )
+if "%CHOICE%"=="18" ( set "TARGET_PROJ=26.1-neoforge" & set "DEBUG_MODE=1" )
+if "%CHOICE%"=="19" ( set "TARGET_PROJ=1.21.11" & set "DEBUG_MODE=1" )
+if "%CHOICE%"=="20" ( set "TARGET_PROJ=1.21.11-neoforge" & set "DEBUG_MODE=1" )
+if "%CHOICE%"=="21" ( set "TARGET_PROJ=1.21.1" & set "DEBUG_MODE=1" )
+if "%CHOICE%"=="22" ( set "TARGET_PROJ=1.21.1-neoforge" & set "DEBUG_MODE=1" )
+if "%CHOICE%"=="23" ( set "TARGET_PROJ=1.20.1-forge" & set "DEBUG_MODE=1" )
+if "%CHOICE%"=="24" ( set "TARGET_PROJ=1.20.1" & set "DEBUG_MODE=1" )
 
 if "%CHOICE%"=="0" exit /b 0
 
-echo Invalid selection: "%CHOICE%"
-timeout /t 2 >nul
-goto :MENU
+if not defined TARGET_PROJ (
+    echo Invalid selection: "%CHOICE%"
+    timeout /t 2 >nul
+    goto :MENU
+)
+
+call "%~dp0scripts\find-jdk.bat" 25
+if errorlevel 1 (
+    pause
+    exit /b 1
+)
+
+if "%DEBUG_MODE%"=="1" (
+    set "SIMPLEMAP_DEBUG=true"
+    echo [Launcher] Launching :%TARGET_PROJ%:runClient in DEBUG ^& TELEMETRY mode...
+    call "%~dp0gradlew.bat" ":%TARGET_PROJ%:runClient" -Psimplemap.debug=true "-Dsimplemap.debug=true"
+    set "EXITCODE=%ERRORLEVEL%"
+    set "LATEST_LOG_TXT=%~dp0versions\%TARGET_PROJ%\run\simplemap-debug\latest.txt"
+    set "LATEST_DIR="
+    if exist "!LATEST_LOG_TXT!" (
+        for /f "usebackq delims=" %%i in ("!LATEST_LOG_TXT!") do set "LATEST_DIR=%%i"
+    )
+    if defined LATEST_DIR (
+        echo [Telemetry Output] Latest session directory: !LATEST_DIR!
+    ) else (
+        echo [Telemetry Output] No recent debug folder found in versions\%TARGET_PROJ%\run\simplemap-debug\
+    )
+    exit /b !EXITCODE!
+) else (
+    echo [Launcher] Launching :%TARGET_PROJ%:runClient...
+    call "%~dp0gradlew.bat" ":%TARGET_PROJ%:runClient"
+    exit /b %ERRORLEVEL%
+)

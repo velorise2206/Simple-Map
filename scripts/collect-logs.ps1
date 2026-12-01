@@ -3,18 +3,18 @@ $Root = Split-Path -Parent $PSScriptRoot
 $DestRoot = Join-Path $Root 'mats\logs'
 
 $Targets = @(
-    @{ Name = '1.20.1-fabric';    RunDir = (Join-Path $Root '1.20.1\fabric\run') },
-    @{ Name = '1.20.1-forge';     RunDir = (Join-Path $Root '1.20.1\forge\run') },
-    @{ Name = '1.21.1-fabric';    RunDir = (Join-Path $Root '1.21.1\fabric\run') },
-    @{ Name = '1.21.1-neoforge';  RunDir = (Join-Path $Root '1.21.1\neoforge\run') },
-    @{ Name = '1.21.11-fabric';   RunDir = (Join-Path $Root '1.21.11\fabric\run') },
-    @{ Name = '1.21.11-neoforge'; RunDir = (Join-Path $Root '1.21.11\neoforge\run') },
-    @{ Name = '26.1-fabric';      RunDir = (Join-Path $Root '26.1\fabric\run') },
-    @{ Name = '26.1-neoforge';    RunDir = (Join-Path $Root '26.1\neoforge\run') },
-    @{ Name = '26.2-fabric';      RunDir = (Join-Path $Root '26.2\fabric\run') },
-    @{ Name = '26.2-neoforge';    RunDir = (Join-Path $Root '26.2\neoforge\run') },
-    @{ Name = '26.3-fabric';      RunDir = (Join-Path $Root '26.3\fabric\run') },
-    @{ Name = '26.3-neoforge';    RunDir = (Join-Path $Root '26.3\neoforge\run') }
+    @{ Name = '1.20.1-fabric';    RunDir = (Join-Path $Root 'versions\1.20.1\run') },
+    @{ Name = '1.20.1-forge';     RunDir = (Join-Path $Root 'versions\1.20.1-forge\run') },
+    @{ Name = '1.21.1-fabric';    RunDir = (Join-Path $Root 'versions\1.21.1\run') },
+    @{ Name = '1.21.1-neoforge';  RunDir = (Join-Path $Root 'versions\1.21.1-neoforge\run') },
+    @{ Name = '1.21.11-fabric';   RunDir = (Join-Path $Root 'versions\1.21.11\run') },
+    @{ Name = '1.21.11-neoforge'; RunDir = (Join-Path $Root 'versions\1.21.11-neoforge\run') },
+    @{ Name = '26.1-fabric';      RunDir = (Join-Path $Root 'versions\26.1\run') },
+    @{ Name = '26.1-neoforge';    RunDir = (Join-Path $Root 'versions\26.1-neoforge\run') },
+    @{ Name = '26.2-fabric';      RunDir = (Join-Path $Root 'versions\26.2\run') },
+    @{ Name = '26.2-neoforge';    RunDir = (Join-Path $Root 'versions\26.2-neoforge\run') },
+    @{ Name = '26.3-fabric';      RunDir = (Join-Path $Root 'versions\26.3\run') },
+    @{ Name = '26.3-neoforge';    RunDir = (Join-Path $Root 'versions\26.3-neoforge\run') }
 )
 
 New-Item -ItemType Directory -Force -Path $DestRoot | Out-Null

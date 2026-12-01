@@ -19,6 +19,7 @@ out/
 # Minecraft Run directory (world saves, logs, configs)
 run/
 **/run/
+logs/
 *.log
 *.class
 

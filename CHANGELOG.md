@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.3.0] - 2026-12-01
+
+### Added
+- **PNG Map Export**: Added an **Export PNG** toolbar button and right-click drag area selection (`Selection`, `Current View`, or `Full Map`) to export Surface or Cave maps as high-resolution PNG images (up to `8192×8192` px), with offline `.mca` region fallback for full-map surface exports.
+- **Chunk Grid & Slime Chunk Overlay**: Added a cycling **Chunk Grid** overlay (`Off` → `Grid` → `Grid + Slime`) with automatic Singleplayer seed detection and persistent per-server seed entry for Multiplayer.
+- **Waypoint Groups / Sets**: Added waypoint group tags in the Waypoint Manager with a group filter (`Set: All`) and Shift-click visibility toggle.
+- **Minimap Biome & Game Time HUD**: Added options to display the current **Biome** and **Game Time** (`Off` / `24h` / `12h` / `Day + 24h`) beneath the minimap coordinates.
+- **Custom Teleport Command**: Added a configurable teleport command template in Settings supporting `{x}`, `{y}`, `{z}`, `{dim}`, and `{player}` placeholders for servers using custom teleport commands (e.g. `/tppos`).
+- **Dynamic Cave Depth Icon**: Added a dimension-aware depth fill indicator on the fullscreen cave toggle icon reflecting the current Y layer.
+
+### Changed
+- **4-Tab Uniform Settings Layout**: Reorganized Settings into 4 uniform half-width tabs (**Map**, **HUD**, **Style**, **System**) and renamed **Coords** → **HUD**, **Colors** → **Style**, and **Ring** → **Frame**.
+- **Unified Stonecutter Workspace**: Consolidated all 12 Minecraft (`1.20.1`–`26.3`) and loader (`Fabric` / `NeoForge` / `Forge`) editions into a single shared Stonecutter project.
+
+### Performance & Rendering
+- **LZ4 Vertical-Run Cave Archive (`.scvr`)**: Added Singleplayer 3D vertical-run cave caching for near-instant projection across arbitrary Top-Y levels and `FULL` cave mode without reopening `.mca` files, alongside faster PBO texture staging and improved ocean water depth accuracy.
+- **Sharper Surface Zoom & Center-Out Loading**: Improved fullscreen LOD sharpness with square corner backfill, disabled coarse underlays at close zoom, and prioritized surface chunk scanning outward in concentric rings from the player.
+
+### Fixed
+- **Far-Coordinate Precision & Idle Map Stability**: Eliminated float32 map jitter near world borders (`±29,000,000`) and prevented visible `64×64` map tiles from disappearing while standing idle.
+- **Cave Y-Boundary Scrubbing & 26.3 Right-Click Menu**: Fixed black flashes when dragging across 16-block cave Y boundaries, fixed right-click popup layering on Minecraft `26.3`, and widened clickable chat coordinates to support 8-digit values (`±30,000,000`).
+
+---
+
 ## [2.2.0] - 2026-11-29
 
 ### Added

@@ -1,130 +1,80 @@
 # Velorise Simple Map
 
 <p align="center">
-  <a href="https://modrinth.com/mod/velorise-simple-map"><img src="https://img.shields.io/badge/Modrinth-Available_Now-00af5c?style=for-the-badge&logo=modrinth&logoColor=white" alt="Modrinth" /></a>
-  <a href="https://www.curseforge.com/minecraft/mc-mods/velorise-simple-map"><img src="https://img.shields.io/badge/CurseForge-Available_Now-f16436?style=for-the-badge&logo=curseforge&logoColor=white" alt="CurseForge" /></a>
-  <a href="https://github.com/velorise2206/Simple-Map"><img src="https://img.shields.io/badge/GitHub-Repository-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub" /></a>
-  <a href="https://github.com/sponsors/velorise2206"><img src="https://img.shields.io/badge/Sponsor-GitHub_Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="GitHub Sponsors" /></a>
+  <a href="https://modrinth.com/mod/velorise-simple-map"><img src="https://img.shields.io/badge/Modrinth-Download-00af5c?style=for-the-badge&logo=modrinth&logoColor=white" alt="Modrinth" /></a>
+  <a href="https://www.curseforge.com/minecraft/mc-mods/velorise-simple-map"><img src="https://img.shields.io/badge/CurseForge-Download-f16436?style=for-the-badge&logo=curseforge&logoColor=white" alt="CurseForge" /></a>
+  <a href="https://github.com/velorise2206/Simple-Map/issues"><img src="https://img.shields.io/github/issues/velorise2206/Simple-Map?style=for-the-badge&logo=github&logoColor=white" alt="Issues" /></a>
+  <a href="https://github.com/sponsors/velorise2206"><img src="https://img.shields.io/badge/Sponsor-GitHub_Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor" /></a>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v2.2.0-brightgreen.svg" alt="Release" />
-  <img src="https://img.shields.io/badge/Minecraft-26.3%20%7C%2026.2%20%7C%2026.1%20%7C%201.21.11%20%7C%201.21.1%20%7C%201.20.1-blue.svg" alt="Minecraft Versions" />
-  <img src="https://img.shields.io/badge/Loaders-NeoForge%20%7C%20Fabric%20%7C%20Forge%20%7C%20Paper-orange.svg" alt="Mod Loaders" />
-  <a href="https://github.com/velorise2206/Simple-Map/issues"><img src="https://img.shields.io/github/issues/velorise2206/Simple-Map" alt="GitHub Open Issues" /></a>
-  <a href="https://github.com/velorise2206/Simple-Map/issues?q=is%3Aissue+is%3Aclosed"><img src="https://img.shields.io/github/issues-closed/velorise2206/Simple-Map?color=brightgreen" alt="GitHub Closed Issues" /></a>
+  <img src="https://img.shields.io/github/v/release/velorise2206/Simple-Map?label=Latest%20Release&color=brightgreen" alt="Latest Release" />
+  <img src="https://img.shields.io/badge/Minecraft-1.20.1%20%E2%80%A2%201.21.1%20%E2%80%A2%201.21.11%20%E2%80%A2%2026.1%E2%80%9326.3-blue" alt="Minecraft Versions" />
+  <img src="https://img.shields.io/badge/Loaders-Fabric%20%7C%20NeoForge%20%7C%20Forge%20%7C%20Paper-orange" alt="Loaders" />
 </p>
 
-A modern, lightweight and vanilla-friendly Minecraft map mod featuring an all-in-one Minimap and World Map, 3D Cave mapping, accurate block and biome tinting, optimized GPU framebuffer rendering, and physical Map Book sharing.
+> Lightweight, vanilla-friendly **Minimap**, **Fullscreen World Map**, **3D Cave Mapper**, **HUD Waypoints**, and **Map Book Sharing** — works client-side on any server, with optional server-side Map Books and a Paper companion plugin.
 
 ---
 
-## 📦 Multi-Loader Project Architecture
+## Supported Editions (Stonecutter Workspace)
 
-This repository contains all official editions of Velorise Simple Map:
+Shared mod sources live in [`src/`](src/) and compile into 12 version/loader targets under [`versions/`](versions/), alongside the standalone [`paper/`](paper/) server plugin:
 
-| Subfolder | Minecraft Version | Mod Loader | Java | Status | Release Artifact |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| [`26.3/neoforge/`](26.3/neoforge/) | **26.3** | NeoForge 26.3.0+ | Java 25 | Stable Release | `simplemap-26.3-neoforge-2.2.0.jar` |
-| [`26.3/fabric/`](26.3/fabric/) | **26.3** | Fabric Loader 0.19.4+ | Java 25 | Stable Release | `simplemap-26.3-fabric-2.2.0.jar` |
-| [`26.2/neoforge/`](26.2/neoforge/) | **26.2** | NeoForge 26.2.0+ | Java 25 | Stable Release | `simplemap-26.2-neoforge-2.2.0.jar` |
-| [`26.2/fabric/`](26.2/fabric/) | **26.2** | Fabric Loader 0.19.2+ | Java 25 | Stable Release | `simplemap-26.2-fabric-2.2.0.jar` |
-| [`26.1/neoforge/`](26.1/neoforge/) | **26.1.2** | NeoForge 26.1.0+ | Java 25 | Stable Release | `simplemap-26.1.2-neoforge-2.2.0.jar` |
-| [`26.1/fabric/`](26.1/fabric/) | **26.1.2** | Fabric Loader 0.19.2+ | Java 25 | Stable Release | `simplemap-26.1.2-fabric-2.2.0.jar` |
-| [`1.21.11/neoforge/`](1.21.11/neoforge/) | **1.21.11** | NeoForge 21.11.0+ | Java 21 | Stable Release | `simplemap-1.21.11-neoforge-2.2.0.jar` |
-| [`1.21.11/fabric/`](1.21.11/fabric/) | **1.21.11** | Fabric Loader 0.17.3+ | Java 21 | Stable Release | `simplemap-1.21.11-fabric-2.2.0.jar` |
-| [`1.21.1/neoforge/`](1.21.1/neoforge/) | **1.21.1** | NeoForge 21.1.65+ | Java 21 | Stable Release | `simplemap-1.21.1-neoforge-2.2.0.jar` |
-| [`1.21.1/fabric/`](1.21.1/fabric/) | **1.21.1** | Fabric Loader 0.16.9+ | Java 21 | Stable Release | `simplemap-1.21.1-fabric-2.2.0.jar` |
-| [`1.20.1/forge/`](1.20.1/forge/) | **1.20.1** | Forge 47.3.0+ | Java 17 | Stable Release | `simplemap-1.20.1-forge-2.2.0.jar` |
-| [`1.20.1/fabric/`](1.20.1/fabric/) | **1.20.1** | Fabric Loader 0.16.9+ | Java 17 | Stable Release | `simplemap-1.20.1-fabric-2.2.0.jar` |
-| [`paper/`](paper/) | **1.20+** | Paper / Spigot / Purpur / Folia | Java 17 | Companion Plugin | `simple-map-paper-2.2.0.jar` |
+| Tier | Minecraft | Loaders | Java |
+| :--- | :--- | :--- | :---: |
+| Modern | `26.1.2`, `26.2`, `26.3` | Fabric, NeoForge | 25 |
+| Mid | `1.21.1`, `1.21.11` | Fabric, NeoForge | 21 |
+| Legacy | `1.20.1` | Fabric, Forge | 17 |
+| Server Plugin | `1.20+` | Paper / Spigot / Purpur / Folia | 17 |
 
 ---
 
-## ⚡ Key Architectural Features (v2.2.0)
+## Features
 
-1. **Retained Framebuffer Geometry & Smooth Motion**:
-   - Zero-allocation NDC circular winding geometry (and Blaze3D offscreen circular FBO on modern drops) eliminates stencil flushes and buffer spikes.
-   - Real `partialTick` minimap interpolation plus cursor-anchored log-space smooth zoom and frame-synced map panning.
-
-2. **Universal Block Color, Resource Reload & Foliage Engine**:
-   - Dynamic `BakedModel` quad inspection, `BlockColors` provider probing, and automatic `F3+T` resource-pack color cache refresh across all loaders.
-   - Accurate vanilla/modded block, grass, leaves, and custom biome foliage colors, plus responsive in-game `Custom Block Colors` overrides.
-
-3. **Multi-Band Cave Engine (Legit AUTO & Full Manual)**:
-   - Dynamic cave detection with fair-play **AUTO** mode (activates only when underground, preventing above-ground X-ray).
-   - Full manual slicing mode with instant (0 ms) layer cycling, column-by-column Anvil streaming, framed LZ4 (`.scdat`) disk cache, 8-neighbor FULL cave seam stitching, and pooled slice buffers.
-   - Seamless Anvil `.mca` chunk reconstruction (including MC 26.x `dimensions/` and `block_states.palette` formats) for offline and remote exploration.
-
-4. **Map Book Sharing & Waypoints System**:
-   - Craftable physical Map Books (`book_map`) allowing players to record and trade explored territories.
-   - HUD Waypoints (**Off / Locator Bar / In-World**) that remain visible even when the minimap is hidden, responsive HUD positioning with magnetic snapping, active red-X pins, death markers, and full vanilla/modded server compatibility.
+- **Minimap & Fullscreen World Map**: Cursor-anchored smooth zoom/pan, Go-To Coordinates (`X Z` / `X Y Z`), circle or square frames, HUD **Biome** and **Game Time** (`24h` / `12h` / `Day+24h`), multiple terrain/color styles, automatic `F3+T` resource pack color reload, and custom per-block color overrides.
+- **Underground & Cave View**: Fair-play `AUTO` cave mode (activates only underground), manual Y-layer slicing with inline Y input, singleplayer `.scvr` / `.scbr` / `.scdat` LZ4 disk caches, and offline `.mca` world backfill.
+- **Waypoints & Map Tools**: Waypoint groups/sets, HUD Waypoints (`Off` / `Locator Bar` / `In-World`), red `X` pins, clickable chat coordinates, customizable teleport command template, **PNG Map Export** (`Selection` / `Current View` / `Full Map`), and cycling **Chunk / Slime Chunk** grid overlay.
+- **Map Books & Paper Plugin**: Craftable Map Books (`Book + Compass + Map`) for sharing explored territory in Singleplayer or modded servers, plus [`simple-map-paper`](paper/) (`/simplemap cave|nether|reload`, `simplemap.cave.bypass`) for plugin servers.
 
 ---
 
-## 🛠️ Build & Dev Instructions
+## Default Keybinds
 
-### 1. Build All 12 Loaders & Paper Companion Plugin
-Run the master batch/PowerShell automation script from the root folder:
-```cmd
+| Key | Action |
+| :--- | :--- |
+| `M` | Open / Close Fullscreen Map |
+| `U` | Open Waypoint Manager |
+| `N` | Show / Hide Minimap |
+| `L` | Toggle North Lock |
+| `=` / `-` | Zoom In / Zoom Out |
+
+_(Additional actions are unbound by default in Controls. Debug launches also bind `F8` Telemetry HUD, `F9` CSV Recorder, and `F10` Mark Debug Issue.)_
+
+---
+
+## Building & Running
+
+Requires **JDK 25** (plus Gradle Java toolchains for **JDK 21 / 17** on older ports).
+
+```bat
+:: Build all 12 mod ports -> ..\mods\simplemap\
 build-all.bat
-```
-* Optionally build the standalone Paper/Spigot/Purpur/Folia server companion plugin separately:
-```cmd
+
+:: Build the Paper companion plugin -> ..\mods\simplemap\
 build-paper.bat
-```
-* Built `.jar` files will automatically be assembled into the centralized release directory (`../mods/simplemap/`).
-* Requires JDK 25 (`JAVA25_HOME`), JDK 21 (`JAVA21_HOME`), and JDK 17 (`JAVA17_HOME`).
 
-### 2. Build or Run a Specific Loader
-Navigate into any `<mc_version>\<loader>` subproject folder and run Gradle:
-
-```cmd
-# Fabric 26.3 (Java 25)
-cd 26.3\fabric
-gradlew build
-# or run client: ..\..\scripts\run-fabric.bat 26.3
-# or run debug client: ..\..\scripts\run-fabric-debug.bat 26.3
-
-# NeoForge 26.3 (Java 25)
-cd 26.3\neoforge
-gradlew build
-# or run client: ..\..\scripts\run-neoforge.bat 26.3
-# or run debug client: ..\..\scripts\run-neoforge-debug.bat 26.3
-
-# NeoForge 1.21.1 (Java 21)
-cd 1.21.1\neoforge
-gradlew build
-# or run client: ..\..\scripts\run-neoforge.bat 1.21.1
-# or run debug client: ..\..\scripts\run-neoforge-debug.bat 1.21.1
-
-# Forge 1.20.1 (Java 17)
-cd 1.20.1\forge
-gradlew build
-# or run client: ..\..\scripts\run-forge-1.20.1.bat
-# or run debug client: ..\..\scripts\run-forge-1.20.1-debug.bat
-
-# Unified Master Client Launcher (Root — options 1–24 for all 12 ports in Normal/Debug):
+:: Build a single target or launch interactive Normal / Debug client menu (1-24)
+gradlew.bat :26.3:build
 run.bat
 ```
 
-### 3. Debug & Telemetry Controls
-When launched via any of the debug scripts:
-* **`F8`**: Toggle in-game telemetry HUD overlay (FPS, Frame ms, Heap/GC, exact pipeline queues, FBO status).
-* **`F9`**: Toggle 1 Hz metrics recording to CSV.
-* **`F10`**: **Mark Debug Issue**: Triggers 20-second burst capture (250 ms rate) and records an explicit `USER_MARKER` event into `events.jsonl` with an immediate file flush.
-* Telemetry files are written into `<loader>/run/simplemap-debug/<session>/` (`metrics.csv` & `events.jsonl`).
-
-### 4. Changelogs & Issue Tracker
-* **Changelog**: See [`CHANGELOG.md`](CHANGELOG.md) for full release notes and detailed version history.
-* **Bug Reports & Feedback**: Encountered an issue or have a feature request? Please submit a ticket on our [GitHub Issue Tracker](https://github.com/velorise2206/Simple-Map/issues).
-
 ---
 
-## Development Note
-This project uses AI-assisted development tools to help speed up implementation, debugging, and multi-version/multi-loader porting. All features, architectural decisions, and releases are reviewed and manually tested in-game by the author.
+## Links & Policy
 
----
-
-## 📄 License
-Licensed under the [MIT License](LICENSE).
+- **Changelog**: [`CHANGELOG.md`](CHANGELOG.md)
+- **Issues & Feedback**: [GitHub Issue Tracker](https://github.com/velorise2206/Simple-Map/issues)
+- **Modpacks**: Allowed freely on Modrinth, CurseForge, and third-party launchers.
+- **Development Note**: Built with AI-assisted coding and porting support; all releases are reviewed and tested in-game by the author.
+- **License**: [MIT](LICENSE)
