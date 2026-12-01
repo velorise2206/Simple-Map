@@ -1211,7 +1211,7 @@ public class MapScreen extends Screen {
 
     private boolean handleExportModalClick(double mouseX, double mouseY, int button) {
         if (!exportModalOpen) return false;
-        if (button != 0) return true;
+        if (button != com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) return true;
         int panelW = Math.min(264, Math.max(220, this.width - 24));
         int panelH = 136;
         int px = (this.width - panelW) / 2;
@@ -1271,7 +1271,7 @@ public class MapScreen extends Screen {
                         slimeSeedInputBox.getY() + slimeSeedInputBox.getHeight())) {
             return false;
         }
-        if (button != 0) return true;
+        if (button != com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) return true;
         if (!isInside(mouseX, mouseY, px, py, px + panelW, py + panelH)) {
             closeSlimeSeedModal();
             return true;
@@ -3164,7 +3164,7 @@ public class MapScreen extends Screen {
     //?}
 
         // Click the top-center cursor-coordinate panel to open Go-To coordinate input.
-        if (button == 0 && (gotoCoordsInputBox == null || !gotoCoordsInputBox.isVisible())
+        if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT && (gotoCoordsInputBox == null || !gotoCoordsInputBox.isVisible())
                 && topCoordPanelRight > topCoordPanelLeft
                 && isInside(mouseX, mouseY,
                         topCoordPanelLeft, topCoordPanelTop, topCoordPanelRight, topCoordPanelBottom)) {
@@ -3187,7 +3187,7 @@ public class MapScreen extends Screen {
         }
 
         // Click the visible bottom-right player-coordinate panel to share in chat.
-        if (button == 0 && this.minecraft != null && this.minecraft.player != null) {
+        if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT && this.minecraft != null && this.minecraft.player != null) {
             String playerText = getPlayerCoordinatesText();
             int panelWidth = this.font.width(playerText) + 10;
             int panelRight = this.width - PLAYER_PANEL_MARGIN;
@@ -3360,7 +3360,7 @@ public class MapScreen extends Screen {
         }
 
         // Extend Cave button hit-zone into the 3px bottom-left screen margin (Fitts's Law corner)
-        if (button == 0 && caveLayerModeButton != null
+        if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT && caveLayerModeButton != null
                 && caveLayerModeButton.visible && caveLayerModeButton.active
                 && mouseX >= 0 && mouseX <= caveLayerModeButton.getX() + caveLayerModeButton.getWidth()
                 && mouseY >= caveLayerModeButton.getY() && mouseY <= this.height) {
@@ -3395,7 +3395,7 @@ public class MapScreen extends Screen {
         }
 
         // 4. Right click: either edit MP slime seed on chunkGridButton, or track drag selection / popup menu
-        if (button == 1) {
+        if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT) {
             if (chunkGridButton != null && chunkGridButton.visible
                     && isInside(mouseX, mouseY,
                             chunkGridButton.getX(), chunkGridButton.getY(),
@@ -3519,7 +3519,7 @@ public class MapScreen extends Screen {
                 }
                 MapManager.getInstance().savePin();
             }
-        } else if (button == 1 && rightPressActive) {
+        } else if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT && rightPressActive) {
             boolean wasDragSelection = rightDragMoved;
             rightPressActive = false;
             rightDragMoved = false;
@@ -3547,7 +3547,7 @@ public class MapScreen extends Screen {
         }*/
     //?}
 
-        if (button == 1 && rightPressActive) {
+        if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT && rightPressActive) {
             if (!rightDragMoved
                     && Math.hypot(mouseX - rightPressStartX, mouseY - rightPressStartY) >= 4.0) {
                 rightDragMoved = true;
