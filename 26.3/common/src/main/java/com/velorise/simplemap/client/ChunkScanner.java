@@ -159,6 +159,10 @@ public class ChunkScanner {
     private int surfaceQueuePriorityChunkX = Integer.MIN_VALUE;
     private int surfaceQueuePriorityChunkZ = Integer.MIN_VALUE;
     private long surfaceQueuePriorityNanos;
+    private boolean surfaceQueueOrderDirty = true;
+    private long[] surfaceQueueSortKeys = new long[256];
+    private long[] surfaceQueueSortScores = new long[256];
+    private long[] surfaceQueueDeferred = new long[64];
     /** One live Surface writer slice per client frame/pulse, regardless of callers. */
     private long surfaceWriterLastPulseNanos;
     /** One-shot destination refresh armed by MapActivityGate.teleportEpoch(). */
@@ -282,7 +286,7 @@ public class ChunkScanner {
                     surfaceChunkStages.remove(dropped);
                     forcedSurfaceChunkRefresh.remove(dropped);
                 }
-                if (loadedSurfaceChunkSet.add(key)) loadedSurfaceChunks.enqueue(key);
+                if (loadedSurfaceChunkSet.add(key)) { loadedSurfaceChunks.enqueue(key); surfaceQueueOrderDirty = true; }
             }
         }
     }
@@ -327,6 +331,7 @@ public class ChunkScanner {
         }
         if (!loadedSurfaceChunkSet.add(key)) return;
         loadedSurfaceChunks.enqueue(key);
+        surfaceQueueOrderDirty = true;
     }
 
     private void enqueueLoadedSurfaceChunk(int chunkX, int chunkZ,
@@ -373,6 +378,7 @@ public class ChunkScanner {
             forcedSurfaceChunkRefresh.remove(dropped);
         }
         loadedSurfaceChunks.enqueue(key);
+        surfaceQueueOrderDirty = true;
     }
 
     private static boolean[] fullSurfaceValidity() {
@@ -584,6 +590,7 @@ public class ChunkScanner {
             return;
         }
         loadedSurfaceChunks.enqueue(key);
+        surfaceQueueOrderDirty = true;
     }
 
     /**
@@ -956,33 +963,57 @@ public class ChunkScanner {
     private void scanQueuedSurfaceChunks(Minecraft mc, long deadline) {
         int playerChunkX = mc.player == null ? 0 : mc.player.getBlockX() >> 4;
         int playerChunkZ = mc.player == null ? 0 : mc.player.getBlockZ() >> 4;
-        int readinessDeferrals = 0;
-        int maximumReadinessDeferrals = Math.min(16, loadedSurfaceChunks.size());
-        while (!loadedSurfaceChunks.isEmpty() && System.nanoTime() < deadline) {
-            selectNearestSurfaceQueueHead(playerChunkX, playerChunkZ);
-            long key = loadedSurfaceChunks.firstLong();
-            // An urgent pass can complete a queued chunk before FIFO ownership
-            // reaches it. Keep the primitive queue append-only and discard that
-            // stale entry in O(1) here instead of rescanning the chunk.
-            if (!loadedSurfaceChunkSet.contains(key)) {
-                loadedSurfaceChunks.dequeueLong();
-                loadedSurfaceChunkCursors.remove(key);
-                surfaceChunkStages.remove(key);
-                forcedSurfaceChunkRefresh.remove(key);
-                continue;
-            }
-            int chunkX = unpackChunkX(key);
-            int chunkZ = unpackChunkZ(key);
-            if (mc.level == null || !isSurfaceChunkReady(mc.level, chunkX, chunkZ)) {
-                /* The centre chunk itself is not FULL yet. Rotate interior packet
-                 * work while it arrives; stale work outside the current client square
-                 * can still be retired. Neighbour absence alone no longer blocks a
-                 * valid FULL centre body. */
-                int renderDistance = Math.max(2,
+        int deferredCount = 0;
+        int maximumReadinessDeferrals = Math.min(surfaceQueueDeferred.length,
+                loadedSurfaceChunks.size());
+        try {
+            while (!loadedSurfaceChunks.isEmpty() && System.nanoTime() < deadline) {
+                selectNearestSurfaceQueueHead(playerChunkX, playerChunkZ);
+                long key = loadedSurfaceChunks.firstLong();
+                // An urgent pass can complete a queued chunk before FIFO ownership
+                // reaches it. Keep the primitive queue append-only and discard that
+                // stale entry in O(1) here instead of rescanning the chunk.
+                if (!loadedSurfaceChunkSet.contains(key)) {
+                    loadedSurfaceChunks.dequeueLong();
+                    loadedSurfaceChunkCursors.remove(key);
+                    surfaceChunkStages.remove(key);
+                    forcedSurfaceChunkRefresh.remove(key);
+                    continue;
+                }
+                int chunkX = unpackChunkX(key);
+                int chunkZ = unpackChunkZ(key);
+                if (mc.level == null || !isSurfaceChunkReady(mc.level, chunkX, chunkZ)) {
+                    int renderDistance = Math.max(2,
+                            mc.options.getEffectiveRenderDistance());
+                    int chunkDistance = Math.max(Math.abs(chunkX - playerChunkX),
+                            Math.abs(chunkZ - playerChunkZ));
+                    if (chunkDistance >= renderDistance) {
+                        loadedSurfaceChunks.dequeueLong();
+                        loadedSurfaceChunkSet.remove(key);
+                        loadedSurfaceChunkCursors.remove(key);
+                        surfaceChunkStages.remove(key);
+                        forcedSurfaceChunkRefresh.remove(key);
+                        continue;
+                    }
+                    // Interior neighbours can still be arriving asynchronously. Hold
+                    // deferred inner chunks in a temporary buffer instead of pushing
+                    // them to the tail of the FIFO so they re-sort to the front on the
+                    // very next tick once their neighbours arrive.
+                    loadedSurfaceChunks.dequeueLong();
+                    surfaceQueueDeferred[deferredCount++] = key;
+                    if (deferredCount >= maximumReadinessDeferrals) break;
+                    continue;
+                }
+                int cursor = loadedSurfaceChunkCursors.get(key);
+                // Packet order begins at the render-distance edge. Drop untouched work
+                // that has already fallen behind the traveller, but always finish a
+                // transaction once one row has been sampled so visible chunks remain
+                // atomic rather than becoming horizontal stripes.
+                int queueRadius = Math.max(SURFACE_QUEUE_STALE_RADIUS_CHUNKS,
                         mc.options.getEffectiveRenderDistance());
-                int chunkDistance = Math.max(Math.abs(chunkX - playerChunkX),
-                        Math.abs(chunkZ - playerChunkZ));
-                if (chunkDistance >= renderDistance) {
+                if (cursor == 0
+                        && (Math.abs(chunkX - playerChunkX) > queueRadius
+                                || Math.abs(chunkZ - playerChunkZ) > queueRadius)) {
                     loadedSurfaceChunks.dequeueLong();
                     loadedSurfaceChunkSet.remove(key);
                     loadedSurfaceChunkCursors.remove(key);
@@ -990,87 +1021,80 @@ public class ChunkScanner {
                     forcedSurfaceChunkRefresh.remove(key);
                     continue;
                 }
-                // Interior neighbours can still be arriving asynchronously. Keep
-                // their authority and rotate a bounded number of candidates.
-                loadedSurfaceChunks.dequeueLong();
-                loadedSurfaceChunks.enqueue(key);
-                readinessDeferrals++;
-                if (readinessDeferrals >= maximumReadinessDeferrals) break;
-                continue;
+                if (!forcedSurfaceChunkRefresh.contains(key)
+                        && !shouldRescanExplored()
+                        && hasUsableSurfaceCompletion(mc.level, chunkX, chunkZ)) {
+                    publishCompletedSurfaceChunk(chunkX, chunkZ, MapRequestLane.MINIMAP);
+                    loadedSurfaceChunks.dequeueLong();
+                    loadedSurfaceChunkSet.remove(key);
+                    loadedSurfaceChunkCursors.remove(key);
+                    surfaceChunkStages.remove(key);
+                    forcedSurfaceChunkRefresh.remove(key);
+                    continue;
+                }
+                int next = scanSurfaceChunkSlice(mc.level, chunkX, chunkZ, cursor,
+                        SURFACE_CHUNK_SLICE, deadline, MapRequestLane.MINIMAP);
+                if (next >= 256) {
+                    loadedSurfaceChunks.dequeueLong();
+                    loadedSurfaceChunkSet.remove(key);
+                    loadedSurfaceChunkCursors.remove(key);
+                    forcedSurfaceChunkRefresh.remove(key);
+                } else {
+                    loadedSurfaceChunkCursors.put(key, next);
+                    // Preserve ownership until this transaction is complete. This
+                    // avoids 25/50/75%-complete pages spread across hundreds of chunks.
+                    if (next == cursor) return;
+                }
             }
-            readinessDeferrals = 0;
-            int cursor = loadedSurfaceChunkCursors.get(key);
-            // Packet order begins at the render-distance edge. Drop untouched work
-            // that has already fallen behind the traveller, but always finish a
-            // transaction once one row has been sampled so visible chunks remain
-            // atomic rather than becoming horizontal stripes.
-            int queueRadius = Math.max(SURFACE_QUEUE_STALE_RADIUS_CHUNKS,
-                    mc.options.getEffectiveRenderDistance());
-            if (cursor == 0
-                    && (Math.abs(chunkX - playerChunkX) > queueRadius
-                            || Math.abs(chunkZ - playerChunkZ) > queueRadius)) {
-                loadedSurfaceChunks.dequeueLong();
-                loadedSurfaceChunkSet.remove(key);
-                loadedSurfaceChunkCursors.remove(key);
-                surfaceChunkStages.remove(key);
-                forcedSurfaceChunkRefresh.remove(key);
-                continue;
-            }
-            if (!forcedSurfaceChunkRefresh.contains(key)
-                    && !shouldRescanExplored()
-                    && hasUsableSurfaceCompletion(mc.level, chunkX, chunkZ)) {
-                publishCompletedSurfaceChunk(chunkX, chunkZ, MapRequestLane.MINIMAP);
-                loadedSurfaceChunks.dequeueLong();
-                loadedSurfaceChunkSet.remove(key);
-                loadedSurfaceChunkCursors.remove(key);
-                surfaceChunkStages.remove(key);
-                forcedSurfaceChunkRefresh.remove(key);
-                continue;
-            }
-            int next = scanSurfaceChunkSlice(mc.level, chunkX, chunkZ, cursor,
-                    SURFACE_CHUNK_SLICE, deadline, MapRequestLane.MINIMAP);
-            if (next >= 256) {
-                loadedSurfaceChunks.dequeueLong();
-                loadedSurfaceChunkSet.remove(key);
-                loadedSurfaceChunkCursors.remove(key);
-                forcedSurfaceChunkRefresh.remove(key);
-            } else {
-                loadedSurfaceChunkCursors.put(key, next);
-                // Preserve FIFO ownership until this transaction is complete. This
-                // avoids 25/50/75%-complete pages spread across hundreds of chunks.
-                if (next == cursor) return;
+        } finally {
+            if (deferredCount > 0) {
+                for (int i = 0; i < deferredCount; i++) {
+                    loadedSurfaceChunks.enqueue(surfaceQueueDeferred[i]);
+                }
+                surfaceQueueOrderDirty = true;
             }
         }
     }
 
     /**
-     * Packet order is not spatial order, but spatial ordering must not become an
-     * O(queue) operation before every 16x16 transaction. The cursor advances persistent
-     * writer cursors and only changes the loaded/loading window when the viewport
-     * changes. Re-score this bounded FIFO only when the player crosses a chunk or a
-     * short cadence expires; urgent player/ahead chunks already bypass this queue.
+     * Sorts the entire surface scan queue by Chebyshev square shells from the player
+     * outward so Surface fills evenly center-out (matching Cave and Xaero) instead of
+     * draining outer-ring chunks in arbitrary packet arrival order behind a single
+     * rotated head.
      */
     private void selectNearestSurfaceQueueHead(int playerChunkX,
             int playerChunkZ) {
         int inspect = loadedSurfaceChunks.size();
-        if (inspect <= 1) return;
+        if (inspect <= 1) {
+            surfaceQueueOrderDirty = false;
+            return;
+        }
         long currentHead = loadedSurfaceChunks.firstLong();
         if (loadedSurfaceChunkSet.contains(currentHead)
                 && loadedSurfaceChunkCursors.get(currentHead) > 0) {
             return;
         }
         long now = System.nanoTime();
-        if (surfaceQueuePriorityChunkX == playerChunkX
-                && surfaceQueuePriorityChunkZ == playerChunkZ
-                && now - surfaceQueuePriorityNanos
-                        < SURFACE_QUEUE_REPRIORITIZE_NANOS) {
-            return;
+        boolean playerMoved = surfaceQueuePriorityChunkX != playerChunkX
+                || surfaceQueuePriorityChunkZ != playerChunkZ;
+        if (!playerMoved) {
+            if (!surfaceQueueOrderDirty) {
+                return;
+            }
+            if (now - surfaceQueuePriorityNanos < 25_000_000L) {
+                return;
+            }
         }
         surfaceQueuePriorityChunkX = playerChunkX;
         surfaceQueuePriorityChunkZ = playerChunkZ;
         surfaceQueuePriorityNanos = now;
-        long selected = 0L;
-        long selectedScore = Long.MAX_VALUE;
+        surfaceQueueOrderDirty = false;
+
+        if (surfaceQueueSortKeys.length < inspect) {
+            int newCap = Math.max(inspect, surfaceQueueSortKeys.length * 2);
+            surfaceQueueSortKeys = new long[newCap];
+            surfaceQueueSortScores = new long[newCap];
+        }
         int retained = 0;
         for (int index = 0; index < inspect; index++) {
             long key = loadedSurfaceChunks.dequeueLong();
@@ -1079,34 +1103,58 @@ public class ChunkScanner {
                 surfaceChunkStages.remove(key);
                 continue;
             }
-            loadedSurfaceChunks.enqueue(key);
-            retained++;
             int chunkX = unpackChunkX(key);
             int chunkZ = unpackChunkZ(key);
             long dx = chunkX - (long) playerChunkX;
             long dz = chunkZ - (long) playerChunkZ;
-            /*
-             * Square/Chebyshev priority, never Euclidean priority. The old dx*dx
-             * + dz*dz score literally turned packet publication into circular
-             * wavefronts around the player. Minecraft level coverage is managed as
-             * a rectangular chunk grid; urgent current/ahead chunks already bypass
-             * this queue, so the FIFO fallback should preserve square shells.
-             */
             long ring = Math.max(Math.abs(dx), Math.abs(dz));
             long tie = (Math.abs(dz) << 16) + Math.abs(dx);
             long score = ring * 1_000_000L + tie;
             int cursor = loadedSurfaceChunkCursors.get(key);
-            if (cursor > 0) score -= 1_000_000L + cursor * 1_000L;
-            if (score < selectedScore) {
-                selectedScore = score;
-                selected = key;
+            if (cursor > 0) score -= 1_000_000_000L + cursor * 1_000L;
+            surfaceQueueSortKeys[retained] = key;
+            surfaceQueueSortScores[retained] = score;
+            retained++;
+        }
+        if (retained == 0) return;
+        sortSurfaceQueuePairs(surfaceQueueSortKeys, surfaceQueueSortScores, 0, retained - 1);
+        for (int i = 0; i < retained; i++) {
+            loadedSurfaceChunks.enqueue(surfaceQueueSortKeys[i]);
+        }
+    }
+
+    private static void sortSurfaceQueuePairs(long[] keys, long[] scores, int left, int right) {
+        if (right - left <= 16) {
+            for (int i = left + 1; i <= right; i++) {
+                long k = keys[i];
+                long s = scores[i];
+                int j = i - 1;
+                while (j >= left && scores[j] > s) {
+                    keys[j + 1] = keys[j];
+                    scores[j + 1] = scores[j];
+                    j--;
+                }
+                keys[j + 1] = k;
+                scores[j + 1] = s;
+            }
+            return;
+        }
+        int mid = (left + right) >>> 1;
+        long pivot = scores[mid];
+        int i = left;
+        int j = right;
+        while (i <= j) {
+            while (scores[i] < pivot) i++;
+            while (scores[j] > pivot) j--;
+            if (i <= j) {
+                long tk = keys[i]; keys[i] = keys[j]; keys[j] = tk;
+                long ts = scores[i]; scores[i] = scores[j]; scores[j] = ts;
+                i++;
+                j--;
             }
         }
-        if (retained == 0 || !loadedSurfaceChunkSet.contains(selected)) return;
-        int rotations = loadedSurfaceChunks.size();
-        while (rotations-- > 0 && loadedSurfaceChunks.firstLong() != selected) {
-            loadedSurfaceChunks.enqueue(loadedSurfaceChunks.dequeueLong());
-        }
+        if (left < j) sortSurfaceQueuePairs(keys, scores, left, j);
+        if (i < right) sortSurfaceQueuePairs(keys, scores, i, right);
     }
 
     /** Completes the player chunk first, then two chunks in the movement direction. */
