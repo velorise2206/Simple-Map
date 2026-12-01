@@ -1506,7 +1506,7 @@ public class MapScreen extends Screen {
                 centerZ - demandHalfH, centerZ + demandHalfH,
                 demandScale, centerX, centerZ, viewportInteracting);
         if (!CaveMode.isActive(this.minecraft)) {
-            if ((frameNow - lastServerCornerCheckNanos) >= 350_000_000L) {
+            if ((frameNow - lastServerCornerCheckNanos) >= 150_000_000L) {
                 lastServerCornerCheckNanos = frameNow;
                 MapManager.getInstance().backfillSurfaceCornersFromIntegratedServer();
             }

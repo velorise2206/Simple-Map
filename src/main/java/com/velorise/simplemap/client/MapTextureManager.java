@@ -2452,6 +2452,13 @@ public class MapTextureManager {
 
     private boolean isPageReadyForPublication(String leafKey, long now, boolean force) {
         if (force) return true;
+        PageTextureInfo existing;
+        synchronized (pageCache) {
+            existing = pageCache.get(leafKey);
+        }
+        if (existing == null || !existing.initialized) {
+            return true;
+        }
         long first = firstDirtyPageNanos.getOrDefault(leafKey, now);
         long last = lastDirtyPageNanos.getOrDefault(leafKey, first);
         return now - last >= PAGE_DIRTY_QUIET_NANOS
