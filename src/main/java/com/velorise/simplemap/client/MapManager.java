@@ -1734,17 +1734,10 @@ public class MapManager {
 
                     // Scan outward in concentric Chebyshev square rings (Xaero-style)
                     // and chain a follow-up pass when the per-tick budget is hit so
-                    // no corner strips are left behind. Stop advancing past rings that
-                    // still have ungenerated server chunks so teleporting into new
-                    // terrain expands as a solid square instead of a hollow frame.
-                    boolean prevRingIncomplete = false;
+                    // no corner strips or outer pages are left behind.
                     outer:
                     for (int ring = 0; ring <= radius; ring++) {
-                        if (prevRingIncomplete) {
-                            break outer;
-                        }
                         int sideLen = ring == 0 ? 1 : (ring * 8);
-                        boolean ringHasMissingServerChunk = false;
                         for (int step = 0; step < sideLen; step++) {
                             if (scannedChunks >= 128 || System.nanoTime() >= deadlineNanos) {
                                 hitBudget = true;
@@ -1782,10 +1775,7 @@ public class MapManager {
                             }
                             net.minecraft.world.level.chunk.LevelChunk chunk =
                                     chunkSource.getChunkNow(cx, cz);
-                            if (chunk == null) {
-                                ringHasMissingServerChunk = true;
-                                continue;
-                            }
+                            if (chunk == null) continue;
 
                             // Any LevelChunk returned by ServerChunkCache.getChunkNow is already FULL
                             // (features/trees complete). Mark complete immediately so outer-ring chunks
@@ -1967,9 +1957,6 @@ public class MapManager {
                             }
                             scannedChunks++;
                         }
-                        if (ringHasMissingServerChunk && ring >= 1) {
-                            prevRingIncomplete = true;
-                        }
                     }
 
                     if (!dirtyChunks.isEmpty() && generation == worldGeneration.get()) {
@@ -1977,7 +1964,7 @@ public class MapManager {
                             int drx = (int) (rk >> 32);
                             int drz = (int) rk;
                             markRegionStorageDirty(drx, drz);
-                            MapTextureManager.getInstance().markRegionSourceAvailable(drx, drz);
+                            MapOverviewTextureManager.getInstance().markSurfaceRegionDirty(drx, drz);
                         }
                         RevisionStamp stamp = MapSessionManager.getInstance().activeStamp();
                         for (int[] c : dirtyChunks) {
