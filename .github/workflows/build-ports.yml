@@ -2,7 +2,29 @@ name: Build Simple Map (12 Ports — Stonecutter + Paper)
 
 on:
   push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+      - '.gitignore'
+      - '.gitattributes'
+      - 'scripts/**'
+      - 'run.bat'
+      - 'build-all.*'
+      - 'build-paper.bat'
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+      - '.gitignore'
+      - '.gitattributes'
+      - 'scripts/**'
+      - 'run.bat'
+      - 'build-all.*'
+      - 'build-paper.bat'
   workflow_dispatch:
 
 jobs:
