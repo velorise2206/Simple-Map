@@ -323,13 +323,26 @@ public final class CaveVerticalRunArchive {
                         int fy = floorY[i];
                         if (fy > topY) continue;
                         boolean isWaterRun = (kind[i] == 2);
-                        if (fy < (isWaterRun ? waterMinFloorY : minScanY)) {
-                            if (!isWaterRun) break;
+                        if (isWaterRun) {
+                            int waterTopY = openTopY[i];
+                            boolean surfaceInSlice = waterTopY >= minScanY && waterTopY <= topY;
+                            boolean openSkyWaterCrossesTop = (flags[i] & FLAG_EXPOSED_SKY) != 0
+                                    && waterTopY >= topY && fy >= waterMinFloorY;
+                            if (surfaceInSlice || openSkyWaterCrossesTop) {
+                                chosen = i;
+                                break;
+                            }
+                            if (waterTopY < minScanY) {
+                                break;
+                            }
                             continue;
                         }
+                        if (fy < minScanY) {
+                            break;
+                        }
                         int oy = openTopY[i];
-                        // Accept floors with an open cave cavity below or at topY (and deep water columns).
-                        if (oy >= fy && (!isWaterRun || oy >= minScanY)) {
+                        // Accept floors with an open cave cavity below or at topY.
+                        if (oy >= fy) {
                             chosen = i;
                             break;
                         }

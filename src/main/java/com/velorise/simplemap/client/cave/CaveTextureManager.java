@@ -4610,7 +4610,7 @@ public final class CaveTextureManager {
         private int currentScvrStyleEpoch() {
             return ((MapConfig.mapColorProfile * 31)
                     + (MapConfig.displayFlowers ? 1 : 0)) * 31
-                    + MapConfig.blockColourMode + 7927;
+                    + MapConfig.blockColourMode + 7933;
         }
 
         private boolean tryProjectRegionFromScvr(CaveRegion region, int layerY, int rx, int rz,
@@ -4831,7 +4831,11 @@ public final class CaveTextureManager {
                         if (hasSkyLight && !passedSolidRoof) flg |= CaveVerticalRunArchive.FLAG_EXPOSED_SKY;
                         short blkIdx = internLocalBlock(blockName, vrBlockPalette, vrBlockMap);
                         byte bioIdx = internLocalBiome(biomeName, vrBiomePalette, vrBiomeMap);
-                        vrBuilder.addRun(regIdx, effectiveY, openTopY, rawCol, storedKind,
+                        // For water runs, store the actual water surface Y in openTopY so layered
+                        // SCVR projection only matches when the water surface intersects [minScanY, topY]
+                        // (or open-sky water spans across topY), matching ChunkScanner and Direct Anvil.
+                        int runOpenTopY = (storedKind == DecodedSection.KIND_WATER) ? y : openTopY;
+                        vrBuilder.addRun(regIdx, effectiveY, runOpenTopY, rawCol, storedKind,
                                 (byte) bLight, (byte) sLight, flg, blkIdx, bioIdx);
 
                         if (kind == DecodedSection.KIND_SOLID_GROUND
