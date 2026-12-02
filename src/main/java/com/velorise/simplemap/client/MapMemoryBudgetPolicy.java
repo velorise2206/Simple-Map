@@ -183,7 +183,7 @@ public final class MapMemoryBudgetPolicy {
     private static long residentBudgetForAvailableBytes(long availableBytes) {
         long configured = (long) CONFIGURED_BUDGET_MIB << 20;
         long fixed = plannedAtlasBytes();
-        long desired = Math.max(32L << 20, configured - Math.min(configured / 2L, fixed / 3L));
+        long desired = Math.max(64L << 20, configured - Math.min(configured / 4L, fixed / 4L));
         if (availableBytes <= 0L) return desired;
         // Never reserve more than one quarter of currently available dedicated
         // VRAM for warm map content. Fixed atlas storage is accounted separately.
@@ -223,7 +223,7 @@ public final class MapMemoryBudgetPolicy {
                 return new Profile(32, 24, 24, 16, 6, 48, 12L);
             }
             if (budgetMiB <= 112) {
-                return new Profile(36, 36, 28, 20, 12, 96, 20L);
+                return new Profile(42, 36, 28, 20, 12, 96, 32L);
             }
             return new Profile(40, 48, 32, 24, 24, 160, 32L);
         }
@@ -234,17 +234,17 @@ public static final class MapGpuBudgetController {
     private static final MapGpuBudgetController INSTANCE = new MapGpuBudgetController();
     /** Fallback only when publication is invoked outside the render-frame runner. */
     private static final long FALLBACK_WINDOW_NANOS = 50_000_000L;
-    private static final long NORMAL_BUDGET_NANOS = 3_500_000L;
-    private static final long PRESSURE_BUDGET_NANOS = 1_800_000L;
-    private static final long FOCUSED_BUDGET_NANOS = 6_000_000L;
+    private static final long NORMAL_BUDGET_NANOS = 5_000_000L;
+    private static final long PRESSURE_BUDGET_NANOS = 2_400_000L;
+    private static final long FOCUSED_BUDGET_NANOS = 8_000_000L;
     private static final long MINIMAP_RESERVE_NANOS = 1_000_000L;
-    private static final long NORMAL_BYTE_BUDGET = 2L << 20;
-    private static final long PRESSURE_BYTE_BUDGET = 768L << 10;
-    private static final long FOCUSED_BYTE_BUDGET = 4L << 20;
+    private static final long NORMAL_BYTE_BUDGET = 4L << 20;
+    private static final long PRESSURE_BYTE_BUDGET = 1_536L << 10;
+    private static final long FOCUSED_BYTE_BUDGET = 6L << 20;
     private static final long MINIMAP_RESERVE_BYTES = 384L << 10;
-    /** Extra bounded ledger used only by a CPU-complete fullscreen cave row. */
-    private static final long FULLSCREEN_CAVE_WAVEFRONT_EXTRA_NANOS = 3_000_000L;
-    private static final long FULLSCREEN_CAVE_WAVEFRONT_EXTRA_BYTES = 2L << 20;
+    /** Extra bounded ledger used by CPU-complete fullscreen exact rows (Cave + Surface). */
+    private static final long FULLSCREEN_CAVE_WAVEFRONT_EXTRA_NANOS = 5_000_000L;
+    private static final long FULLSCREEN_CAVE_WAVEFRONT_EXTRA_BYTES = 4L << 20;
     /**
      * One exact upload is an atomic operation: it cannot be split merely because
      * the adaptive frame slice became a few microseconds smaller than the current
