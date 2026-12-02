@@ -96,7 +96,7 @@ public class MapManager {
     private final AtomicLong worldGeneration = new AtomicLong(1L);
     private final java.util.concurrent.atomic.AtomicBoolean serverCornerScanInFlight =
             new java.util.concurrent.atomic.AtomicBoolean(false);
-    private static final int MAX_CACHED_REGIONS_PER_DIMENSION = 24;
+    private static final int MAX_CACHED_REGIONS_PER_DIMENSION = 64;
     private final Map<String, Map<Long, RegionSnapshot>> dimensionRegionCache =
             new ConcurrentHashMap<>();
     private final Map<String, String> anvilVerifiedMcaStamps =

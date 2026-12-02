@@ -1487,7 +1487,7 @@ public class MapRenderer {
             if (minimapLogicalSurface) {
                 collectMinimapRegionRootCoverage(builder,
                         minRegionX, maxRegionX, minRegionZ, maxRegionZ);
-            } else if ((collectPending || !centerOutTraversal) && scale < 0.50f) {
+            } else if (collectPending || !centerOutTraversal) {
                 collectRegionSurfaceCoverage(builder, overviewTextures,
                         minRegionX, maxRegionX, minRegionZ, maxRegionZ,
                         scale, attentionPageX, attentionPageZ, regionOnly,
@@ -1520,8 +1520,8 @@ public class MapRenderer {
                         if (top >= minVisiblePageZ && top <= maxVisiblePageZ) {
                             for (int pageX = Math.max(minVisiblePageX, left);
                                     pageX <= Math.min(maxVisiblePageX, right); pageX++) {
-                                collectSurfaceLeaf(builder, surfaceTextures,
-                                        pageX, top, manager, collectPending,
+                                collectSurfaceLeafWithBranchFallback(builder, overviewTextures,
+                                        surfaceTextures, pageX, top, manager, collectPending,
                                         MapRenderPlan.PHASE_EXACT, pageTableCoverage);
                             }
                         }
@@ -1529,22 +1529,22 @@ public class MapRenderer {
                         for (int pageZ = Math.max(minVisiblePageZ, top + 1);
                                 pageZ <= Math.min(maxVisiblePageZ, bottom - 1); pageZ++) {
                             if (left >= minVisiblePageX && left <= maxVisiblePageX) {
-                                collectSurfaceLeaf(builder, surfaceTextures,
-                                        left, pageZ, manager, collectPending,
+                                collectSurfaceLeafWithBranchFallback(builder, overviewTextures,
+                                        surfaceTextures, left, pageZ, manager, collectPending,
                                         MapRenderPlan.PHASE_EXACT, pageTableCoverage);
                             }
                             if (right != left && right >= minVisiblePageX
                                     && right <= maxVisiblePageX) {
-                                collectSurfaceLeaf(builder, surfaceTextures,
-                                        right, pageZ, manager, collectPending,
+                                collectSurfaceLeafWithBranchFallback(builder, overviewTextures,
+                                        surfaceTextures, right, pageZ, manager, collectPending,
                                         MapRenderPlan.PHASE_EXACT, pageTableCoverage);
                             }
                         }
                         if (bottom >= minVisiblePageZ && bottom <= maxVisiblePageZ) {
                             for (int pageX = Math.max(minVisiblePageX, left);
                                     pageX <= Math.min(maxVisiblePageX, right); pageX++) {
-                                collectSurfaceLeaf(builder, surfaceTextures,
-                                        pageX, bottom, manager, collectPending,
+                                collectSurfaceLeafWithBranchFallback(builder, overviewTextures,
+                                        surfaceTextures, pageX, bottom, manager, collectPending,
                                         MapRenderPlan.PHASE_EXACT, pageTableCoverage);
                             }
                         }
@@ -1554,8 +1554,8 @@ public class MapRenderer {
                             pageZ <= maxVisiblePageZ; pageZ++) {
                         for (int pageX = minVisiblePageX;
                                 pageX <= maxVisiblePageX; pageX++) {
-                            collectSurfaceLeaf(builder, surfaceTextures,
-                                    pageX, pageZ, manager, collectPending,
+                            collectSurfaceLeafWithBranchFallback(builder, overviewTextures,
+                                    surfaceTextures, pageX, pageZ, manager, collectPending,
                                     MapRenderPlan.PHASE_EXACT, pageTableCoverage);
                         }
                     }
@@ -2430,7 +2430,7 @@ public class MapRenderer {
                             && (surfaceTextures.completeSubtileMask(pageX, pageZ)
                                     & MapPageLayout.FULL_SUBTILE_MASK)
                                     == MapPageLayout.FULL_SUBTILE_MASK;
-                    if (!exactFull && scale < 0.5f) {
+                    if (!exactFull) {
                         CaveAtlasRegion fallback = childKnown ? branch : null;
                         if (fallback == null && !inheritedCoverage) {
                             if (ancestor == null) {
@@ -2478,12 +2478,10 @@ public class MapRenderer {
         }
 
         if (branch == null && !exactResident && !branchResident) {
-            if (scale < 0.50f) {
-                ancestor = findSurfaceAncestor(overviewTextures, level, nodeX, nodeZ);
-                if (ancestor != null) {
-                    addAncestorQuad(builder, ancestor, level, nodeX, nodeZ);
-                    return;
-                }
+            ancestor = findSurfaceAncestor(overviewTextures, level, nodeX, nodeZ);
+            if (ancestor != null) {
+                addAncestorQuad(builder, ancestor, level, nodeX, nodeZ);
+                return;
             }
             if (collectPending) recordPendingSurfaceRegions(builder, manager,
                     Math.max(firstPageX, minPageX), Math.min(lastPageX, maxPageX),
@@ -2547,6 +2545,27 @@ public class MapRenderer {
                 if (builder.sourceRegionAvailable(manager, regionX, regionZ)) {
                     builder.pending(regionX, regionZ);
                 }
+            }
+        }
+    }
+
+    private void collectSurfaceLeafWithBranchFallback(MapRenderPlan.Builder builder,
+            MapOverviewTextureManager overviewTextures,
+            MapTextureManager surfaceTextures, int globalPageX, int globalPageZ,
+            MapManager manager, boolean collectPending, int phase,
+            boolean logicalExactCoverage) {
+        boolean drewExact = collectSurfaceLeaf(builder, surfaceTextures,
+                globalPageX, globalPageZ, manager, collectPending, phase,
+                logicalExactCoverage);
+        boolean exactFull = drewExact
+                && (surfaceTextures.completeSubtileMask(globalPageX, globalPageZ)
+                        & MapPageLayout.FULL_SUBTILE_MASK)
+                        == MapPageLayout.FULL_SUBTILE_MASK;
+        if (!exactFull && overviewTextures != null) {
+            CaveAtlasRegion ancestor = findSurfaceAncestor(
+                    overviewTextures, 0, globalPageX, globalPageZ);
+            if (ancestor != null) {
+                addAncestorQuad(builder, ancestor, 0, globalPageX, globalPageZ);
             }
         }
     }

@@ -353,7 +353,7 @@ public final class CaveVerticalRunArchive {
                     outRawColors[p] = rawColor[chosen];
                     outKinds[p] = kind[chosen];
                     outBlockLights[p] = blockLight[chosen];
-                    outSkyLights[p] = skyLight[chosen];
+                    outSkyLights[p] = isFull ? 0 : skyLight[chosen];
                     outBlockIds[p] = blockIdx[chosen];
                     outBiomeIds[p] = biomeIdx[chosen];
                     anyContent = true;

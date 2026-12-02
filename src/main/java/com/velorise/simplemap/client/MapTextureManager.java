@@ -1039,13 +1039,31 @@ public class MapTextureManager {
         }
     }
 
-    private boolean pageSnapshotCoversRetainedSource(PageTextureInfo page,
-            int regionX, int regionZ, int pageX, int pageZ) {
+    private boolean pageHasValidRetainedSnapshot(PageTextureInfo page) {
         if (page == null || page.colorPixels == null || page.glowPixels == null
                 || page.completeSubtileMask == 0 || page.knownColumns <= 0) {
             return false;
         }
+        RevisionStamp activeStamp = MapSessionManager.getInstance().activeStamp();
+        if (activeStamp != null && page.publishedStamp != null
+                && page.publishedStamp.styleGeneration() != activeStamp.styleGeneration()) {
+            return false;
+        }
+        return true;
+    }
+
+    private boolean pageSnapshotCoversRetainedSource(PageTextureInfo page,
+            int regionX, int regionZ, int pageX, int pageZ) {
+        if (!pageHasValidRetainedSnapshot(page)) {
+            return false;
+        }
         int required = retainedLeafSourceMask(regionX, regionZ, pageX, pageZ);
+        if (required == 0) {
+            // Right after a dimension switch, SurfaceRegionSourceDatabase is cold
+            // while pageCache still retains the previously built CPU snapshot.
+            // Allow immediate GPU residency restoration instead of stalling on disk I/O.
+            return true;
+        }
         /* PASS110: a 64x64 exact texture is the atomic GPU transaction, but its
          * coverage mask does not need to pretend that source outside the currently
          * available 4x4 chunk sweep exists. The manager updates one MapTileChunk buffer
@@ -1053,8 +1071,7 @@ public class MapTextureManager {
          * unloaded while the available MapTiles are coherent. Treat the current
          * retained-source mask as the authority and repair/expand this page when a
          * later chunk publication grows that mask. */
-        return required != 0
-                && (page.completeSubtileMask & required) == required;
+        return (page.completeSubtileMask & required) == required;
     }
 
     private boolean pageCoversSourceForLane(PageTextureInfo page,
@@ -1087,6 +1104,7 @@ public class MapTextureManager {
             return FullscreenLeafState.UNAVAILABLE;
         }
 
+        String leafKey = pageKey(regionX, regionZ, pageX, pageZ);
         if (retainedMask != MapPageLayout.FULL_SUBTILE_MASK) {
             MapManager.Region sourceRegion = manager.getRegion(
                     regionX, regionZ, false);
@@ -1099,11 +1117,16 @@ public class MapTextureManager {
                     MapRequestLane.FULLSCREEN,
                     MapRequestLane.FULLSCREEN.priorityBase());
             // PASS111: one missing child must not gate the other retained children.
-            // A non-zero retained mask is already coherent publication authority;
-            // the exact page advertises only those subtiles in its page-table mask.
-            if (retainedMask == 0) return FullscreenLeafState.WAITING;
+            // If pageCache already retains a valid snapshot from before a dimension
+            // switch, fall through so it can be treated as SATISFIED or restored to GPU immediately.
+            if (retainedMask == 0) {
+                boolean hasRetainedSnapshot;
+                synchronized (pageCache) {
+                    hasRetainedSnapshot = pageHasValidRetainedSnapshot(pageCache.get(leafKey));
+                }
+                if (!hasRetainedSnapshot) return FullscreenLeafState.WAITING;
+            }
         }
-        String leafKey = pageKey(regionX, regionZ, pageX, pageZ);
         long currentRevision;
         synchronized (dirtyTextures) {
             currentRevision = pageRevisions.getOrDefault(leafKey, 0L);
@@ -1263,9 +1286,15 @@ public class MapTextureManager {
             ensureRetainedSurfaceSource(regionX, regionZ, pageX, pageZ,
                     effectiveLane, priority);
             if (retainedMask == 0) {
-                observePageDemand(leafKey, effectiveLane, priority,
-                        fullscreenOrdinal, false);
-                return;
+                boolean hasRetainedSnapshot;
+                synchronized (pageCache) {
+                    hasRetainedSnapshot = pageHasValidRetainedSnapshot(pageCache.get(leafKey));
+                }
+                if (!hasRetainedSnapshot) {
+                    observePageDemand(leafKey, effectiveLane, priority,
+                            fullscreenOrdinal, false);
+                    return;
+                }
             }
             // PASS111: retained partial pages participate in the exact work set.
         }
@@ -4549,8 +4578,12 @@ public class MapTextureManager {
                 }
                 if (page.key != null && page.key.startsWith(safePrefix)) {
                     page.generation = nextGeneration;
-                    if (page.initialized) {
+                    if (page.initialized && page.atlasSlot >= 0) {
                         page.publishedStamp = activeStamp;
+                        PageAddress addr = parsePageKey(page.key);
+                        if (addr != null) {
+                            stageExactPageTable(page, addr, page.uploadedRevision);
+                        }
                     }
                 }
             }
