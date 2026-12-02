@@ -74,6 +74,7 @@ public final class MapPerformanceGovernor {
         double target = targetFrameNanos();
         if (elapsed > target * 1.75D) pressureFrames = Math.min(120, pressureFrames + 4);
         else if (elapsed > target * 1.35D) pressureFrames = Math.min(120, pressureFrames + 1);
+        else if (elapsed <= target * 1.15D) pressureFrames = Math.max(0, pressureFrames - 4);
         else pressureFrames = Math.max(0, pressureFrames - 1);
         updateMutationCredit(elapsed, target);
     }
@@ -342,7 +343,7 @@ public final class MapPerformanceGovernor {
 
     public int texturePageBudget(boolean focus) {
         if (MapActivityGate.getInstance().blocksMapWork()) return 1;
-        int base = focus ? 6 : 2;
+        int base = focus ? 24 : 4;
         return Math.max(1, (int) Math.round(base * headroomFactor()));
     }
 

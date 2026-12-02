@@ -1687,8 +1687,9 @@ public class MapTextureManager {
             MapRequestLane preferredLane) {
         int published = 0;
         int considered = 0;
+        int scanLimit = Math.max(COMPLETED_MAINTENANCE_SCAN_LIMIT, budget * 2);
         while (published < budget
-                && considered < COMPLETED_MAINTENANCE_SCAN_LIMIT
+                && considered < scanLimit
                 && System.nanoTime() < deadline) {
             String leafKey = pollCompletedPagePublication(preferredLane);
             if (leafKey == null) break;
@@ -1800,18 +1801,19 @@ public class MapTextureManager {
             pageBudgetNanos = governor.textureUploadBudgetNanos(true);
         } else if (effectiveLane == MapRequestLane.FULLSCREEN) {
             boolean idleHeadroom = governor.hasStreamingHeadroom();
-            pageBudget = pressured ? 1 : Math.min(idleHeadroom ? 8 : 5,
-                    governor.texturePageBudget(true) + (idleHeadroom ? 3 : 0));
-            pageBudgetNanos = governor.textureUploadBudgetNanos(true);
+            pageBudget = pressured ? 8 : (idleHeadroom ? 48 : 24);
+            pageBudgetNanos = Math.max(2_500_000L,
+                    governor.textureUploadBudgetNanos(true));
         } else {
             pageBudget = 1;
             pageBudgetNanos = governor.textureUploadBudgetNanos(false);
         }
         long pageDeadline = System.nanoTime() + pageBudgetNanos;
-        int completedBudget = styleRefresh ? Math.min(12, pageBudget)
-                : force ? Math.min(6, pageBudget)
+        int completedBudget = styleRefresh ? Math.min(24, pageBudget)
+                : effectiveLane == MapRequestLane.FULLSCREEN ? pageBudget
+                : force ? Math.min(12, pageBudget)
                 : isForegroundLane(effectiveLane)
-                        ? Math.min(governor.hasStreamingHeadroom() ? 4 : 2,
+                        ? Math.min(governor.hasStreamingHeadroom() ? 8 : 4,
                                 pageBudget)
                         : Math.min(1, pageBudget);
         long completedResult = drainCompletedExactTextures(
@@ -1820,14 +1822,16 @@ public class MapTextureManager {
                 completedDrainConsidered(completedResult));
         int remainingBudget = Math.max(0, pageBudget - completedWork);
 
-        int restoreBudget = force ? Math.min(2, remainingBudget)
+        int restoreBudget = effectiveLane == MapRequestLane.FULLSCREEN
+                ? (pressured ? 4 : 16)
+                : force ? Math.min(4, remainingBudget)
                 : effectiveLane == MapRequestLane.MINIMAP
-                ? Math.min(2, remainingBudget)
-                : effectiveLane == MapRequestLane.FULLSCREEN
-                ? Math.min(1, remainingBudget) : 0;
+                ? Math.min(4, remainingBudget) : 0;
         int restored = processResidencyRestores(
                 restoreBudget, pageDeadline, effectiveLane);
-        int dirtyBudget = Math.max(0, remainingBudget - restored);
+        int dirtyBudget = effectiveLane == MapRequestLane.FULLSCREEN
+                ? (pressured ? 4 : (governor.hasStreamingHeadroom() ? 24 : 12))
+                : Math.max(0, remainingBudget - restored);
         int completedBacklog = completedPagePublicationCount();
         if (effectiveLane != MapRequestLane.MINIMAP) {
             if (completedBacklog >= COMPLETED_PUBLICATION_HARD_LIMIT) {
