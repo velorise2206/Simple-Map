@@ -4510,8 +4510,13 @@ public class MapTextureManager {
     }
 
     public void invalidateStyle() {
-        clearDerivedColorCaches();
-        SurfaceLodTree.invalidatePersistentCache();
+        invalidateStyle(true);
+    }
+
+    public void invalidateStyle(boolean clearColorCaches) {
+        if (clearColorCaches) {
+            clearDerivedColorCaches();
+        }
         styleRefreshUntilMs = System.currentTimeMillis() + STYLE_REFRESH_WINDOW_MS;
         lastUploadTime = 0L;
         synchronized (pendingSurfaceBatches) {

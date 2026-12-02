@@ -1328,29 +1328,38 @@ public class MapManager {
     }
 
     public void reloadAllRegions() {
+        onVisualStyleChanged(true, true);
+    }
+
+    /**
+     * Surgical style refresh: avoids wiping block-sprite caches, .scvr archives,
+     * and live chunk scans when only post-color or slope shading changed.
+     */
+    public void onVisualStyleChanged(boolean rescanChunks, boolean clearBlockColorCaches) {
         MapSessionManager.getInstance().bumpStyleGeneration();
-        MapTextureManager.getInstance().clearDerivedColorCaches();
-        com.velorise.simplemap.client.color.SurfaceColorizer.BlockTextureColorSampler.clearCache();
-        MapVisualClassifier.getInstance().clear();
-        MapVisualClassifier.MapBlockEntityVisualResolver.getInstance().clear();
-        com.velorise.simplemap.client.cave.CaveTextureManager.CaveMapManager.CaveStateClassifier.getInstance().clear();
+        if (clearBlockColorCaches) {
+            MapTextureManager.getInstance().clearDerivedColorCaches();
+            com.velorise.simplemap.client.color.SurfaceColorizer.BlockTextureColorSampler.clearCache();
+            MapVisualClassifier.getInstance().clear();
+            MapVisualClassifier.MapBlockEntityVisualResolver.getInstance().clear();
+            com.velorise.simplemap.client.cave.CaveTextureManager.CaveMapManager.CaveStateClassifier.getInstance().clear();
+        }
 
         // Do not increment worldGeneration and do not clear any texture/data store.
         // Generation changes are reserved for a real world/dimension replacement.
         SurfaceRegionSourceDatabase.getInstance().invalidateStyle();
-        MapTextureManager.getInstance().invalidateStyle();
+        MapTextureManager.getInstance().invalidateStyle(clearBlockColorCaches);
         MapOverviewTextureManager.getInstance().invalidateStyle();
-        CaveTextureManager.getInstance().invalidateStyle();
+        CaveTextureManager.getInstance().invalidateStyle(clearBlockColorCaches);
         com.velorise.simplemap.client.renderer.FullscreenMapFramebufferRenderer.getInstance().invalidate();
         com.velorise.simplemap.client.renderer.MinimapFramebufferRenderer.getInstance().invalidate();
         MapRenderer.getInstance().clearFullscreenFallback();
 
-        // Do not enqueue every .smdat file in filesystem order. That old path
-        // saturated the worker queue and made Reload All reveal random distant
-        // islands. The viewport coordinator now re-admits visible regions through
-        // the deterministic region sweep; off-screen regions are restyled lazily.
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level != null && mc.player != null) {
+        boolean needsLiveRescan = rescanChunks
+                || (mc != null && mc.level != null && mc.player != null
+                        && CaveMode.isActive(mc) && mc.getSingleplayerServer() == null);
+        if (needsLiveRescan && mc != null && mc.level != null && mc.player != null) {
             ChunkScanner.getInstance().requestRefresh(mc);
         }
     }

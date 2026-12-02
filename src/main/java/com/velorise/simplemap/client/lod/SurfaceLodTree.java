@@ -3,6 +3,7 @@ import com.velorise.simplemap.client.MapMemoryBudgetPolicy.MapGpuBudgetControlle
 import com.velorise.simplemap.client.MapMemoryBudgetPolicy.MapResidencyManager;
 import com.velorise.simplemap.client.cave.*;
 
+import com.velorise.simplemap.client.MapConfig;
 import com.velorise.simplemap.client.MapPerformanceGovernor;
 import com.velorise.simplemap.client.MapRequestLane;
 import com.velorise.simplemap.client.MapWorkScheduler;
@@ -624,7 +625,7 @@ public final class SurfaceLodTree {
     }
 
     public void invalidateStyle() {
-        invalidatePersistentCache();
+        // Keep per-style LZ4 SLOD caches on disk; diskKey() already partitions by style.
         for (Node node : nodes.values()) {
             node.initialized = false;
             node.uploadedKnownMask = 0L;
@@ -893,8 +894,16 @@ public final class SurfaceLodTree {
         return key == null ? "surface_branch:unknown" : "surface_branch:" + key;
     }
 
+    private static String currentStyleTag() {
+        return "p" + MapConfig.mapColorProfile
+                + "_b" + MapConfig.blockColourMode
+                + "_s" + MapConfig.terrainSlopes
+                + "_f" + (MapConfig.displayFlowers ? 1 : 0);
+    }
+
     private static LodBranchDiskCache.Key diskKey(NodeKey key) {
-        return new LodBranchDiskCache.Key("surface_v5_chunk16_" + key.dimension,
+        return new LodBranchDiskCache.Key(
+                "surface_v6_" + currentStyleTag() + "_" + key.dimension,
                 key.level, key.nodeX, key.nodeZ);
     }
 

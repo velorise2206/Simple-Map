@@ -1214,7 +1214,11 @@ public final class CaveTextureManager {
     }
 
     public void invalidateStyle() {
-        CaveMapManager.getInstance().invalidateStyle();
+        invalidateStyle(true);
+    }
+
+    public void invalidateStyle(boolean clearArchivesAndColors) {
+        CaveMapManager.getInstance().invalidateStyle(clearArchivesAndColors);
         branchDiskPixelCache.clear();
         missingBranchDiskCache.clear();
         synchronized (pages) {
@@ -2117,8 +2121,14 @@ public final class CaveTextureManager {
         }
 
         public void invalidateStyle() {
-            CaveVerticalRunArchive.clearRamCache();
-            clearColorCache();
+            invalidateStyle(true);
+        }
+
+        public void invalidateStyle(boolean clearArchivesAndColors) {
+            if (clearArchivesAndColors) {
+                CaveVerticalRunArchive.clearRamCache();
+                clearColorCache();
+            }
             List<CaveRegion> toReslice = new ArrayList<>();
             int currentLayer = activeLayerY;
             String dimId = currentDimensionId();
@@ -4613,9 +4623,10 @@ public final class CaveTextureManager {
 
 
         private int currentScvrStyleEpoch() {
-            return ((MapConfig.mapColorProfile * 31)
-                    + (MapConfig.displayFlowers ? 1 : 0)) * 31
-                    + MapConfig.blockColourMode + 7937;
+            // SCVR stores unstyled rawColor; mapColorProfile and terrainSlopes are
+            // applied dynamically in styleCavePixel(), so changing them never invalidates .scvr.
+            return (MapConfig.displayFlowers ? 31 : 0)
+                    + MapConfig.blockColourMode + 7939;
         }
 
         private boolean tryProjectRegionFromScvr(CaveRegion region, int layerY, int rx, int rz,

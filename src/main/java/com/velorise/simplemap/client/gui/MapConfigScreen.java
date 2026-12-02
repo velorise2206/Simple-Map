@@ -446,7 +446,7 @@ protected void init() {
                 MapConfig.mapColorProfile = (MapConfig.mapColorProfile + 1) % MapColorProfile.NAMES.length;
                 MapConfig.save();
                 button.setMessage(getMapStyleMessage());
-                MapManager.getInstance().reloadAllRegions();
+                MapManager.getInstance().onVisualStyleChanged(false, false);
             }).bounds(col1X, r5Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.map_style")))
             .build();
@@ -653,7 +653,8 @@ protected void init() {
             button -> {
                 MapConfig.blockColourMode = (MapConfig.blockColourMode + 1) % 2;
                 button.setMessage(getBlockColourModeMessage());
-                refreshLoadedMapData();
+                MapConfig.save();
+                MapManager.getInstance().onVisualStyleChanged(false, true);
             }).bounds(col2X, r5Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.block_colors")))
             .build();
@@ -664,7 +665,8 @@ protected void init() {
             button -> {
                 MapConfig.terrainSlopes = (MapConfig.terrainSlopes + 1) % 3;
                 button.setMessage(getTerrainSlopesMessage());
-                refreshLoadedMapData();
+                MapConfig.save();
+                MapManager.getInstance().onVisualStyleChanged(false, false);
             }).bounds(col1X, r6Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.terrain_shading")))
             .build();
