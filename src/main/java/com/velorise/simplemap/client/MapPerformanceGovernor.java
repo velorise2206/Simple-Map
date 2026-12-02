@@ -21,7 +21,7 @@ public final class MapPerformanceGovernor {
     /** JVM heap pressure is part of map pressure. The latest Cave capture reached
      * 94% of a 4 GiB heap while frame-time-only pressure was still false, allowing
      * background producers to keep allocating until a GC pause. */
-    private static final double HEAP_PRESSURE_ENTER = 0.82D;
+    private static final double HEAP_PRESSURE_ENTER = 0.92D;
 
     private volatile boolean fullscreenOpen;
     private volatile boolean interacting;
