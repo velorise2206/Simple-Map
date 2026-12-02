@@ -272,7 +272,7 @@ public static final class MapGpuBudgetController {
     private static final long BRANCH_BOOTSTRAP_PRESSURE_INTERVAL_NANOS = 48_000_000L;
 
     public enum UploadKind {
-        SURFACE_EXACT(450_000L, 2L * 64L * 64L * 4L),
+        SURFACE_EXACT(60_000L, 2L * 64L * 64L * 4L),
         CAVE_EXACT(150_000L, 4L * (64L * 64L + 32L * 32L + 16L * 16L + 8L * 8L)),
         BRANCH(220_000L, 66L * 66L * 4L),
         LEGACY(1_500_000L, 2L * 512L * 512L * 4L);
@@ -362,7 +362,8 @@ public static final class MapGpuBudgetController {
         UploadKind effectiveKind = kind == null ? UploadKind.BRANCH : kind;
         MapRequestLane effectiveLane = lane == null
                 ? MapRequestLane.FULLSCREEN : lane;
-        long prediction = Math.max(80_000L,
+        long minPrediction = effectiveKind == UploadKind.SURFACE_EXACT ? 25_000L : 80_000L;
+        long prediction = Math.max(minPrediction,
                 ewmaNanos.getOrDefault(effectiveKind, effectiveKind.initialNanos));
         long predictedBytes = Math.max(0L, bytes);
         boolean pressure = MapPerformanceGovernor.getInstance().underPressure();
@@ -449,7 +450,7 @@ public static final class MapGpuBudgetController {
     private boolean tryAdmitFullscreenCaveWavefront(UploadKind kind,
             MapRequestLane lane, long prediction, long bytes,
             long budget, long byteBudget, boolean pressure) {
-        if (pressure || kind != UploadKind.CAVE_EXACT
+        if (pressure || (kind != UploadKind.CAVE_EXACT && kind != UploadKind.SURFACE_EXACT)
                 || lane != MapRequestLane.FULLSCREEN || !explicitFrame) {
             return false;
         }

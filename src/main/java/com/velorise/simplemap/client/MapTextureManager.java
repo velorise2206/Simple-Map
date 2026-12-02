@@ -2373,9 +2373,9 @@ public class MapTextureManager {
         MapRequestLane effective = normalizedGpuLane(lane);
         boolean pressure = MapPerformanceGovernor.getInstance().underPressure();
         return switch (effective) {
-            case MINIMAP -> pressure ? 8_000_000L : 4_000_000L;
-            case FULLSCREEN -> pressure ? 16_000_000L : 8_000_000L;
-            default -> pressure ? 40_000_000L : 24_000_000L;
+            case MINIMAP -> pressure ? 4_000_000L : 2_000_000L;
+            case FULLSCREEN -> pressure ? 6_000_000L : 2_000_000L;
+            default -> pressure ? 24_000_000L : 12_000_000L;
         };
     }
 
@@ -2394,9 +2394,9 @@ public class MapTextureManager {
         long baseDelay = surfaceGpuRetryDelayNanos(lane);
         int shift = Math.min(3, Math.max(0, page.gpuReservationFailures - 1));
         long cap = switch (normalizedGpuLane(lane)) {
-            case MINIMAP -> 24_000_000L;
-            case FULLSCREEN -> 64_000_000L;
-            default -> 192_000_000L;
+            case MINIMAP -> 8_000_000L;
+            case FULLSCREEN -> 12_000_000L;
+            default -> 64_000_000L;
         };
         long delay = Math.min(cap, baseDelay << shift);
         page.gpuRetryAfterNanos = System.nanoTime() + delay;
@@ -4533,6 +4533,7 @@ public class MapTextureManager {
                 ? "unknown" : nextDimensionCacheKey) + "|";
         RevisionStamp activeStamp = MapSessionManager.getInstance().activeStamp();
 
+        int releasedOtherDim = 0;
         synchronized (pageCache) {
             for (PageTextureInfo page : pageCache.values()) {
                 if (page.pending != null) {
@@ -4550,8 +4551,15 @@ public class MapTextureManager {
                             stageExactPageTable(page, addr, page.uploadedRevision);
                         }
                     }
+                } else if (page.atlasSlot >= 0) {
+                    releaseSurfaceAtlasResidency(page, "dimension_switch");
+                    releasedOtherDim++;
                 }
             }
+        }
+        if (releasedOtherDim > 0) {
+            MapResidencyManager.getInstance().markCoverageChanged(
+                    MapResidencyManager.Kind.SURFACE_EXACT);
         }
         synchronized (pendingLeafPublications) {
             pendingLeafPublications.clear();
