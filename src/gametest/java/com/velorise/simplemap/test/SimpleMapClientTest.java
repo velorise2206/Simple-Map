@@ -5,9 +5,11 @@ import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
 
+import com.velorise.simplemap.client.MapDebugRecorder;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 
 /**
  * Master Client GameTest entrypoint for Velorise Simple Map.
@@ -20,13 +22,19 @@ public class SimpleMapClientTest implements FabricClientGameTest {
 	@Override
 	public void runTest(ClientGameTestContext context) {
 		context.getInput().resizeWindow(1600, 900);
-		context.runOnClient(mc -> mc.options.renderDistance().set(10));
+		context.runOnClient(mc -> {
+			mc.options.renderDistance().set(10);
+			if (MapDebugRecorder.getInstance().isOverlayVisible()) {
+				MapDebugRecorder.getInstance().toggleOverlay();
+			}
+		});
 
 		TestHarness harness = new TestHarness(context);
 		Set<String> selected = selectedSuites();
 
 		try (TestSingleplayerContext sp = context.worldBuilder()
 				.setUseConsistentSettings(false)
+				.adjustSettings(s -> s.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE))
 				.create()) {
 			TestHarness.waitForChunks(harness, sp, 400);
 			context.waitTicks(30);
