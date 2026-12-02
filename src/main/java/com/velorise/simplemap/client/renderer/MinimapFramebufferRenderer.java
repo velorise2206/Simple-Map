@@ -592,13 +592,21 @@ public final class MinimapFramebufferRenderer {
                 && frontTarget.height == targetSize
                 && backTarget.width == targetSize
                 && backTarget.height == targetSize) return false;
-        destroy();
-        frontTarget = createTarget(targetSize);
-        backTarget = createTarget(targetSize);
-        reallocations += 2L;
-        nextColdRedrawAttemptNanos = 0L;
-        framePolicy.invalidate();
-        return true;
+        int oldFramebuffer = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
+        int[] oldViewport = new int[4];
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, oldViewport);
+        try {
+            destroy();
+            frontTarget = createTarget(targetSize);
+            backTarget = createTarget(targetSize);
+            reallocations += 2L;
+            nextColdRedrawAttemptNanos = 0L;
+            framePolicy.invalidate();
+            return true;
+        } finally {
+            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, oldFramebuffer);
+            GL11.glViewport(oldViewport[0], oldViewport[1], oldViewport[2], oldViewport[3]);
+        }
     }
 
     private static TextureTarget createTarget(int targetSize) {
