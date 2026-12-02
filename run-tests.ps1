@@ -7,6 +7,31 @@ $ErrorActionPreference = "Continue"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
 
+function Resolve-Jdk25 {
+    $val = [Environment]::GetEnvironmentVariable("JAVA25_HOME")
+    if ($val -and (Test-Path (Join-Path $val "bin\java.exe"))) { return $val }
+    $patterns = @(
+        "C:\Program Files\Eclipse Adoptium\jdk-25*",
+        "C:\Program Files\Java\jdk-25*",
+        "C:\Program Files\Microsoft\jdk-25*",
+        "C:\Program Files\Zulu\zulu-25*",
+        "C:\Program Files\Amazon Corretto\jdk25*",
+        "$env:LOCALAPPDATA\Programs\Eclipse Adoptium\jdk-25*",
+        "$env:USERPROFILE\.jdks\*25*"
+    )
+    foreach ($pat in $patterns) {
+        $match = Get-ChildItem -Path $pat -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+        if ($match -and (Test-Path (Join-Path $match.FullName "bin\java.exe"))) { return $match.FullName }
+    }
+    return $null
+}
+
+$jdk25 = Resolve-Jdk25
+if ($jdk25) {
+    $env:JAVA_HOME = $jdk25
+    $env:PATH = "$jdk25\bin;$env:PATH"
+}
+
 if ($Targets.Count -eq 1 -and $Targets[0] -eq "all") {
     $Targets = @("26.3-neoforge", "1.21.11-neoforge", "1.21.1-neoforge", "26.3", "1.21.11", "1.21.1")
 }

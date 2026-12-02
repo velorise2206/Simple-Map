@@ -139,25 +139,18 @@ final class TestHarness {
 		int passed = 0;
 		int failed = 0;
 		StringBuilder sb = new StringBuilder();
-		sb.append("Velorise Simple Map — Automated Client GameTest Summary
-");
-		sb.append("=======================================================
-");
-		sb.append("Final Memory: ").append(memorySnapshot()).append("
-
-");
+		sb.append("Velorise Simple Map — Automated Client GameTest Summary\n");
+		sb.append("=======================================================\n");
+		sb.append("Final Memory: ").append(memorySnapshot()).append("\n\n");
 		for (CaseResult r : results) {
 			if (r.passed()) passed++; else failed++;
 			sb.append(String.format(Locale.ROOT, "[%s] %-28s (%5d ms, %2d shots) %s%n",
 					r.passed() ? "PASS" : "FAIL", r.name(), r.durationMs(), r.screenshots().size(), r.detail()));
 			for (String s : r.screenshots()) {
-				sb.append("    - screenshots/simplemap-tests/").append(s).append("
-");
+				sb.append("    - screenshots/simplemap-tests/").append(s).append("\n");
 			}
 		}
-		sb.append("
-Total: ").append(passed).append(" passed, ").append(failed).append(" failed.
-");
+		sb.append("\nTotal: ").append(passed).append(" passed, ").append(failed).append(" failed.\n");
 
 		Path summaryPath = gameDir.resolve("simplemap-test-summary.txt");
 		try {
