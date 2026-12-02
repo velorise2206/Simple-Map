@@ -1,0 +1,25 @@
+{
+	"schemaVersion": 1,
+	"id": "simplemap-gameshim",
+	"version": "1.0.0",
+	"name": "Simple Map game test shim",
+	"description": "Runs Simple Map's client game tests on Minecraft versions whose Fabric API has no client game test module. Test builds only; active with -Dsimplemap.gameshim=true.",
+	"license": ["MIT", "Apache-2.0"],
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"com.velorise.simplemap.gameshim.fabric.FabricShim"
+		]
+	},
+	"mixins": [
+		"simplemap-gameshim.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.16.0",
+		"minecraft": ">=1.20.1 <1.21.4",
+		"fabric-lifecycle-events-v1": "*"
+	},
+	"breaks": {
+		"fabric-client-gametest-api-v1": "*"
+	}
+}

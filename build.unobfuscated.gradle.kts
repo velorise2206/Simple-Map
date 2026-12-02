@@ -28,6 +28,21 @@ loom {
 	}
 }
 
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "simplemap-test"
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
+}
+
+loom.runs.matching { it.name == "clientGameTest" }.configureEach {
+	property("simplemap.debug", "true")
+	vmArgs("-Dfabric.client.gametest.disableNetworkSynchronizer=true")
+}
+
 dependencies {
 	minecraft("com.mojang:minecraft:${property("minecraft_version")}")
 	implementation("net.fabricmc:fabric-loader:${property("loader_version")}")
@@ -35,6 +50,10 @@ dependencies {
 }
 
 apply(from = rootProject.file("gradle/common.gradle.kts"))
+
+sourceSets.configureEach {
+	java.exclude("com/velorise/simplemap/**/neoforge/**", "com/velorise/simplemap/**/forge/**")
+}
 
 tasks.withType<ProcessResources>().configureEach {
 	exclude("META-INF/neoforge.mods.toml", "META-INF/mods.toml")

@@ -1,0 +1,12 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT AND Apache-2.0"
+
+[[mods]]
+modId = "simplemap_gameshim"
+version = "1.0.0"
+displayName = "Simple Map game test shim"
+description = "Runs Simple Map's client game tests on NeoForge, which has no client game test API. Test builds only; active with -Dsimplemap.gameshim=true."
+
+[[mixins]]
+config = "simplemap-gameshim.mixins.json"

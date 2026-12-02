@@ -1,0 +1,15 @@
+{
+	"schemaVersion": 1,
+	"id": "simplemap-test",
+	"version": "1.0.0",
+	"name": "Velorise Simple Map Automated Tests",
+	"environment": "client",
+	"entrypoints": {
+		"fabric-client-gametest": [
+			"com.velorise.simplemap.test.SimpleMapClientTest"
+		]
+	},
+	"depends": {
+		"simplemap": "*"
+	}
+}

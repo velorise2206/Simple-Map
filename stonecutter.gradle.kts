@@ -44,6 +44,7 @@ stonecutter parameters {
 		"\\.gui\\.hud\\." to ".gui.",
 		"\\bEntityTypes\\.([A-Z][A-Z0-9_]*)" to "EntityType.$1",
 		"import net\\.minecraft\\.world\\.entity\\.EntityTypes;" to "import net.minecraft.world.entity.EntityType;",
+		"\\bTestDedicatedServerConnection\\b" to "TestServerConnection",
 	)
 
 	val before26 = listOf(
@@ -102,6 +103,10 @@ stonecutter parameters {
 		"(?:net\\.minecraft\\.resources\\.)?\\b(Identifier|ResourceLocation)\\.fromNamespaceAndPath\\(" to "new net.minecraft.resources.ResourceLocation(",
 		"(?:net\\.minecraft\\.resources\\.)?\\b(Identifier|ResourceLocation)\\.parse\\(" to "new net.minecraft.resources.ResourceLocation(",
 		"net\\.minecraft\\.nbt\\.NbtIo\\.read\\(dis,\\s*net\\.minecraft\\.nbt\\.NbtAccounter\\.unlimitedHeap\\(\\)\\)" to "net.minecraft.nbt.NbtIo.read(dis)",
+		"\\bGenericMessageScreen\\b" to "GenericDirtMessageScreen",
+		"\\.hasRenderedAllSections\\(\\)" to ".hasRenderedAllChunks()",
+		"\\b(minecraft|mc)\\.disconnect\\(" to "$1.clearLevel(",
+		"\\bMath\\.clamp\\(" to "net.minecraft.util.Mth.clamp(",
 	)
 
 	for ((renamedIn, renames) in listOf(
@@ -117,4 +122,16 @@ stonecutter parameters {
 			}
 		}
 	}
+
+	val forgePackages = listOf(
+		"\\bnet\\.neoforged\\.fml\\." to "net.minecraftforge.fml.",
+		"\\bnet\\.neoforged\\.neoforge\\.client\\." to "net.minecraftforge.client.",
+	)
+	for ((pattern, forge) in forgePackages) {
+		replacements.regex(loader == "forge") {
+			replace(pattern, forge, "(?!)", "never")
+		}
+	}
 }
+
+if (gradle.startParameter.taskNames.any { "active project" in it }) evaluationDependsOnChildren()
