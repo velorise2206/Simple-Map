@@ -794,11 +794,17 @@ public class MinimapRenderer {
             net.minecraft.world.item.ItemStack iconStack =
                     MapRenderer.getInstance().resolveWaypointIconStack(wp);
 
-            guiGraphics.pose().pushMatrix();
-            guiGraphics.pose().translate((float)(iconX), (float)(iconZ));
-            guiGraphics.pose().scale((float)(iconScale), (float)(iconScale));
-            guiGraphics.fakeItem(iconStack, -8, -8);
-            guiGraphics.pose().popMatrix();
+            float drawX = iconX - 8.0f * iconScale;
+            float drawY = iconZ - 8.0f * iconScale;
+            if (Math.abs(iconScale - 1.0f) < 0.01f) {
+                guiGraphics.fakeItem(iconStack, Math.round(drawX), Math.round(drawY));
+            } else {
+                guiGraphics.pose().pushMatrix();
+                guiGraphics.pose().translate((float)(drawX), (float)(drawY));
+                guiGraphics.pose().scale((float)(iconScale), (float)(iconScale));
+                guiGraphics.fakeItem(iconStack, 0, 0);
+                guiGraphics.pose().popMatrix();
+            }
         }
     }
 
@@ -1434,14 +1440,20 @@ public class MinimapRenderer {
     private void drawHudWaypointIcon(GuiGraphicsExtractor guiGraphics,
             com.velorise.simplemap.client.waypoint.PinNavigation.WaypointManager.Waypoint wp,
             float screenX, float screenY, float iconScale) {
-        guiGraphics.pose().pushMatrix();
-        guiGraphics.pose().translate(screenX, screenY);
-        guiGraphics.pose().scale(iconScale, iconScale);
         // Always use MapRenderer.resolveWaypointIconStack so death points (red X) and custom
         // item icons render identically to the minimap and fullscreen map.
         net.minecraft.world.item.ItemStack iconStack = MapRenderer.getInstance().resolveWaypointIconStack(wp);
-        guiGraphics.fakeItem(iconStack, -8, -8);
-        guiGraphics.pose().popMatrix();
+        float drawX = screenX - 8.0f * iconScale;
+        float drawY = screenY - 8.0f * iconScale;
+        if (Math.abs(iconScale - 1.0f) < 0.01f) {
+            guiGraphics.fakeItem(iconStack, Math.round(drawX), Math.round(drawY));
+        } else {
+            guiGraphics.pose().pushMatrix();
+            guiGraphics.pose().translate((float)(drawX), (float)(drawY));
+            guiGraphics.pose().scale((float)(iconScale), (float)(iconScale));
+            guiGraphics.fakeItem(iconStack, 0, 0);
+            guiGraphics.pose().popMatrix();
+        }
     }
 
     public static final class MinimapService {

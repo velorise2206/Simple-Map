@@ -293,6 +293,8 @@ public class MapRenderer {
                         activePlan.plan().pendingRegions(), scale,
                         caveMode, fullCaveView, caveLayerY, anchorX, anchorZ);
             }
+            //? if >=1.21.11
+            guiGraphics.nextStratum();
             drawMapOverlays(guiGraphics, mc, poseStack,
                     centerX - halfW, centerX + halfW,
                     centerZ - halfH, centerZ + halfH,
@@ -943,11 +945,20 @@ public class MapRenderer {
             java.util.List<WaypointManager.Waypoint> waypoints = WaypointManager.getInstance()
                     .getWaypointsForDimension(
                             MapManager.getInstance().getCurrentDimensionResourceId());
-            for (WaypointManager.Waypoint wp : waypoints) {
-                double hoverRadius = waypointHitRadiusWorld(wp, scale);
-                boolean isHovered = Math.abs(mouseWorldX - wp.x) <= hoverRadius
-                        && Math.abs(mouseWorldZ - wp.z) <= hoverRadius;
-                drawWaypointMarker(guiGraphics, wp, scale, false, isHovered, anchorX, anchorZ);
+            if (!waypoints.isEmpty()) {
+                //? if >=1.21.11
+                guiGraphics.nextStratum();
+                double cullMargin = 24.0 / Math.max(0.0001, Math.abs(scale));
+                for (WaypointManager.Waypoint wp : waypoints) {
+                    if (wp.x < minX - cullMargin || wp.x > maxX + cullMargin
+                            || wp.z < minZ - cullMargin || wp.z > maxZ + cullMargin) {
+                        continue;
+                    }
+                    double hoverRadius = waypointHitRadiusWorld(wp, scale);
+                    boolean isHovered = Math.abs(mouseWorldX - wp.x) <= hoverRadius
+                            && Math.abs(mouseWorldZ - wp.z) <= hoverRadius;
+                    drawWaypointMarker(guiGraphics, wp, scale, false, isHovered, anchorX, anchorZ);
+                }
             }
         }
 
@@ -3700,36 +3711,44 @@ public class MapRenderer {
         Minecraft mc = Minecraft.getInstance();
         //? if >=1.21.11 {
         Matrix3x2fStack poseStack = guiGraphics.pose();
-        poseStack.pushMatrix();
-
-        // Translate to the waypoint's position in world space
-        poseStack.translate((float)(wp.x - anchorX), (float)(wp.z - anchorZ));
-
-        // Item icons are screen overlays anchored in world space. Compensating the
-        // camera zoom keeps a 0.48x fullscreen icon visible instead of shrinking it
-        // to less than one pixel; wp.scale remains an immediately visible choice.
-        float safeMapScale = Math.max(0.0001f, Math.abs(mapScale));
+        float localX = (float) (wp.x - anchorX);
+        float localZ = (float) (wp.z - anchorZ);
+        float screenX = poseStack.m00() * localX + poseStack.m10() * localZ + poseStack.m20();
+        float screenY = poseStack.m01() * localX + poseStack.m11() * localZ + poseStack.m21();
         // The global setting is historically 1..10 with 5 as its visual 1.0x.
-        float markerScale = (0.20f * MapConfig.waypointScale * wp.scale)
-                / safeMapScale;
-        poseStack.scale((float)(markerScale), (float)(markerScale));
+        float iconScale = Math.max(0.1f, 0.20f * MapConfig.waypointScale * wp.scale);
+        float drawX = screenX - 8.0f * iconScale;
+        float drawY = screenY - 8.0f * iconScale;
 
+        // Render in clean screen space with non-negative item coordinates so
+        // 26.x GuiItemRenderState bounds/culling never drop scaled world-space items.
+        poseStack.pushMatrix();
+        poseStack.identity();
         net.minecraft.world.item.ItemStack iconStack = resolveWaypointIconStack(wp);
-        // Draw item centered (ItemStack is 16x16px, so we offset by -8).
-        guiGraphics.fakeItem(iconStack, -8, -8);
+        if (Math.abs(iconScale - 1.0f) < 0.01f) {
+            guiGraphics.fakeItem(iconStack, Math.round(drawX), Math.round(drawY));
+        } else {
+            poseStack.translate(drawX, drawY);
+            poseStack.scale(iconScale, iconScale);
+            guiGraphics.fakeItem(iconStack, 0, 0);
+        }
+        poseStack.popMatrix();
 
         // Draw name text above the icon ONLY if it is not the minimap and it is hovered
         if (!isMinimap && isHovered) {
-            poseStack.scale((float)(0.8f), (float)(0.8f));
+            poseStack.pushMatrix();
+            poseStack.identity();
+            poseStack.translate(screenX, screenY);
+            float labelScale = iconScale * 0.8f;
+            poseStack.scale(labelScale, labelScale);
             int textWidth = mc.font.width(wp.name);
             int textX = -textWidth / 2;
             int textY = -16;
 
             guiGraphics.fill(textX - 2, textY - 2, textX + textWidth + 2, textY + 9, 0x88000000);
             guiGraphics.text(mc.font, wp.name, textX, textY, 0xFFFFFFFF, false);
+            poseStack.popMatrix();
         }
-
-        poseStack.popMatrix();
         //?} else {
         /*PoseStack poseStack = guiGraphics.pose();
         poseStack.pushPose();
