@@ -1017,16 +1017,16 @@ public class MapScreen extends Screen {
             int bh = Math.max(1, Math.round(sy1 - sy0));
             guiGraphics.pose().pushMatrix();
             guiGraphics.pose().translate(sx0, sy0);
-            guiGraphics.fill(0, 0, bw, 1, 0xCC40C4FF);
-            guiGraphics.fill(0, 0, 1, bh, 0xCC40C4FF);
+            guiGraphics.fill(0, 0, bw + 1, 1, 0xCC40C4FF);
+            guiGraphics.fill(0, 0, 1, bh + 1, 0xCC40C4FF);
             guiGraphics.pose().popMatrix();
             guiGraphics.pose().pushMatrix();
-            guiGraphics.pose().translate(sx0, sy1 - 1.0f);
-            guiGraphics.fill(0, 0, bw, 1, 0xCC40C4FF);
+            guiGraphics.pose().translate(sx0, sy1);
+            guiGraphics.fill(0, 0, bw + 1, 1, 0xCC40C4FF);
             guiGraphics.pose().popMatrix();
             guiGraphics.pose().pushMatrix();
-            guiGraphics.pose().translate(sx1 - 1.0f, sy0);
-            guiGraphics.fill(0, 0, 1, bh, 0xCC40C4FF);
+            guiGraphics.pose().translate(sx1, sy0);
+            guiGraphics.fill(0, 0, 1, bh + 1, 0xCC40C4FF);
             guiGraphics.pose().popMatrix();
         } finally {
             guiGraphics.disableScissor();
