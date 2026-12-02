@@ -1059,11 +1059,10 @@ public static final class MapSurfaceDemandPolicy {
         int visible = Math.max(1, visiblePageCount);
         float safeScale = Float.isFinite(scale) && scale > 0.0f ? scale : 1.0f;
         float projectedChunkPixels = safeScale * MapPageLayout.SUBTILE_SIZE;
-        int cap = projectedChunkPixels >= 16.0f ? 48
-                : projectedChunkPixels >= 8.0f ? 32
-                : projectedChunkPixels >= 4.0f ? 16
-                : projectedChunkPixels >= 2.0f ? 8 : 4;
-        if (pressure) cap = Math.max(2, cap / 2);
+        int cap = projectedChunkPixels >= 8.0f ? 256
+                : projectedChunkPixels >= 4.0f ? 192
+                : projectedChunkPixels >= 2.0f ? 128 : 64;
+        if (pressure) cap = Math.max(24, cap / 2);
         return Math.min(visible, cap);
     }
 

@@ -94,8 +94,8 @@ public class MapTextureManager {
     /** Brief adaptive sweep after palette/profile changes. */
     private static final long STYLE_REFRESH_WINDOW_MS = 6_000L;
     /** Bounded ordered fullscreen window. Admission adapts to measured CPU pressure. */
-    private static final int FULLSCREEN_ACTIVE_WINDOW_MIN = 6;
-    private static final int FULLSCREEN_ACTIVE_WINDOW_MAX = 48;
+    private static final int FULLSCREEN_ACTIVE_WINDOW_MIN = 32;
+    private static final int FULLSCREEN_ACTIVE_WINDOW_MAX = 256;
     private static final int[] CAPTURE_WAKE_BATCH_SIZES = { 1, 2, 4 };
 
     private final Map<String, RegionTextureInfo> textureCache = new LinkedHashMap<>(16, 0.75f, true);
@@ -138,8 +138,8 @@ public class MapTextureManager {
      * Keep the minimap exempt, contract fullscreen work at the soft watermark and
      * stop all non-minimap captures at the hard watermark until publication drains.
      */
-    private static final int COMPLETED_PUBLICATION_SOFT_LIMIT = 48;
-    private static final int COMPLETED_PUBLICATION_HARD_LIMIT = 96;
+    private static final int COMPLETED_PUBLICATION_SOFT_LIMIT = 192;
+    private static final int COMPLETED_PUBLICATION_HARD_LIMIT = 384;
     private static final int FOCUSED_PAGE_WORK_BUDGET = 12;
     private final String[] completedPublicationScanBuffer =
             new String[COMPLETED_MAINTENANCE_SCAN_LIMIT];
@@ -881,8 +881,8 @@ public class MapTextureManager {
             long exactCapacity = (long) MapMemoryBudgetPolicy.surfaceLeafColumns()
                     * MapMemoryBudgetPolicy.surfaceLeafColumns();
             long safeWorkingSet = Math.max(64L, exactCapacity * 7L / 8L);
-            int slicesChecked = Math.min(8,
-                    Math.max(2, maxGlobalPageZ - minGlobalPageZ + 1));
+            int slicesChecked = Math.min(24,
+                    Math.max(4, maxGlobalPageZ - minGlobalPageZ + 1));
             for (int checked = 0; checked < slicesChecked; checked++) {
                 int sliceCount = planner.fillCurrentFullscreenSlice(
                         fullscreenSliceBuffer);
@@ -1185,8 +1185,11 @@ public class MapTextureManager {
     private int activeDemandCount(MapRequestLane lane, long nowMs) {
         int count = 0;
         synchronized (dirtyTextures) {
-            for (SurfacePageDemand demand : pageDemands.values()) {
-                if (demand.isLaneActive(lane, nowMs)) count++;
+            for (Map.Entry<String, SurfacePageDemand> entry : pageDemands.entrySet()) {
+                if (!entry.getValue().isLaneActive(lane, nowMs)) continue;
+                if (dirtyPages.contains(entry.getKey())) {
+                    count++;
+                }
             }
         }
         return count;
@@ -1542,9 +1545,8 @@ public class MapTextureManager {
             return Math.min(visiblePageCount, Math.max(zoomCap, FULLSCREEN_ACTIVE_WINDOW_MAX));
         }
         if (pressure) return Math.min(FULLSCREEN_ACTIVE_WINDOW_MIN, zoomCap);
-        int adaptive = MapWorkScheduler.cpuTotalCost() < 240
-                && MapWorkScheduler.cpuActiveCount() < 2
-                ? FULLSCREEN_ACTIVE_WINDOW_MAX : 16;
+        int adaptive = MapWorkScheduler.cpuTotalCost() < 640
+                ? FULLSCREEN_ACTIVE_WINDOW_MAX : 96;
         return Math.min(adaptive, zoomCap);
     }
 
