@@ -748,7 +748,9 @@ public class ChunkScanner {
     public void onForegroundFrame(Minecraft minecraft, boolean mapUnlocked) {
         long now = System.nanoTime();
         boolean supportedScreen = minecraft != null
-                && (minecraft.gui.screen() == null || minecraft.gui.screen() instanceof MapScreen);
+                && (minecraft.gui.screen() == null
+                        || minecraft.gui.screen() instanceof MapScreen
+                        || minecraft.gui.screen() instanceof com.velorise.simplemap.client.gui.MapConfigScreen);
         if (minecraft == null || minecraft.level == null || minecraft.player == null
                 || !mapUnlocked || !supportedScreen) {
             foregroundLastFrameNanos = now;

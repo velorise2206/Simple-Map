@@ -32,6 +32,7 @@ import com.velorise.simplemap.client.MapWorkScheduler.MapProcessor;
 import com.velorise.simplemap.client.waypoint.PinNavigation.WaypointManager;
 import com.velorise.simplemap.client.waypoint.PinNavigation.WaypointManager.Waypoint;
 import com.velorise.simplemap.client.MapDebugRecorder.ExactPageState;
+import com.velorise.simplemap.client.MapViewportCoordinator;
 import com.velorise.simplemap.client.MapViewportCoordinator.MapSurfaceDemandPolicy;
 import com.velorise.simplemap.client.cave.*;
 import com.velorise.simplemap.client.renderer.*;
@@ -153,6 +154,7 @@ public MapConfigScreen(Screen parent) {
 
 @Override
 protected void init() {
+    MapViewportCoordinator.getInstance().closeFullscreen();
     if (!(parent instanceof MapScreen)) {
         // Global/server config screen opened from the Mods list.
         int btnWidth = 176;
@@ -1240,10 +1242,6 @@ private Component getCursorBlockMessage() {
 private void refreshLoadedMapData() {
     MapConfig.save();
     MapManager.getInstance().reloadAllRegions();
-    if (this.minecraft == null || this.minecraft.player == null) return;
-    ChunkScanner.getInstance().requestRefresh(this.minecraft);
-    MapTextureManager.getInstance().invalidateStyle();
-    CaveTextureManager.getInstance().invalidateStyle();
 }
 
 private boolean isRemoteServerSession() {
@@ -1343,6 +1341,18 @@ public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int
 
     // 1. Render Minimap
     if (MapConfig.minimapEnabled) {
+        if (this.minecraft != null && this.minecraft.player != null) {
+            double dimScale = MapManager.getInstance().getCrossDimensionCoordinateScale();
+            double previewX = net.minecraft.util.Mth.lerp(partialTick, this.minecraft.player.xo,
+                    this.minecraft.player.getX()) * dimScale;
+            double previewZ = net.minecraft.util.Mth.lerp(partialTick, this.minecraft.player.zo,
+                    this.minecraft.player.getZ()) * dimScale;
+            double demandFactor = MinimapFramebufferRenderer.demandCoverageFactor(MapConfig.minimapRotate);
+            double demandHalf = (size * 0.5 / Math.max(0.0001f, MapConfig.minimapZoom)) * demandFactor;
+            MapViewportCoordinator.getInstance().submitMinimap(
+                    previewX - demandHalf, previewX + demandHalf,
+                    previewZ - demandHalf, previewZ + demandHalf, MapConfig.minimapZoom);
+        }
         int borderColor = isHovered || isDraggingMinimap || selectedMinimap
                 ? 0xFF00C8FF : MapConfig.minimapRingColor;
         float cx = x + size / 2.0f;
