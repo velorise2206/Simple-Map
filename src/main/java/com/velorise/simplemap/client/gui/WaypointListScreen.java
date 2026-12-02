@@ -62,7 +62,7 @@ public class WaypointListScreen extends Screen {
 private static final String DIM_OVERWORLD = "minecraft:overworld";
 private static final String DIM_NETHER = "minecraft:the_nether";
 private static final String DIM_END = "minecraft:the_end";
-private static final int ROW_HEIGHT = 38;
+private static final int ROW_HEIGHT = 48;
 
 private final Screen parent;
 private final String previousViewDimension;
@@ -148,7 +148,7 @@ protected void init() {
     int searchW = Math.max(60, fieldWidth - groupBtnW - 4);
     searchBox = new EditBox(font, leftX, panelTop + 40, searchW, 16,
             Component.translatable("gui.simplemap.search_waypoints"));
-    searchBox.setHint(Component.literal("Search name, group, coords..."));
+    searchBox.setHint(Component.literal(font.plainSubstrByWidth("Search name, group, coords...", Math.max(20, searchBox.getInnerWidth() - 4))));
     searchBox.setResponder(value -> refreshWaypoints());
     addRenderableWidget(searchBox);
 
@@ -616,22 +616,27 @@ public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int
     double mouseWorldX = previewCenterX + (mouseX - frameCenterX) / backgroundScale;
     double mouseWorldZ = previewCenterZ + (mouseY - frameCenterY) / backgroundScale;
 
+    int innerX = mapX + 1;
+    int innerY = mapY + 1;
+    int innerW = Math.max(20, mapW - 2);
+    int innerH = Math.max(20, mapH - 2);
+
     guiGraphics.fill(0, 0, width, height, 0xCC0A0C10);
-    guiGraphics.fill(mapX, mapY, mapX + mapW, mapY + mapH, 0xFF0D0D0D);
+    guiGraphics.fill(innerX, innerY, innerX + innerW, innerY + innerH, 0xFF0D0D0D);
     //? if >=1.21.11 {
     guiGraphics.nextStratum();
     //?}
 
     // Keep fullscreen viewport demand scoped strictly to the right-hand map frame
-    double demandHalfW = (mapW * 0.5 + 64.0) / backgroundScale;
-    double demandHalfH = (mapH * 0.5 + 64.0) / backgroundScale;
+    double demandHalfW = (innerW * 0.5 + 64.0) / backgroundScale;
+    double demandHalfH = (innerH * 0.5 + 64.0) / backgroundScale;
     MapViewportCoordinator.getInstance().submitFullscreen(
             previewCenterX - demandHalfW, previewCenterX + demandHalfW,
             previewCenterZ - demandHalfH, previewCenterZ + demandHalfH,
             backgroundScale, previewCenterX, previewCenterZ, draggingMap);
 
     // 1. Render live map clipped strictly inside the right-hand framed viewport
-    MapRenderer.getInstance().drawMap(guiGraphics, mapX, mapY, mapW, mapH,
+    MapRenderer.getInstance().drawMap(guiGraphics, innerX, innerY, innerW, innerH,
             previewCenterX, previewCenterZ, backgroundScale,
             MapManager.getInstance().isViewingLiveDimension(), false, false,
             mouseWorldX, mouseWorldZ, partialTick, false);
@@ -647,13 +652,13 @@ public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int
     if (focusedWaypoint != null) {
         int markerScreenX = (int) Math.round(frameCenterX + (focusedWaypoint.x - previewCenterX) * backgroundScale);
         int markerScreenY = (int) Math.round(frameCenterY + (focusedWaypoint.z - previewCenterZ) * backgroundScale);
-        guiGraphics.enableScissor(mapX, mapY, mapX + mapW, mapY + mapH);
+        guiGraphics.enableScissor(innerX, innerY, innerX + innerW, innerY + innerH);
         guiGraphics.outline(markerScreenX - 11, markerScreenY - 11, 22, 22, 0xD000E5FF);
         guiGraphics.outline(markerScreenX - 12, markerScreenY - 12, 24, 24, 0x5500E5FF);
         guiGraphics.disableScissor();
     }
-    // Framed border around the right-hand map viewport
-    guiGraphics.outline(mapX - 1, mapY - 1, mapW + 2, mapH + 2, 0x984A5462);
+    // Pixel-aligned framed border matching the left panel (panelTop..panelTop+panelHeight)
+    guiGraphics.outline(mapX, mapY, mapW, mapH, 0x984A5462);
 
     // 3. Subtle interaction hint at the top inside the right-hand map frame
     String mapHint = "Click row: focus · Drag map: pan · Scroll: zoom · Right-click map: +waypoint";
@@ -722,9 +727,9 @@ public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int
         String coordinates = String.format(Locale.ROOT, "%d, %s, %d",
                 (int) Math.floor(waypoint.x), yText, (int) Math.floor(waypoint.z));
         RowActions actions = rowActions(rowY);
-        int maxCoordW = Math.max(30, actions.pinX - (left + 27) - 3);
+        int maxCoordW = Math.max(40, listW - 34);
         String trimmedCoords = font.plainSubstrByWidth(coordinates, maxCoordW);
-        guiGraphics.text(font, trimmedCoords, left + 27, rowY + 22,
+        guiGraphics.text(font, trimmedCoords, left + 27, rowY + 16,
                 0xFFA8B2BD, false);
 
         boolean tracked = isTracked(waypoint);
@@ -1010,7 +1015,8 @@ public static class AddWaypointScreen extends Screen {
                 Component.translatable("gui.simplemap.waypoint_group.hint"));
         groupInput.setMaxLength(32);
         groupInput.setValue("Default".equals(draftGroup) ? "" : draftGroup);
-        groupInput.setHint(Component.translatable("gui.simplemap.waypoint_group.hint"));
+        String rawGroupHint = Component.translatable("gui.simplemap.waypoint_group.hint").getString();
+        groupInput.setHint(Component.literal(font.plainSubstrByWidth(rawGroupHint, Math.max(20, groupInput.getInnerWidth() - 4))));
         addRenderableWidget(groupInput);
 
         int coordinateY = top + 28;
@@ -1389,10 +1395,31 @@ public static class AddWaypointScreen extends Screen {
                 && mouseY >= panelTop && mouseY <= panelTop + panelHeight;
     }
 
+    private int mapFrameX() {
+        return panelLeft + panelWidth + 8;
+    }
+
+    private int mapFrameY() {
+        return panelTop;
+    }
+
+    private int mapFrameWidth() {
+        return Math.max(40, this.width - mapFrameX() - 8);
+    }
+
+    private int mapFrameHeight() {
+        return Math.max(40, panelHeight);
+    }
+
+    private boolean isInsideMapFrame(double mouseX, double mouseY) {
+        int mx = mapFrameX();
+        int my = mapFrameY();
+        return mouseX >= mx && mouseX <= mx + mapFrameWidth()
+                && mouseY >= my && mouseY <= my + mapFrameHeight();
+    }
+
     private double getMapAreaCenterX() {
-        int rightAreaLeft = panelLeft + panelWidth;
-        int rightAreaWidth = Math.max(40, this.width - rightAreaLeft);
-        return rightAreaLeft + rightAreaWidth * 0.5;
+        return mapFrameX() + mapFrameWidth() * 0.5;
     }
 
     @Override
@@ -1404,21 +1431,18 @@ public static class AddWaypointScreen extends Screen {
     /*public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (super.mouseClicked(mouseX, mouseY, button)) return true;*/
     //?}
-        if (!isInsidePanel(mouseX, mouseY)) {
+        if (!isInsidePanel(mouseX, mouseY) && isInsideMapFrame(mouseX, mouseY)) {
             if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
                 draggingMap = true;
                 dragStartX = mouseX;
                 dragStartY = mouseY;
                 return true;
             } else if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT) {
-                double anchorScreenX = getMapAreaCenterX();
-                double anchorScreenY = this.height * 0.5;
-                double mapCenterX = (draftX + mapPanOffsetX)
-                        - (anchorScreenX - this.width * 0.5) / previewScale;
-                double mapCenterZ = (draftZ + mapPanOffsetZ)
-                        - (anchorScreenY - this.height * 0.5) / previewScale;
-                draftX = Math.floor(mapCenterX + (mouseX - this.width * 0.5) / previewScale) + 0.5;
-                draftZ = Math.floor(mapCenterZ + (mouseY - this.height * 0.5) / previewScale) + 0.5;
+                float backgroundScale = Math.max(0.0625f, previewScale);
+                double frameCenterX = mapFrameX() + mapFrameWidth() * 0.5;
+                double frameCenterY = mapFrameY() + mapFrameHeight() * 0.5;
+                draftX = Math.floor((draftX + mapPanOffsetX) + (mouseX - frameCenterX) / backgroundScale) + 0.5;
+                draftZ = Math.floor((draftZ + mapPanOffsetZ) + (mouseY - frameCenterY) / backgroundScale) + 0.5;
                 mapPanOffsetX = 0.0;
                 mapPanOffsetZ = 0.0;
                 updateCoordinateInputs();
@@ -1457,15 +1481,12 @@ public static class AddWaypointScreen extends Screen {
         if (draggingMap && button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
             draggingMap = false;
             if (Math.hypot(mouseX - dragStartX, mouseY - dragStartY) < 4.0
-                    && !isInsidePanel(mouseX, mouseY)) {
-                double anchorScreenX = getMapAreaCenterX();
-                double anchorScreenY = this.height * 0.5;
-                double mapCenterX = (draftX + mapPanOffsetX)
-                        - (anchorScreenX - this.width * 0.5) / previewScale;
-                double mapCenterZ = (draftZ + mapPanOffsetZ)
-                        - (anchorScreenY - this.height * 0.5) / previewScale;
-                draftX = Math.floor(mapCenterX + (mouseX - this.width * 0.5) / previewScale) + 0.5;
-                draftZ = Math.floor(mapCenterZ + (mouseY - this.height * 0.5) / previewScale) + 0.5;
+                    && isInsideMapFrame(mouseX, mouseY)) {
+                float backgroundScale = Math.max(0.0625f, previewScale);
+                double frameCenterX = mapFrameX() + mapFrameWidth() * 0.5;
+                double frameCenterY = mapFrameY() + mapFrameHeight() * 0.5;
+                draftX = Math.floor((draftX + mapPanOffsetX) + (mouseX - frameCenterX) / backgroundScale) + 0.5;
+                draftZ = Math.floor((draftZ + mapPanOffsetZ) + (mouseY - frameCenterY) / backgroundScale) + 0.5;
                 mapPanOffsetX = 0.0;
                 mapPanOffsetZ = 0.0;
                 updateCoordinateInputs();
@@ -1482,7 +1503,7 @@ public static class AddWaypointScreen extends Screen {
     @Override
     //? if >=1.21.1 {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (!isInsidePanel(mouseX, mouseY)) {
+        if (isInsideMapFrame(mouseX, mouseY)) {
             previewScale = Math.max(0.0625f,
                     Math.min(8.0f, previewScale + (float) scrollY * 0.15f * previewScale));
             return true;
@@ -1496,7 +1517,7 @@ public static class AddWaypointScreen extends Screen {
     }
     //?} else {
     /*public boolean mouseScrolled(double mouseX, double mouseY, double scrollY) {
-        if (!isInsidePanel(mouseX, mouseY)) {
+        if (isInsideMapFrame(mouseX, mouseY)) {
             previewScale = Math.max(0.0625f,
                     Math.min(8.0f, previewScale + (float) scrollY * 0.15f * previewScale));
             return true;
@@ -1513,44 +1534,49 @@ public static class AddWaypointScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
         syncDraftQuietly();
         float backgroundScale = Math.max(0.0625f, previewScale);
-        double anchorScreenX = getMapAreaCenterX();
-        double anchorScreenY = height * 0.5;
-        double mapCenterX = (draftX + mapPanOffsetX)
-                - (anchorScreenX - width * 0.5) / backgroundScale;
-        double mapCenterZ = (draftZ + mapPanOffsetZ)
-                - (anchorScreenY - height * 0.5) / backgroundScale;
-        double mouseWorldX = mapCenterX
-                + (mouseX - width * 0.5) / backgroundScale;
-        double mouseWorldZ = mapCenterZ
-                + (mouseY - height * 0.5) / backgroundScale;
+        int mapX = mapFrameX();
+        int mapY = mapFrameY();
+        int mapW = mapFrameWidth();
+        int mapH = mapFrameHeight();
+        int innerX = mapX + 1;
+        int innerY = mapY + 1;
+        int innerW = Math.max(20, mapW - 2);
+        int innerH = Math.max(20, mapH - 2);
+        double frameCenterX = mapX + mapW * 0.5;
+        double frameCenterY = mapY + mapH * 0.5;
+        double viewCenterX = draftX + mapPanOffsetX;
+        double viewCenterZ = draftZ + mapPanOffsetZ;
+        double mouseWorldX = viewCenterX + (mouseX - frameCenterX) / backgroundScale;
+        double mouseWorldZ = viewCenterZ + (mouseY - frameCenterY) / backgroundScale;
 
-        // Render full, unobstructed live map + existing waypoints in the background
-        // without any full-screen dark veil so terrain and markers stay crystal clear.
-        double demandHalfW = (width * 0.5 + 64.0) / backgroundScale;
-        double demandHalfH = (height * 0.5 + 64.0) / backgroundScale;
+        double demandHalfW = (innerW * 0.5 + 64.0) / backgroundScale;
+        double demandHalfH = (innerH * 0.5 + 64.0) / backgroundScale;
         MapViewportCoordinator.getInstance().submitFullscreen(
-                mapCenterX - demandHalfW, mapCenterX + demandHalfW,
-                mapCenterZ - demandHalfH, mapCenterZ + demandHalfH,
-                backgroundScale, draftX + mapPanOffsetX, draftZ + mapPanOffsetZ, draggingMap);
+                viewCenterX - demandHalfW, viewCenterX + demandHalfW,
+                viewCenterZ - demandHalfH, viewCenterZ + demandHalfH,
+                backgroundScale, viewCenterX, viewCenterZ, draggingMap);
 
+        guiGraphics.fill(0, 0, width, height, 0xCC0A0C10);
+        guiGraphics.fill(innerX, innerY, innerX + innerW, innerY + innerH, 0xFF0D0D0D);
         //? if >=1.21.11 {
-        guiGraphics.fill(0, 0, width, height, 0xFF0D0D0D);
         guiGraphics.nextStratum();
         //?}
-        MapRenderer.getInstance().drawMap(guiGraphics, 0, 0, width, height,
-                mapCenterX, mapCenterZ, backgroundScale,
+        MapRenderer.getInstance().drawMap(guiGraphics, innerX, innerY, innerW, innerH,
+                viewCenterX, viewCenterZ, backgroundScale,
                 MapManager.getInstance().isViewingLiveDimension(), false, false,
                 mouseWorldX, mouseWorldZ, partialTick, false);
         //? if >=1.21.11
         guiGraphics.nextStratum();
 
-        // Draw the live target waypoint marker at its exact world position on the map
-        int markerScreenX = (int) Math.round(width * 0.5 + (draftX - mapCenterX) * backgroundScale);
-        int markerScreenY = (int) Math.round(height * 0.5 + (draftZ - mapCenterZ) * backgroundScale);
+        // Draw the live target waypoint marker clipped strictly inside the right-hand map frame
+        int markerScreenX = (int) Math.round(frameCenterX + (draftX - viewCenterX) * backgroundScale);
+        int markerScreenY = (int) Math.round(frameCenterY + (draftZ - viewCenterZ) * backgroundScale);
+        guiGraphics.enableScissor(innerX, innerY, innerX + innerW, innerY + innerH);
         guiGraphics.outline(markerScreenX - 10, markerScreenY - 10, 20, 20, 0xB000E5FF);
         renderScaledItem(guiGraphics, selectedIconItem,
-                markerScreenX, markerScreenY,
-                0.20f * MapConfig.waypointScale * waypointScale);
+                markerScreenX, markerScreenY, Math.max(0.75f, Math.min(2.0f, waypointScale)));
+        guiGraphics.disableScissor();
+        guiGraphics.outline(mapX, mapY, mapW, mapH, 0x984A5462);
         String liveName = (draftName == null || draftName.isBlank()) ? defaultName() : draftName;
         String mapPreview = liveName + " [" + Math.round(draftX) + ", " + Math.round(draftZ) + "]";
         int labelW = font.width(mapPreview);
@@ -1562,7 +1588,7 @@ public static class AddWaypointScreen extends Screen {
         // Subtle map interaction hint at top of the open map area
         String mapHint = Component.translatable("gui.simplemap.waypoint.map_hint").getString();
         int hintW = font.width(mapHint);
-        int hintX = (int) Math.round(anchorScreenX) - hintW / 2;
+        int hintX = (int) Math.round(frameCenterX) - hintW / 2;
         guiGraphics.fill(hintX - 5, 6, hintX + hintW + 5, 19, 0x680C0E12);
         guiGraphics.text(font, mapHint, hintX, 9, 0xFFD0D8E0, false);
 
