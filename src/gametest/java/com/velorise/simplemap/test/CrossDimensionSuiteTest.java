@@ -17,7 +17,10 @@ final class CrossDimensionSuiteTest {
 		h.closeScreen();
 
 		// 1. Visit Nether
-		h.runCommand(sp, "execute in minecraft:the_nether run tp @s 0 70 0");
+		h.runCommand(sp, "execute in minecraft:the_nether run tp @p 0 70 0");
+		h.ctx().waitFor(mc -> mc.level != null && "minecraft:the_nether".equals(mc.level.dimension().identifier().toString()), 200);
+		String netherDim = h.ctx().computeOnClient(mc -> mc.level != null ? mc.level.dimension().identifier().toString() : "null");
+		TestHarness.check("minecraft:the_nether".equals(netherDim), "Failed to teleport to Nether, still in " + netherDim);
 		TestHarness.waitForChunks(h, sp, 400);
 		h.ctx().waitTicks(30);
 
@@ -50,7 +53,10 @@ final class CrossDimensionSuiteTest {
 		h.closeScreen();
 
 		// 2. Visit The End
-		h.runCommand(sp, "execute in minecraft:the_end run tp @s 0 70 0");
+		h.runCommand(sp, "execute in minecraft:the_end run tp @p 0 70 0");
+		h.ctx().waitFor(mc -> mc.level != null && "minecraft:the_end".equals(mc.level.dimension().identifier().toString()), 200);
+		String endDim = h.ctx().computeOnClient(mc -> mc.level != null ? mc.level.dimension().identifier().toString() : "null");
+		TestHarness.check("minecraft:the_end".equals(endDim), "Failed to teleport to The End, still in " + endDim);
 		TestHarness.waitForChunks(h, sp, 400);
 		h.ctx().waitTicks(30);
 
@@ -60,7 +66,10 @@ final class CrossDimensionSuiteTest {
 		h.closeScreen();
 
 		// 3. Return to Overworld and test cross-dimension preview override
-		h.runCommand(sp, "execute in minecraft:overworld run tp @s 0 80 0");
+		h.runCommand(sp, "execute in minecraft:overworld run tp @p 0 80 0");
+		h.ctx().waitFor(mc -> mc.level != null && "minecraft:overworld".equals(mc.level.dimension().identifier().toString()), 200);
+		String owDim = h.ctx().computeOnClient(mc -> mc.level != null ? mc.level.dimension().identifier().toString() : "null");
+		TestHarness.check("minecraft:overworld".equals(owDim), "Failed to return to Overworld, still in " + owDim);
 		TestHarness.waitForChunks(h, sp, 400);
 		h.ctx().waitTicks(25);
 

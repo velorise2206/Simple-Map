@@ -134,14 +134,32 @@ protected void init() {
         Component.translatable("gui.simplemap.waypoint_tab.modded").getString()
     };
     int tabGap = 2;
-    int tabWidth = Math.max(28, (fieldWidth - tabGap * (tabs.length - 1)) / tabs.length);
+    int availTabW = Math.max(tabs.length * 24, fieldWidth - tabGap * (tabs.length - 1));
+    int[] minW = new int[tabs.length];
+    int totalMin = 0;
+    for (int i = 0; i < tabs.length; i++) {
+        minW[i] = Math.max(24, font.width(tabs[i]) + 10);
+        totalMin += minW[i];
+    }
+    int[] tabWidths = new int[tabs.length];
+    int usedW = 0;
+    int widestIdx = 0;
+    for (int i = 0; i < tabs.length; i++) {
+        tabWidths[i] = Math.max(22, Math.round((float) minW[i] * availTabW / Math.max(1, totalMin)));
+        usedW += tabWidths[i];
+        if (minW[i] > minW[widestIdx]) widestIdx = i;
+    }
+    tabWidths[widestIdx] += (availTabW - usedW);
     int tabY = panelTop + 21;
+    int cursorX = leftX;
     for (int index = 0; index < tabs.length; index++) {
         final int tab = index;
+        int w = tabWidths[index];
         Button button = Button.builder(Component.literal(tabs[index]), b -> setTab(tab))
-                .bounds(leftX + index * (tabWidth + tabGap), tabY, tabWidth, 16).build();
+                .bounds(cursorX, tabY, w, 16).build();
         tabButtons.add(button);
         addRenderableWidget(button);
+        cursorX += w + tabGap;
     }
 
     int groupBtnW = Math.min(104, Math.max(76, fieldWidth / 3));

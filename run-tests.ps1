@@ -34,15 +34,22 @@ if ($jdk25) {
 
 if ($Targets.Count -eq 1 -and $Targets[0] -eq "all") {
     $Targets = @("26.3-neoforge", "1.21.11-neoforge", "1.21.1-neoforge", "26.3", "1.21.11", "1.21.1")
+} elseif ($Targets.Count -eq 1 -and $Targets[0] -eq "full12") {
+    $Targets = @(
+        "26.3-neoforge", "26.2-neoforge", "26.1-neoforge", "1.21.11-neoforge", "1.21.1-neoforge",
+        "26.3", "26.2", "26.1", "1.21.11", "1.21.1", "1.20.1", "1.20.1-forge"
+    )
 }
 
-$stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $reportDir = Join-Path $root "test-reports"
-$stageDir = Join-Path $reportDir "stage-$stamp"
-New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+New-Item -ItemType Directory -Force -Path $reportDir | Out-Null
+
+# Clean old zips & staging dirs so test-reports/ only has fresh zips from this run
+Get-ChildItem -Path $reportDir -Filter "*.zip" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+Get-ChildItem -Path $reportDir -Directory -Filter "stage-*" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 
 $env:SIMPLEMAP_TESTS = $Suites
-$overallLines = @("Velorise Simple Map Automated Test Report ($stamp)", "Suites: $Suites", "")
+$createdZips = @()
 
 foreach ($t in $Targets) {
     Write-Host ""
@@ -50,60 +57,72 @@ foreach ($t in $Targets) {
     Write-Host " Running Client GameTest: :${t}:runClientGameTest" -ForegroundColor Cyan
     Write-Host "============================================================" -ForegroundColor Cyan
 
+    # Clean stale test logs/screenshots in clientGameTest runDir BEFORE running (never touches versions\$t\run)
+    $testRunDir = Join-Path $root "versions\$t\build\run\clientGameTest"
+    if (Test-Path $testRunDir) {
+        foreach ($sub in @("simplemap-debug", "screenshots\simplemap-tests", "logs\latest.log", "simplemap-test-summary.txt", "gameshim-result.txt")) {
+            $p = Join-Path $testRunDir $sub
+            if (Test-Path $p) { Remove-Item $p -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+    }
+
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     & "$root\gradlew.bat" ":${t}:runClientGameTest" "--no-daemon" "-Dsimplemap.debug=true" "-Dsimplemap.tests=$Suites"
     $rc = $LASTEXITCODE
     $sw.Stop()
 
     $status = if ($rc -eq 0) { "PASS" } else { "FAIL (exit $rc)" }
-    $overallLines += "[$status] $t ($([math]::Round($sw.Elapsed.TotalSeconds, 1))s)"
+    $elapsedSec = [math]::Round($sw.Elapsed.TotalSeconds, 1)
 
-    # Locate the run directory (Fabric Loom vs ModDevGradle)
-    $candidates = @(
-        (Join-Path $root "versions\$t\build\run\clientGameTest"),
-        (Join-Path $root "versions\$t\build\run\client"),
-        (Join-Path $root "versions\$t\run")
-    )
-    $runDir = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+    $stageDir = Join-Path $reportDir "stage-$t"
+    New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+    $dst = Join-Path $stageDir $t
+    New-Item -ItemType Directory -Force -Path $dst | Out-Null
 
-    if ($runDir) {
-        $dst = Join-Path $stageDir $t
-        New-Item -ItemType Directory -Force -Path $dst | Out-Null
+    @(
+        "Velorise Simple Map Automated Test Report ($t)"
+        "Suites: $Suites"
+        "Result: [$status] $t (${elapsedSec}s)"
+    ) -join "`r`n" | Set-Content (Join-Path $stageDir "REPORT_INDEX.txt") -Encoding UTF8
 
+    if (Test-Path $testRunDir) {
         foreach ($f in @("simplemap-test-summary.txt", "gameshim-result.txt")) {
-            $fp = Join-Path $runDir $f
+            $fp = Join-Path $testRunDir $f
             if (Test-Path $fp) { Copy-Item $fp (Join-Path $dst $f) -Force }
         }
 
-        $shotSrc = Join-Path $runDir "screenshots\simplemap-tests"
+        $shotSrc = Join-Path $testRunDir "screenshots\simplemap-tests"
         if (Test-Path $shotSrc) {
             Copy-Item $shotSrc (Join-Path $dst "screenshots") -Recurse -Force
         }
 
-        $logSrc = Join-Path $runDir "logs\latest.log"
+        $logSrc = Join-Path $testRunDir "logs\latest.log"
         if (Test-Path $logSrc) {
             New-Item -ItemType Directory -Force -Path (Join-Path $dst "logs") | Out-Null
             Copy-Item $logSrc (Join-Path $dst "logs\latest.log") -Force
         }
 
-        $dbgSrc = Join-Path $runDir "simplemap-debug"
+        $dbgSrc = Join-Path $testRunDir "simplemap-debug"
         if (Test-Path $dbgSrc) {
             Copy-Item $dbgSrc (Join-Path $dst "simplemap-debug") -Recurse -Force
         }
     } else {
-        $overallLines += "  (Warning: run directory not found for $t)"
+        Write-Host "  (Warning: test run directory not found: $testRunDir)" -ForegroundColor Yellow
     }
+
+    $zipPath = Join-Path $reportDir "simplemap-test-$t.zip"
+    if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+    Compress-Archive -Path "$stageDir\*" -DestinationPath $zipPath -Force
+    Remove-Item $stageDir -Recurse -Force
+    $createdZips += $zipPath
+    Write-Host "  Saved: $zipPath [$status]" -ForegroundColor Green
 }
-
-$overallLines -join "`r`n" | Set-Content (Join-Path $stageDir "REPORT_INDEX.txt") -Encoding UTF8
-
-$zipPath = Join-Path $reportDir "simplemap-test-report-$stamp.zip"
-if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
-Compress-Archive -Path "$stageDir\*" -DestinationPath $zipPath -Force
-Remove-Item $stageDir -Recurse -Force
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Green
-Write-Host " DONE! Report bundle saved to:" -ForegroundColor Green
-Write-Host "   $zipPath" -ForegroundColor Yellow
+Write-Host " DONE! Created $($createdZips.Count) clean zip(s) in $reportDir:" -ForegroundColor Green
+foreach ($z in $createdZips) {
+    $mb = [math]::Round((Get-Item $z).Length / 1MB, 2)
+    Write-Host "   $z ($mb MB)" -ForegroundColor Yellow
+}
 Write-Host "============================================================" -ForegroundColor Green
