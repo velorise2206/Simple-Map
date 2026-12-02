@@ -58,37 +58,19 @@ import java.util.Optional;
  */
 public final class CircularMinimapFbo {
     private static final Logger LOGGER = LogManager.getLogger();
-    public static final int FBO_SIZE = 256;
+    private static final int MIN_FBO_SIZE = 16;
+    private static final int MAX_FBO_SIZE = 2048;
     public static final Identifier TEXTURE_ID =
             Identifier.fromNamespaceAndPath("simplemap", "dynamic/minimap_circle_fbo");
 
-    private static final int CIRCLE_SIDES = 32;
+    private static final int CIRCLE_SIDES = 64;
     private static final int MAX_DRAWS = 512;
-    private static final float[] CLIP_NX = new float[CIRCLE_SIDES];
-    private static final float[] CLIP_NY = new float[CIRCLE_SIDES];
-    private static final float[] CLIP_D = new float[CIRCLE_SIDES];
-    private static final float HALF_FBO = FBO_SIZE * 0.5f;
-    private static final float CLIP_RADIUS = HALF_FBO - 1.5f;
-
-    static {
-        for (int i = 0; i < CIRCLE_SIDES; i++) {
-            double a0 = (2.0 * Math.PI * i) / CIRCLE_SIDES;
-            double a1 = (2.0 * Math.PI * ((i + 1) % CIRCLE_SIDES)) / CIRCLE_SIDES;
-            float x0 = HALF_FBO + (float) Math.cos(a0) * CLIP_RADIUS;
-            float y0 = HALF_FBO + (float) Math.sin(a0) * CLIP_RADIUS;
-            float x1 = HALF_FBO + (float) Math.cos(a1) * CLIP_RADIUS;
-            float y1 = HALF_FBO + (float) Math.sin(a1) * CLIP_RADIUS;
-            // Inward-pointing unit normal for CCW circle edge
-            float dx = x1 - x0;
-            float dy = y1 - y0;
-            float len = (float) Math.sqrt(dx * dx + dy * dy);
-            float nx = -dy / len;
-            float ny = dx / len;
-            CLIP_NX[i] = nx;
-            CLIP_NY[i] = ny;
-            CLIP_D[i] = nx * x0 + ny * y0;
-        }
-    }
+    private static final int MAX_POLY_VERTS = 128;
+    private final float[] clipNx = new float[CIRCLE_SIDES];
+    private final float[] clipNy = new float[CIRCLE_SIDES];
+    private final float[] clipD = new float[CIRCLE_SIDES];
+    private int fboSize = 0;
+    private float halfFbo = 0.0f;
 
     private static final CircularMinimapFbo INSTANCE = new CircularMinimapFbo();
     public static CircularMinimapFbo getInstance() { return INSTANCE; }
@@ -97,7 +79,7 @@ public final class CircularMinimapFbo {
     private FboTextureWrapper textureWrapper;
     private GpuBuffer vertexBuffer;
     private long vertexBufferCapacity = 0L;
-    private GpuSampler linearSampler;
+    private GpuSampler nearestSampler;
     //? if >=26.1 {
     private Projection orthoProjection;
     private ProjectionMatrixBuffer orthoProjectionBuffer;
@@ -115,14 +97,14 @@ public final class CircularMinimapFbo {
     private int totalQuads = 0;
     private boolean frameHadMissingTexture = false;
 
-    private final float[] polyX0 = new float[64];
-    private final float[] polyY0 = new float[64];
-    private final float[] polyU0 = new float[64];
-    private final float[] polyV0 = new float[64];
-    private final float[] polyX1 = new float[64];
-    private final float[] polyY1 = new float[64];
-    private final float[] polyU1 = new float[64];
-    private final float[] polyV1 = new float[64];
+    private final float[] polyX0 = new float[MAX_POLY_VERTS];
+    private final float[] polyY0 = new float[MAX_POLY_VERTS];
+    private final float[] polyU0 = new float[MAX_POLY_VERTS];
+    private final float[] polyV0 = new float[MAX_POLY_VERTS];
+    private final float[] polyX1 = new float[MAX_POLY_VERTS];
+    private final float[] polyY1 = new float[MAX_POLY_VERTS];
+    private final float[] polyU1 = new float[MAX_POLY_VERTS];
+    private final float[] polyV1 = new float[MAX_POLY_VERTS];
 
     private final Matrix4f identityMat = new Matrix4f();
     private final Vector4f whiteMod = new Vector4f(1.0f, 1.0f, 1.0f, 1.0f);
@@ -144,21 +126,61 @@ public final class CircularMinimapFbo {
 
     private CircularMinimapFbo() {}
 
-    private void ensureInitialized() {
-        if (fbo != null) return;
+    private void rebuildClipPlanes(float insetPixels) {
+        float clipRadius = Math.max(1.0f, halfFbo - insetPixels);
+        for (int i = 0; i < CIRCLE_SIDES; i++) {
+            double a0 = (2.0 * Math.PI * i) / CIRCLE_SIDES;
+            double a1 = (2.0 * Math.PI * ((i + 1) % CIRCLE_SIDES)) / CIRCLE_SIDES;
+            float x0 = halfFbo + (float) Math.cos(a0) * clipRadius;
+            float y0 = halfFbo + (float) Math.sin(a0) * clipRadius;
+            float x1 = halfFbo + (float) Math.cos(a1) * clipRadius;
+            float y1 = halfFbo + (float) Math.sin(a1) * clipRadius;
+            // Inward-pointing unit normal for CCW circle edge
+            float dx = x1 - x0;
+            float dy = y1 - y0;
+            float len = (float) Math.sqrt(dx * dx + dy * dy);
+            float nx = -dy / len;
+            float ny = dx / len;
+            clipNx[i] = nx;
+            clipNy[i] = ny;
+            clipD[i] = nx * x0 + ny * y0;
+        }
+    }
+
+    private void ensureInitialized(int desiredFboSize, double guiScale) {
+        if (fbo != null && fboSize == desiredFboSize) return;
+        if (fbo != null) {
+            fbo.destroyBuffers();
+            fbo = null;
+        }
+        fboSize = desiredFboSize;
+        halfFbo = fboSize * 0.5f;
+        rebuildClipPlanes(Math.max(1.0f, (float) (guiScale * 0.5)));
         // Allocate depth attachment so GUI_TEXTURED never warns about a missing depth texture
         //? if >=26.3 {
-        fbo = new TextureTarget("simplemap_minimap_circle", FBO_SIZE, FBO_SIZE, GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
+        fbo = new TextureTarget("simplemap_minimap_circle", fboSize, fboSize, GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
         //?} elif >=26.2 {
-        //fbo = new TextureTarget("simplemap_minimap_circle", FBO_SIZE, FBO_SIZE, true, GpuFormat.RGBA8_UNORM);
+        //fbo = new TextureTarget("simplemap_minimap_circle", fboSize, fboSize, true, GpuFormat.RGBA8_UNORM);
 //?} else {
-        //fbo = new TextureTarget("simplemap_minimap_circle", FBO_SIZE, FBO_SIZE, true);
+        //fbo = new TextureTarget("simplemap_minimap_circle", fboSize, fboSize, true);
 //?}
-        linearSampler = RenderSystem.getDevice().createSampler(
-                AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE,
-                FilterMode.LINEAR, FilterMode.LINEAR, 1, OptionalDouble.empty());
-        textureWrapper = new FboTextureWrapper(fbo, linearSampler);
-        Minecraft.getInstance().getTextureManager().register(TEXTURE_ID, textureWrapper);
+        if (nearestSampler == null) {
+            nearestSampler = RenderSystem.getDevice().createSampler(
+                    AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE,
+                    FilterMode.NEAREST, FilterMode.NEAREST, 1, OptionalDouble.empty());
+        }
+        if (textureWrapper == null) {
+            textureWrapper = new FboTextureWrapper(fbo, nearestSampler);
+            Minecraft.getInstance().getTextureManager().register(TEXTURE_ID, textureWrapper);
+        } else {
+            textureWrapper.rebind(fbo);
+        }
+        //? if >=26.1 {
+        if (orthoProjection != null) {
+            orthoProjection.setupOrtho(-1000.0f, 1000.0f, (float) fboSize, (float) fboSize, false);
+        }
+        //?}
+        fboValid = false;
     }
 
     private void ensureVertexBuffer(long requiredBytes) {
@@ -183,10 +205,13 @@ public final class CircularMinimapFbo {
         if (plan == null || size <= 0) return false;
         RenderSystem.assertOnRenderThread();
         try {
-            ensureInitialized();
+            Minecraft mc = Minecraft.getInstance();
+            double guiScale = Math.max(1.0, mc.getWindow().getGuiScale());
+            int desiredFboSize = Math.max(MIN_FBO_SIZE, Math.min(MAX_FBO_SIZE, (int) Math.round(size * guiScale)));
+            ensureInitialized(desiredFboSize, guiScale);
             if (fbo.getColorTextureView() == null) return false;
 
-            float fboScale = (float) FBO_SIZE / (float) size;
+            float fboScale = (float) fboSize / (float) size;
             float effectiveScale = scale * fboScale;
             float bright = caveMode ? Math.max(0.05f, Math.min(1.0f, baseBrightness))
                     : Math.max(0.15f, Math.min(1.0f, baseBrightness));
@@ -218,7 +243,6 @@ public final class CircularMinimapFbo {
             if (needsRedraw) {
                 float cos = (float) Math.cos(rotationRad);
                 float sin = (float) Math.sin(rotationRad);
-                Minecraft mc = Minecraft.getInstance();
 
                 drawCount = 0;
                 totalQuads = 0;
@@ -261,7 +285,7 @@ public final class CircularMinimapFbo {
                     //? if >=26.1 {
                     if (orthoProjection == null) {
                         orthoProjection = new Projection();
-                        orthoProjection.setupOrtho(-1000.0f, 1000.0f, (float) FBO_SIZE, (float) FBO_SIZE, false);
+                        orthoProjection.setupOrtho(-1000.0f, 1000.0f, (float) fboSize, (float) fboSize, false);
                         orthoProjectionBuffer = new ProjectionMatrixBuffer("simplemap_minimap_circle_proj");
                     }
                     GpuBufferSlice projSlice = orthoProjectionBuffer.getBuffer(orthoProjection);
@@ -269,7 +293,7 @@ public final class CircularMinimapFbo {
                     //if (orthoProjection == null) {
 //                        orthoProjection = new CachedOrthoProjectionMatrixBuffer("simplemap_minimap_circle_proj", -1000.0f, 1000.0f, false);
 //                    }
-//                    GpuBufferSlice projSlice = orthoProjection.getBuffer((float) FBO_SIZE, (float) FBO_SIZE);
+//                    GpuBufferSlice projSlice = orthoProjection.getBuffer((float) fboSize, (float) fboSize);
 //?}
                     RenderSystem.setProjectionMatrix(projSlice, ProjectionType.ORTHOGRAPHIC);
                     try {
@@ -376,7 +400,7 @@ public final class CircularMinimapFbo {
 
             guiGraphics.blit(RenderPipelines.GUI_TEXTURED, TEXTURE_ID,
                     viewportX, viewportY, 0.0f, 0.0f,
-                    size, size, FBO_SIZE, FBO_SIZE, FBO_SIZE, FBO_SIZE);
+                    size, size, fboSize, fboSize, fboSize, fboSize);
             return true;
         } catch (Throwable t) {
             fboValid = false;
@@ -511,8 +535,8 @@ public final class CircularMinimapFbo {
             double centerX, double centerZ, float effectiveScale, float cos, float sin) {
         float dx = (float) (wx - centerX) * effectiveScale;
         float dz = (float) (wz - centerZ) * effectiveScale;
-        polyX0[idx] = HALF_FBO + dx * cos - dz * sin;
-        polyY0[idx] = HALF_FBO + dx * sin + dz * cos;
+        polyX0[idx] = halfFbo + dx * cos - dz * sin;
+        polyY0[idx] = halfFbo + dx * sin + dz * cos;
         polyU0[idx] = u;
         polyV0[idx] = v;
     }
@@ -520,9 +544,9 @@ public final class CircularMinimapFbo {
     private int clipPolygonToCircle(int count) {
         int n = count;
         for (int side = 0; side < CIRCLE_SIDES && n >= 3; side++) {
-            float nx = CLIP_NX[side];
-            float ny = CLIP_NY[side];
-            float d = CLIP_D[side];
+            float nx = clipNx[side];
+            float ny = clipNy[side];
+            float d = clipD[side];
             int out = 0;
             float px = polyX0[n - 1];
             float py = polyY0[n - 1];
@@ -536,7 +560,7 @@ public final class CircularMinimapFbo {
                 float cv = polyV0[i];
                 float cDist = nx * cx + ny * cy - d;
                 if (cDist >= 0.0f) {
-                    if (pDist < 0.0f && out < 63) {
+                    if (pDist < 0.0f && out < MAX_POLY_VERTS - 1) {
                         float t = pDist / (pDist - cDist);
                         polyX1[out] = px + t * (cx - px);
                         polyY1[out] = py + t * (cy - py);
@@ -544,14 +568,14 @@ public final class CircularMinimapFbo {
                         polyV1[out] = pv + t * (cv - pv);
                         out++;
                     }
-                    if (out < 63) {
+                    if (out < MAX_POLY_VERTS - 1) {
                         polyX1[out] = cx;
                         polyY1[out] = cy;
                         polyU1[out] = cu;
                         polyV1[out] = cv;
                         out++;
                     }
-                } else if (pDist >= 0.0f && out < 63) {
+                } else if (pDist >= 0.0f && out < MAX_POLY_VERTS - 1) {
                     float t = pDist / (pDist - cDist);
                     polyX1[out] = px + t * (cx - px);
                     polyY1[out] = py + t * (cy - py);
@@ -572,9 +596,13 @@ public final class CircularMinimapFbo {
 
     private static final class FboTextureWrapper extends AbstractTexture {
         FboTextureWrapper(TextureTarget target, GpuSampler sampler) {
+            this.sampler = sampler;
+            rebind(target);
+        }
+
+        void rebind(TextureTarget target) {
             this.texture = target.getColorTexture();
             this.textureView = target.getColorTextureView();
-            this.sampler = sampler;
         }
     }
 }
