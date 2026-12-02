@@ -2218,12 +2218,9 @@ public class ChunkScanner {
                 }
                 lightPos.set(blockX, Math.min(level.getMaxY(), waterSurfaceY + 1), blockZ);
                 int blockLight = Math.max(level.getBrightness(LightLayer.BLOCK, lightPos), colorState.getLightEmission());
-                int skyLight = (hasSkyLight && !fullView) ? level.getBrightness(LightLayer.SKY, lightPos) : 0;
-                if (skyLight == 0 && canBeOpenSky
-                        && isColumnOpenToSky(level, chunk, sections, minSectionY, blockX, blockZ,
-                                waterSurfaceY, minimumY, showFlowers)) {
-                    skyLight = 15;
-                }
+                int skyLight = resolveLiveCaveSkyLight(level, chunk, sections, minSectionY,
+                        blockX, blockZ, waterSurfaceY, minimumY, showFlowers,
+                        hasSkyLight, fullView, false, canBeOpenSky, lightPos, null, probePos);
                 scratch.lastCaveBlockId = visualClassifier.info(colorState).blockId();
                 scratch.lastCaveBiomeId = resolveSurfaceBiomeId(level, chunk, colorPos, scratch);
                 int shadeOffset = CaveTextureManager.computeCaveVerticalOffset(floorY);
@@ -2241,14 +2238,9 @@ public class ChunkScanner {
                 if (baseColor == 0) continue;
                 lightPos.set(blockX, Math.min(level.getMaxY(), y + 1), blockZ);
                 int blockLight = isGlowing ? 15 : Math.max(level.getBrightness(LightLayer.BLOCK, lightPos), state.getLightEmission());
-                int skyLight = (isGlowing || !hasSkyLight || fullView)
-                        ? 0
-                        : level.getBrightness(LightLayer.SKY, lightPos);
-                if (!isGlowing && skyLight == 0 && canBeOpenSky
-                        && isColumnOpenToSky(level, chunk, sections, minSectionY, blockX, blockZ,
-                                y, minimumY, showFlowers)) {
-                    skyLight = 15;
-                }
+                int skyLight = resolveLiveCaveSkyLight(level, chunk, sections, minSectionY,
+                        blockX, blockZ, y, minimumY, showFlowers,
+                        hasSkyLight, fullView, isGlowing, canBeOpenSky, lightPos, null, probePos);
                 scratch.lastCaveBlockId = visualClassifier.info(state).blockId();
                 scratch.lastCaveBiomeId = resolveSurfaceBiomeId(level, chunk, colorPos, scratch);
                 int shadeOffset = CaveTextureManager.computeCaveVerticalOffset(y);
@@ -2285,15 +2277,9 @@ public class ChunkScanner {
                             Math.max(level.getBrightness(LightLayer.BLOCK, lightPos),
                                     level.getBrightness(LightLayer.BLOCK, colorPos)),
                             state.getLightEmission());
-            int skyLight = (isGlowing || !hasSkyLight || fullView)
-                    ? 0
-                    : Math.max(level.getBrightness(LightLayer.SKY, lightPos),
-                            level.getBrightness(LightLayer.SKY, colorPos));
-            if (!isGlowing && skyLight == 0 && canBeOpenSky
-                    && isColumnOpenToSky(level, chunk, sections, minSectionY, blockX, blockZ,
-                            y, minimumY, showFlowers)) {
-                skyLight = 15;
-            }
+            int skyLight = resolveLiveCaveSkyLight(level, chunk, sections, minSectionY,
+                    blockX, blockZ, y, minimumY, showFlowers,
+                    hasSkyLight, fullView, isGlowing, canBeOpenSky, lightPos, colorPos, probePos);
             scratch.lastCaveBlockId = visualClassifier.info(state).blockId();
             scratch.lastCaveBiomeId = resolveSurfaceBiomeId(level, chunk, colorPos, scratch);
             int effectiveY = (shortBlock && y > minimumY) ? (y - 1) : y;
@@ -2337,6 +2323,47 @@ public class ChunkScanner {
             }
         }
         return minimumY;
+    }
+
+    /**
+     * Resolves cave sky light for a live client column while blocking vanilla
+     * {@code ClientLevel} uninitialized-section sky-light leaks (which report 15
+     * even deep underground beneath a solid roof).
+     */
+    private static int resolveLiveCaveSkyLight(Level level, LevelChunk chunk,
+            LevelChunkSection[] sections, int minSectionY, int blockX, int blockZ,
+            int surfaceY, int minimumY, boolean showFlowers,
+            boolean hasSkyLight, boolean fullView, boolean isGlowing,
+            boolean canBeOpenSky, BlockPos lightPos, BlockPos colorPos,
+            BlockPos.MutableBlockPos scratchProbe) {
+        if (isGlowing || !hasSkyLight || fullView) return 0;
+        boolean openToSky = canBeOpenSky
+                && isColumnOpenToSky(level, chunk, sections, minSectionY,
+                        blockX, blockZ, surfaceY, minimumY, showFlowers);
+        if (openToSky) return 15;
+
+        int rawSky = lightPos != null ? level.getBrightness(LightLayer.SKY, lightPos) : 0;
+        if (colorPos != null) {
+            rawSky = Math.max(rawSky, level.getBrightness(LightLayer.SKY, colorPos));
+        }
+        // Under a solid roof (!openToSky), skyLight == 15 is physically impossible in
+        // Minecraft and indicates an uninitialized/leaked ClientLevel sky-light section.
+        if (rawSky >= 15) return 0;
+        if (rawSky > 0) {
+            int localX = blockX & 15;
+            int localZ = blockZ & 15;
+            int motionY = chunk != null
+                    ? chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, localX, localZ)
+                    : level.getHeight(Heightmap.Types.MOTION_BLOCKING, blockX, blockZ);
+            if (motionY > minimumY && surfaceY < motionY - 16) {
+                int probeY = Math.min(motionY - 1, surfaceY + 16);
+                scratchProbe.set(blockX, probeY, blockZ);
+                if (level.getBrightness(LightLayer.SKY, scratchProbe) >= 15) {
+                    return 0;
+                }
+            }
+        }
+        return rawSky;
     }
 
     /**
