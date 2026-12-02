@@ -13,7 +13,9 @@ public final class MinimapFramebufferRenderer {
 
     public record HudPoint(float x, float y) { }
 
-    public void invalidate() {}
+    public void invalidate() {
+        com.velorise.simplemap.client.gpu.CircularMinimapFbo.getInstance().invalidate();
+    }
 
     public static float demandCoverageFactor(boolean rotateWithPlayer) {
         return rotateWithPlayer ? 1.45f : 1.0f;
@@ -25,8 +27,12 @@ public final class MinimapFramebufferRenderer {
         return false;
     }
 
-    public void destroy() {}
-    public void resetFailureState() {}
+    public void destroy() {
+        com.velorise.simplemap.client.gpu.CircularMinimapFbo.getInstance().destroy();
+    }
+    public void resetFailureState() {
+        com.velorise.simplemap.client.gpu.CircularMinimapFbo.getInstance().invalidate();
+    }
 
     public Snapshot snapshot() {
         return new Snapshot(0L, 0L, 0L, 0L, 0L, 0, 0, true);

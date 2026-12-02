@@ -184,7 +184,7 @@ public final class CaveTextureManager {
         return 0x33 << baseBit;
     }
 
-    private record CachedBranchPixels(int layerY, long knownMask, long completeMask, int[] pixels) {
+    private record CachedBranchPixels(int layerY, long knownMask, long completeMask, int[] pixels, long cachedAtNanos) {
     }
     private final Map<BranchKey, CachedBranchPixels> branchDiskPixelCache = new ConcurrentHashMap<>();
     private final Set<BranchKey> pendingBranchDiskLoads = ConcurrentHashMap.newKeySet();
@@ -1288,15 +1288,30 @@ public final class CaveTextureManager {
     void onBranchDiskLoaded(BranchKey key, int layerY, long knownMask, long completeMask, int[] pixels) {
         if (pixels == null || pixels.length != 4096) return;
         if (branchDiskPixelCache.size() >= 512) {
-            branchDiskPixelCache.clear();
+            evictStaleBranchDiskPixels();
         }
-        branchDiskPixelCache.put(key, new CachedBranchPixels(layerY, knownMask, completeMask, pixels));
+        branchDiskPixelCache.put(key, new CachedBranchPixels(
+                layerY, knownMask, completeMask, pixels, System.nanoTime()));
         synchronized (branchPages) {
             BranchEntry entry = branchPages.computeIfAbsent(key, BranchEntry::new);
             entry.dirty = true;
             dirtyBranchKeys.add(key);
         }
         contentRevision.incrementAndGet();
+    }
+
+    private void evictStaleBranchDiskPixels() {
+        int currentLayer = activeLayerY;
+        branchDiskPixelCache.entrySet().removeIf(e -> e.getValue().layerY() != currentLayer);
+        int excess = branchDiskPixelCache.size() - 384;
+        if (excess <= 0) return;
+        List<Map.Entry<BranchKey, CachedBranchPixels>> snapshot = new ArrayList<>(branchDiskPixelCache.entrySet());
+        snapshot.sort(Comparator.comparingLong(e -> e.getValue().cachedAtNanos()));
+        int toRemove = Math.min(excess, snapshot.size());
+        for (int i = 0; i < toRemove; i++) {
+            Map.Entry<BranchKey, CachedBranchPixels> victim = snapshot.get(i);
+            branchDiskPixelCache.remove(victim.getKey(), victim.getValue());
+        }
     }
 
     void onBranchDiskMiss(BranchKey key) {
@@ -2220,6 +2235,7 @@ public final class CaveTextureManager {
             this.surfaceDirectory = surfaceDirectory;
             this.mcaExistsCache.clear();
             this.scdatExistsCache.clear();
+            this.mcaMetaCache.clear();
             this.indexedMcaRegions.clear();
             this.indexedMcaTimestampMs.clear();
             this.indexedScdatRegions.clear();

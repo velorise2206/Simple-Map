@@ -23,7 +23,9 @@ import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 //import com.mojang.blaze3d.vertex.VertexFormat;
 //?}
 import com.velorise.simplemap.client.MapDebugRecorder.MapPipelineTelemetry;
+import com.velorise.simplemap.client.MapMemoryBudgetPolicy.MapResidencyManager;
 import com.velorise.simplemap.client.MapRenderPlan;
+import com.velorise.simplemap.client.cave.CaveTextureManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.AbstractTexture;
@@ -111,10 +113,12 @@ public final class CircularMinimapFbo {
     private final Vector3f zeroOffset = new Vector3f(0.0f, 0.0f, 0.0f);
 
     // Retained dirty-key state so unchanged frames reuse the FBO with a single blit()
-    private boolean fboValid = false;
+    private volatile boolean fboValid = false;
     private MapRenderPlan cachedPlan;
     private MapRenderPlan cachedFallbackPlan;
     private long cachedPageTableGen = Long.MIN_VALUE;
+    private long cachedPixelRevision = Long.MIN_VALUE;
+    private long cachedContentRevision = Long.MIN_VALUE;
     private int cachedSize = -1;
     private long cachedQuantCenterX = Long.MIN_VALUE;
     private long cachedQuantCenterZ = Long.MIN_VALUE;
@@ -125,6 +129,42 @@ public final class CircularMinimapFbo {
     private int cachedGlowBucket = Integer.MIN_VALUE;
 
     private CircularMinimapFbo() {}
+
+    public void invalidate() {
+        fboValid = false;
+        cachedPlan = null;
+        cachedFallbackPlan = null;
+        cachedPageTableGen = Long.MIN_VALUE;
+        cachedPixelRevision = Long.MIN_VALUE;
+        cachedContentRevision = Long.MIN_VALUE;
+    }
+
+    public void destroy() {
+        invalidate();
+        if (!RenderSystem.isOnRenderThread()) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null) {
+                mc.execute(this::destroy);
+            }
+            return;
+        }
+        if (fbo != null) {
+            fbo.destroyBuffers();
+            fbo = null;
+        }
+        fboSize = 0;
+        halfFbo = 0.0f;
+        if (vertexBuffer != null) {
+            vertexBuffer.close();
+            vertexBuffer = null;
+            vertexBufferCapacity = 0L;
+        }
+        if (scratchByteBuf != null) {
+            scratchByteBuf.close();
+            scratchByteBuf = null;
+        }
+        errorLogged = false;
+    }
 
     private void rebuildClipPlanes(float insetPixels) {
         float clipRadius = Math.max(1.0f, halfFbo - insetPixels);
@@ -221,6 +261,13 @@ public final class CircularMinimapFbo {
             GpuPageTable.MapGpuPageTableService.RenderView pageTable =
                     GpuPageTable.MapGpuPageTableService.getInstance().renderView();
             long pageTableGen = pageTable.generation();
+            MapResidencyManager residency = MapResidencyManager.getInstance();
+            long pixelRevision = caveMode
+                    ? residency.cavePixelRevision()
+                    : residency.surfacePixelRevision();
+            long contentRevision = caveMode
+                    ? CaveTextureManager.getInstance().contentRevision()
+                    : residency.surfaceContentRevision();
             long quantCenterX = Math.round(centerX * effectiveScale * 8.0);
             long quantCenterZ = Math.round(centerZ * effectiveScale * 8.0);
             int rotBucket = Math.round(rotationRad * 512.0f);
@@ -231,6 +278,8 @@ public final class CircularMinimapFbo {
                     || cachedPlan != plan
                     || cachedFallbackPlan != fallbackPlan
                     || cachedPageTableGen != pageTableGen
+                    || cachedPixelRevision != pixelRevision
+                    || cachedContentRevision != contentRevision
                     || cachedSize != size
                     || cachedQuantCenterX != quantCenterX
                     || cachedQuantCenterZ != quantCenterZ
@@ -387,6 +436,8 @@ public final class CircularMinimapFbo {
                 cachedPlan = plan;
                 cachedFallbackPlan = fallbackPlan;
                 cachedPageTableGen = pageTableGen;
+                cachedPixelRevision = pixelRevision;
+                cachedContentRevision = contentRevision;
                 cachedSize = size;
                 cachedQuantCenterX = quantCenterX;
                 cachedQuantCenterZ = quantCenterZ;
