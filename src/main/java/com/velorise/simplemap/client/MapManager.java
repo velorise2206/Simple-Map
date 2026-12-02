@@ -99,6 +99,8 @@ public class MapManager {
     private static final int MAX_CACHED_REGIONS_PER_DIMENSION = 64;
     private final Map<String, Map<Long, RegionSnapshot>> dimensionRegionCache =
             new ConcurrentHashMap<>();
+    private static final String ANVIL_VERIFIED_STAMPS_FILE = "anvil_verified_stamps.txt";
+    private final Object anvilVerifiedStampsIoLock = new Object();
     private final Map<String, String> anvilVerifiedMcaStamps =
             new ConcurrentHashMap<>();
 
@@ -554,6 +556,7 @@ public class MapManager {
         CaveMapManager.getInstance().setBaseDirectory(
                 new File(currentWorldDir, "caves/" + storageId), currentDimensionDir);
         scanRegionFiles(currentDimensionDir);
+        loadAnvilVerifiedMcaStamps(currentDimensionDir);
         currentDimensionHasSavedData = !regionFileExists.isEmpty()
                 || hasAnyMapFiles(currentDimensionDir)
                 || hasAnyMapFiles(new File(currentWorldDir, "caves/" + storageId));
@@ -1499,75 +1502,66 @@ public class MapManager {
                                         + " action=scrub_foreign_chunks");
                         com.velorise.simplemap.client.lod.SurfaceLodTree.invalidatePersistentCache();
                     }
-                    File initialMcaDirCheck = getMcaDirectory(currentDimensionResourceId);
-                    File initialMcaFileCheck = initialMcaDirCheck != null
-                            ? new File(initialMcaDirCheck, "r." + region.rx + "." + region.rz + ".mca") : null;
-                    long mcaModCheck = (initialMcaFileCheck != null && initialMcaFileCheck.isFile() && initialMcaFileCheck.length() >= 8192L)
-                            ? initialMcaFileCheck.lastModified() : -1L;
-                    long mcaLenCheck = mcaModCheck >= 0L ? initialMcaFileCheck.length() : -1L;
-                    String mcaVerifyKey = currentDimensionResourceId + "|" + region.rx + "," + region.rz;
-                    String mcaStampToken = mcaModCheck >= 0L ? (mcaModCheck + ":" + mcaLenCheck) : "";
-                    boolean mcaAlreadyVerified = !mcaStampToken.isEmpty()
-                            && mcaStampToken.equals(anvilVerifiedMcaStamps.get(mcaVerifyKey));
-
-                    if (loaded && !mcaAlreadyVerified
-                            && !isCeilingDimension(currentDimensionResourceId, currentDimensionProfile)
-                            && !"minecraft:the_end".equals(currentDimensionResourceId)) {
-                        scrubbedAnvilBoundary = scrubAndRepairAnvilBoundaryChunks(
-                                region.rx, region.rz, currentDimensionResourceId,
-                                pixels, tints, completeChunks, biomePalette, blockPalette);
-                        if (scrubbedAnvilBoundary) {
-                            com.velorise.simplemap.client.lod.SurfaceLodTree.invalidatePersistentCache();
-                            if (!hasAnyNonEmptyPixel(pixels)) {
-                                quarantineRegion(loadDir, region.rx, region.rz, generation,
-                                        "proto-only", "empty-after-proto-scrub");
-                                Arrays.fill(tints, SurfaceTintData.UNKNOWN);
-                                Arrays.fill(completeChunks, 0L);
-                                biomePalette.clear();
-                                blockPalette.clear();
-                                loaded = false;
-                            }
-                        }
-                    }
                 }
                 if (!isLoadTargetCurrent(region, directory, generation)) return;
-                // Fill any unvisited/corner chunks from Singleplayer .mca on disk for all dimensions
-                // (never overwrites already-complete live chunks; skips redundant .mca Zlib reads when unchanged).
-                File initialMcaDir = getMcaDirectory(currentDimensionResourceId);
+                String dimId = currentDimensionResourceId;
+                DimensionMapProfile dimProfile = currentDimensionProfile;
+                File initialMcaDir = getMcaDirectory(dimId);
                 File initialMcaFile = initialMcaDir != null
                         ? new File(initialMcaDir, "r." + region.rx + "." + region.rz + ".mca") : null;
                 long initialMcaMod = (initialMcaFile != null && initialMcaFile.isFile() && initialMcaFile.length() >= 8192L)
                         ? initialMcaFile.lastModified() : -1L;
                 long initialMcaLen = initialMcaMod >= 0L ? initialMcaFile.length() : -1L;
-                String mcaKey = currentDimensionResourceId + "|" + region.rx + "," + region.rz;
+                String mcaKey = dimId + "|" + region.rx + "," + region.rz;
                 String mcaStamp = initialMcaMod >= 0L ? (initialMcaMod + ":" + initialMcaLen) : "";
-                boolean skipUnchangedAnvil = loaded && !mcaStamp.isEmpty()
+                boolean mcaAlreadyVerified = !mcaStamp.isEmpty()
                         && mcaStamp.equals(anvilVerifiedMcaStamps.get(mcaKey));
-                boolean backfilledFromAnvil = !skipUnchangedAnvil && backfillCeilingSurfaceFromAnvil(
-                        region.rx, region.rz, currentDimensionResourceId,
-                        pixels, tints, completeChunks, biomePalette, blockPalette);
-                if (initialMcaMod >= 0L) {
-                    region.backfilledMcaMod = initialMcaMod;
-                    region.backfilledMcaLen = initialMcaLen;
-                    if (loaded || backfilledFromAnvil) {
-                        anvilVerifiedMcaStamps.put(mcaKey, mcaStamp);
-                    }
-                }
-                if (!isLoadTargetCurrent(region, directory, generation)) return;
-                if (loaded || backfilledFromAnvil) {
+
+                if (loaded) {
+                    // Publish cached .smdat immediately so Surface sharpens in milliseconds
+                    // without blocking the 4-thread IO pool on synchronous .mca Zlib scans.
                     region.applyLoadedData(pixels, tints, completeChunks,
                             biomePalette, blockPalette);
                     region.markLoaded();
                     region.completeSourceCompletions();
-                    loaded = true;
                     MapTextureManager.getInstance()
                             .markRegionSourceAvailable(region.rx, region.rz);
+                    if (scrubbedForeign || loadDir != directory) {
+                        markRegionDirty(region.rx, region.rz);
+                    }
+                    if (initialMcaMod >= 0L) {
+                        if (mcaAlreadyVerified) {
+                            region.backfilledMcaMod = initialMcaMod;
+                            region.backfilledMcaLen = initialMcaLen;
+                        } else {
+                            scheduleBackgroundAnvilVerify(region, directory, loadDir, generation,
+                                    dimId, dimProfile, initialMcaMod, initialMcaLen, mcaKey, mcaStamp);
+                        }
+                    }
                 } else {
-                    region.markLoaded();
-                    region.completeSourceCompletions();
-                }
-                if (loaded && (backfilledFromAnvil || scrubbedForeign || scrubbedAnvilBoundary || loadDir != directory)) {
-                    markRegionDirty(region.rx, region.rz);
+                    boolean backfilledFromAnvil = backfillCeilingSurfaceFromAnvil(
+                            region.rx, region.rz, dimId,
+                            pixels, tints, completeChunks, biomePalette, blockPalette);
+                    if (initialMcaMod >= 0L) {
+                        region.backfilledMcaMod = initialMcaMod;
+                        region.backfilledMcaLen = initialMcaLen;
+                        if (backfilledFromAnvil) {
+                            recordAnvilVerifiedMcaStamp(directory, mcaKey, mcaStamp);
+                        }
+                    }
+                    if (!isLoadTargetCurrent(region, directory, generation)) return;
+                    if (backfilledFromAnvil) {
+                        region.applyLoadedData(pixels, tints, completeChunks,
+                                biomePalette, blockPalette);
+                        region.markLoaded();
+                        region.completeSourceCompletions();
+                        MapTextureManager.getInstance()
+                                .markRegionSourceAvailable(region.rx, region.rz);
+                        markRegionDirty(region.rx, region.rz);
+                    } else {
+                        region.markLoaded();
+                        region.completeSourceCompletions();
+                    }
                 }
                 synchronized (loadedRegions) {
                     evictOldRegions();
@@ -1576,6 +1570,121 @@ public class MapManager {
                 region.finishLoad();
             }
         });
+    }
+
+    private void scheduleBackgroundAnvilVerify(Region region, File directory, File loadDir,
+            long generation, String dimId, DimensionMapProfile dimProfile,
+            long mcaMod, long mcaLen, String mcaKey, String mcaStamp) {
+        MapWorkScheduler.scheduleIo(50L, TimeUnit.MILLISECONDS,
+                MapRequestLane.BACKGROUND, MapWorkScheduler.WorkType.CACHE_MAINTENANCE,
+                MapRequestLane.BACKGROUND.priorityBase(), 24,
+                () -> isLoadTargetCurrent(region, directory, generation), () -> {
+            if (!isLoadTargetCurrent(region, directory, generation)) return;
+            if (!mcaStamp.isEmpty() && mcaStamp.equals(anvilVerifiedMcaStamps.get(mcaKey))) {
+                region.backfilledMcaMod = mcaMod;
+                region.backfilledMcaLen = mcaLen;
+                return;
+            }
+            SurfaceLoadBuffers loadBuffers = SURFACE_LOAD_BUFFERS.get();
+            long[] pixels = loadBuffers.pixels;
+            int[] tints = loadBuffers.tints;
+            long[] completeChunks = loadBuffers.completeChunks;
+            Arrays.fill(pixels, MapBlockData.EMPTY_PACKED);
+            Arrays.fill(tints, SurfaceTintData.UNKNOWN);
+            Arrays.fill(completeChunks, 0L);
+            List<String> biomePalette = new ArrayList<>();
+            List<String> blockPalette = new ArrayList<>();
+            boolean loaded = RegionDataStore.load(loadDir, region.rx, region.rz,
+                    pixels, tints, completeChunks, biomePalette, blockPalette);
+            if (!loaded || !isLoadTargetCurrent(region, directory, generation)) return;
+
+            boolean scrubbedAnvilBoundary = false;
+            if (!isCeilingDimension(dimId, dimProfile) && !"minecraft:the_end".equals(dimId)) {
+                scrubbedAnvilBoundary = scrubAndRepairAnvilBoundaryChunks(
+                        region.rx, region.rz, dimId,
+                        pixels, tints, completeChunks, biomePalette, blockPalette);
+                if (scrubbedAnvilBoundary) {
+                    com.velorise.simplemap.client.lod.SurfaceLodTree.invalidatePersistentCache();
+                    if (!hasAnyNonEmptyPixel(pixels)) {
+                        quarantineRegion(loadDir, region.rx, region.rz, generation,
+                                "proto-only", "empty-after-proto-scrub");
+                        Arrays.fill(tints, SurfaceTintData.UNKNOWN);
+                        Arrays.fill(completeChunks, 0L);
+                        biomePalette.clear();
+                        blockPalette.clear();
+                        loaded = false;
+                    }
+                }
+            }
+            if (!isLoadTargetCurrent(region, directory, generation)) return;
+            boolean backfilledFromAnvil = backfillCeilingSurfaceFromAnvil(
+                    region.rx, region.rz, dimId,
+                    pixels, tints, completeChunks, biomePalette, blockPalette);
+            region.backfilledMcaMod = mcaMod;
+            region.backfilledMcaLen = mcaLen;
+            if (loaded || backfilledFromAnvil) {
+                recordAnvilVerifiedMcaStamp(directory, mcaKey, mcaStamp);
+            }
+            if (!isLoadTargetCurrent(region, directory, generation)) return;
+            if ((scrubbedAnvilBoundary || backfilledFromAnvil) && (loaded || backfilledFromAnvil)) {
+                region.applyLoadedData(pixels, tints, completeChunks,
+                        biomePalette, blockPalette);
+                MapTextureManager.getInstance()
+                        .markRegionSourceAvailable(region.rx, region.rz);
+                markRegionDirty(region.rx, region.rz);
+            }
+        });
+    }
+
+    private void loadAnvilVerifiedMcaStamps(File dimDir) {
+        if (dimDir == null) return;
+        File file = new File(dimDir, ANVIL_VERIFIED_STAMPS_FILE);
+        if (!file.isFile()) return;
+        synchronized (anvilVerifiedStampsIoLock) {
+            try {
+                for (String line : Files.readAllLines(file.toPath(), StandardCharsets.UTF_8)) {
+                    int eq = line.indexOf('=');
+                    if (eq <= 0 || eq >= line.length() - 1) continue;
+                    String key = line.substring(0, eq).trim();
+                    String val = line.substring(eq + 1).trim();
+                    if (!key.isEmpty() && !val.isEmpty()) {
+                        anvilVerifiedMcaStamps.put(key, val);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private void recordAnvilVerifiedMcaStamp(File dimDir, String key, String stamp) {
+        if (key == null || key.isEmpty() || stamp == null || stamp.isEmpty()) return;
+        String prev = anvilVerifiedMcaStamps.put(key, stamp);
+        if (stamp.equals(prev) || dimDir == null) return;
+        synchronized (anvilVerifiedStampsIoLock) {
+            File file = new File(dimDir, ANVIL_VERIFIED_STAMPS_FILE);
+            File temp = new File(dimDir, ANVIL_VERIFIED_STAMPS_FILE + ".tmp");
+            try {
+                String dimPrefix = currentDimensionResourceId + "|";
+                StringBuilder sb = new StringBuilder(1024);
+                for (Map.Entry<String, String> entry : anvilVerifiedMcaStamps.entrySet()) {
+                    if (entry.getKey().startsWith(dimPrefix)) {
+                        sb.append(entry.getKey()).append('=').append(entry.getValue()).append('\n');
+                    }
+                }
+                Files.writeString(temp.toPath(), sb.toString(), StandardCharsets.UTF_8);
+                try {
+                    Files.move(temp.toPath(), file.toPath(),
+                            StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException ignored) {
+                    Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                }
+            } catch (Throwable ignored) {
+                try {
+                    Files.deleteIfExists(temp.toPath());
+                } catch (IOException ignored2) {
+                }
+            }
+        }
     }
 
     public void ensureCeilingSurfaceRegionsBackfilled() {
