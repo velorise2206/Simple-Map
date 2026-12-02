@@ -33,10 +33,14 @@ final class ShimClientWorld implements TestClientWorldContext {
 		if (level == null || minecraft.player == null) {
 			return false;
 		}
-		int distance = minecraft.options.getEffectiveRenderDistance();
+		int distance = Math.max(2, minecraft.options.getEffectiveRenderDistance() - 1);
+		int radiusSq = distance * distance;
 		ChunkPos center = minecraft.player.chunkPosition();
 		for (int dz = -distance; dz <= distance; dz++) {
 			for (int dx = -distance; dx <= distance; dx++) {
+				if (dx * dx + dz * dz > radiusSq) {
+					continue;
+				}
 				//? if >=26.1 {
 				boolean loaded = level.getChunkSource().hasChunk(center.x() + dx, center.z() + dz);
 				//?} else {
