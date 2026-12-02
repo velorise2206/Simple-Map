@@ -1093,33 +1093,6 @@ public final class SurfaceColorizer {
             return String.format("#%08X", argb);
         }
 
-        public static void applyBlockOverride(String blockId, int argb) {
-            if (blockId == null || blockId.isBlank()) return;
-            MapConfig.blockColorOverrides.put(blockId, 0xFF000000 | (argb & 0x00FFFFFF));
-            refreshBlockOverride(blockId);
-        }
-
-        public static void resetBlockOverride(String blockId) {
-            if (blockId == null || blockId.isBlank()) return;
-            MapConfig.blockColorOverrides.remove(blockId);
-            refreshBlockOverride(blockId);
-        }
-
-        public static void clearAllBlockOverrides() {
-            if (MapConfig.blockColorOverrides.isEmpty()) return;
-            MapConfig.blockColorOverrides.clear();
-            MapConfig.save();
-            MapManager.getInstance().reloadAllRegions();
-            MapTextureManager.getInstance().uploadDirtyTextures(true);
-        }
-
-        private static void refreshBlockOverride(String blockId) {
-            MapConfig.save();
-            MapTextureManager.getInstance().invalidateBlockColor(blockId);
-            MapManager.getInstance().reloadAllRegions();
-            MapTextureManager.getInstance().uploadDirtyTextures(true);
-        }
-
         private static void requestLiveCaveRefresh() {
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.level != null && minecraft.player != null) {

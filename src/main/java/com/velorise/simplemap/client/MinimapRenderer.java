@@ -1,5 +1,4 @@
 package com.velorise.simplemap.client;
-import com.velorise.simplemap.client.gui.BlockColorManagerScreen;
 import com.velorise.simplemap.client.gui.MapConfigScreen;
 import com.velorise.simplemap.client.gui.WaypointListScreen;
 import com.velorise.simplemap.client.waypoint.PinNavigation.WaypointManager;
@@ -104,9 +103,7 @@ public class MinimapRenderer {
         if (screen instanceof MapScreen
                 || screen instanceof MapConfigScreen
                 || screen instanceof WaypointListScreen
-                || screen instanceof WaypointListScreen.AddWaypointScreen
-                || screen instanceof BlockColorManagerScreen.BlockColorScreen
-                || screen instanceof BlockColorManagerScreen) {
+                || screen instanceof WaypointListScreen.AddWaypointScreen) {
             return false;
         }
         // Allow minimap overlay only on player inventory, container screens (chests,

@@ -116,7 +116,6 @@ public class MapConfig {
     public static int minimapRingColor = 0xFF2D3033;
     public static int mapColorProfile = 0;
     public static List<Integer> savedColors = new ArrayList<>();
-    public static Map<String, Integer> blockColorOverrides = new LinkedHashMap<>();
     /** Uses a larger bounded scan/upload budget only while the full map is open. */
     public static boolean fastFullscreenLoading = false;
     /** Local cave policy used when the connected server has no Simple Map extension. */
@@ -375,17 +374,6 @@ public class MapConfig {
                     if (savedColors.size() == 8) break;
                 }
             }
-            blockColorOverrides = new LinkedHashMap<>();
-            if (data.blockColorOverrides != null) {
-                for (Map.Entry<String, Integer> entry : data.blockColorOverrides.entrySet()) {
-                    if (entry.getKey() != null && entry.getValue() != null
-                            && entry.getKey().length() <= 256
-                            && entry.getKey().matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) {
-                        blockColorOverrides.put(entry.getKey(), entry.getValue());
-                    }
-                    if (blockColorOverrides.size() == 1024) break;
-                }
-            }
             autoClearPin = data.autoClearPin;
 
             compassLettersVisible = data.compassLettersVisible;
@@ -572,7 +560,6 @@ public class MapConfig {
         data.minimapRingColor = minimapRingColor;
         data.mapColorProfile = mapColorProfile;
         data.savedColors = new ArrayList<>(savedColors);
-        data.blockColorOverrides = new LinkedHashMap<>(blockColorOverrides);
 
         data.compassLettersVisible = compassLettersVisible;
         data.compassLetterColor = compassLetterColor;
@@ -643,15 +630,13 @@ public class MapConfig {
 
     /**
      * Restores configurable preferences while preserving user-authored data such as
-     * saved palette colors and per-block overrides. Waypoints and explored map files
+     * saved palette colors. Waypoints and explored map files
      * live outside this config and are never touched here.
      */
     public static void resetPreferencesToDefaults() {
         List<Integer> retainedSavedColors = new ArrayList<>(savedColors);
-        Map<String, Integer> retainedBlockOverrides = new LinkedHashMap<>(blockColorOverrides);
         restoreDefaults();
         savedColors = retainedSavedColors;
-        blockColorOverrides = retainedBlockOverrides;
         save();
     }
 
@@ -698,7 +683,6 @@ public class MapConfig {
         minimapRingColor = 0xFF2D3033;
         mapColorProfile = 0;
         savedColors = new ArrayList<>();
-        blockColorOverrides = new LinkedHashMap<>();
         fastFullscreenLoading = false;
         localCaveMapMode = 2;
         caveDimensionModes = new LinkedHashMap<>();
@@ -757,7 +741,6 @@ public class MapConfig {
         Integer minimapRingColor = 0xFF2D3033;
         int mapColorProfile = 0;
         List<Integer> savedColors = new ArrayList<>();
-        Map<String, Integer> blockColorOverrides = new LinkedHashMap<>();
 
         boolean compassLettersVisible = true;
         Integer compassLetterColor = 0xFFFFFFFF;

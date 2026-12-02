@@ -373,12 +373,6 @@ public class MapTextureManager {
 
     public int resolveBlockColor(String blockId, int colourMode) {
         Map<String, Integer> cache = colourMode == 1 ? vanillaBlockColorsCache : blockColorsCache;
-        Integer override = MapConfig.blockColorOverrides.get(blockId);
-        if (override != null) {
-            int opaque = 0xFF000000 | (override & 0x00FFFFFF);
-            cache.put(blockId, opaque);
-            return opaque;
-        }
         Integer cached = cache.get(blockId);
         if (cached != null) return cached;
         int resolved = resolveDefaultBlockColor(blockId, colourMode);
@@ -387,29 +381,6 @@ public class MapTextureManager {
             return resolved;
         }
         return 0xFFFFFFFF;
-    }
-
-    /** Resolves the automatic color while deliberately ignoring a saved override. */
-    public int resolveAutomaticBlockColor(String blockId) {
-        Minecraft minecraft = Minecraft.getInstance();
-        if (!minecraft.isSameThread()) return 0xFFFFFFFF;
-        int resolved = resolveDefaultBlockColor(blockId, MapConfig.blockColourMode);
-        return resolved != 0 ? resolved : 0xFFFFFFFF;
-    }
-
-    /** Invalidates one block's derived color, then rebuilds every cached surface tile. */
-    public void invalidateBlockColor(String blockId) {
-        if (blockId != null) {
-            blockColorsCache.remove(blockId);
-            vanillaBlockColorsCache.remove(blockId);
-            tintPolicyCache.remove(blockId);
-            try {
-                BlockTextureColorSampler.invalidate(Identifier.parse(blockId));
-            } catch (RuntimeException ignored) {
-                BlockTextureColorSampler.clearCache();
-            }
-        }
-        invalidateStyle();
     }
 
     public void markRegionDirty(int regionX, int regionZ) {
@@ -3458,7 +3429,6 @@ public class MapTextureManager {
                 ? vanillaBlockColorsCache : blockColorsCache;
         Map<String, Integer> paletteColors = new HashMap<>();
         Map<String, BlockTintPolicy> paletteTintPolicies = new HashMap<>();
-        Set<String> paletteTintDisabled = new HashSet<>();
         Set<String> seenBlocks = new HashSet<>();
         source.forEachBlockPaletteEntry(rawId -> {
             String blockId = rawId == null || rawId.isBlank()
@@ -3470,9 +3440,6 @@ public class MapTextureManager {
             if (color != null) paletteColors.put(blockId, color);
             BlockTintPolicy tintPolicy = tintPolicyCache.get(blockId);
             if (tintPolicy != null) paletteTintPolicies.put(blockId, tintPolicy);
-            if (MapConfig.blockColorOverrides.containsKey(blockId)) {
-                paletteTintDisabled.add(blockId);
-            }
         });
 
         if (MapConfig.blockColourMode == 0) {
@@ -3482,8 +3449,7 @@ public class MapTextureManager {
                 paletteColors.isEmpty() ? Map.of() : Map.copyOf(paletteColors),
                 paletteTintPolicies.isEmpty() ? Map.of()
                         : Map.copyOf(paletteTintPolicies),
-                paletteTintDisabled.isEmpty() ? Set.of()
-                        : Set.copyOf(paletteTintDisabled),
+                Set.of(),
                 MapConfig.blockColourMode, MapConfig.displayFlowers,
                 MapConfig.terrainSlopes, MapConfig.mapColorProfile);
     }
@@ -3514,7 +3480,6 @@ public class MapTextureManager {
                 Math.max(4, blockPalette.size() * 2));
         Map<String, BlockTintPolicy> paletteTintPolicies = new HashMap<>(
                 Math.max(4, blockPalette.size() * 2));
-        Set<String> paletteTintDisabled = new HashSet<>();
         for (String blockId : blockPalette) {
             resolveBlockColor(blockId, MapConfig.blockColourMode);
             if (MapConfig.blockColourMode == 0) resolveTintPolicy(blockId);
@@ -3522,17 +3487,13 @@ public class MapTextureManager {
             if (color != null) paletteColors.put(blockId, color);
             BlockTintPolicy tintPolicy = tintPolicyCache.get(blockId);
             if (tintPolicy != null) paletteTintPolicies.put(blockId, tintPolicy);
-            if (MapConfig.blockColorOverrides.containsKey(blockId)) {
-                paletteTintDisabled.add(blockId);
-            }
         }
         Map<String, Integer> immutableColors = paletteColors.isEmpty()
                 ? Map.of() : Map.copyOf(paletteColors);
         Map<String, BlockTintPolicy> immutableTintPolicies =
                 paletteTintPolicies.isEmpty() ? Map.of()
                 : Map.copyOf(paletteTintPolicies);
-        Set<String> immutableTintDisabled = paletteTintDisabled.isEmpty()
-                ? Set.of() : Set.copyOf(paletteTintDisabled);
+        Set<String> immutableTintDisabled = Set.of();
         if (MapConfig.blockColourMode == 0) {
             BlockTextureColorSampler.warmBiomeTints(
                     blockPalette, java.util.Arrays.asList(resolvedBiomes));
@@ -3724,7 +3685,7 @@ public class MapTextureManager {
                 worldPageStartX, worldPageStartZ, biomePalette, blockPalette,
                 biomeLookup, selectedColorCache,
                 tintPolicyCache,
-                Set.copyOf(MapConfig.blockColorOverrides.keySet()), light,
+                Set.of(), light,
                 pooledBuffer);
     }
 
@@ -3815,8 +3776,7 @@ public class MapTextureManager {
         }
         Map<String, Integer> blockColors = new HashMap<>(selectedColorCache);
         Map<String, BlockTintPolicy> tintPolicies = new HashMap<>(tintPolicyCache);
-        Set<String> tintDisabledBlocks = Set.copyOf(
-                MapConfig.blockColorOverrides.keySet());
+        Set<String> tintDisabledBlocks = Set.of();
 
         byte[] light = null;
         MapLightManager.LightRegion lightRegion = MapLightManager.getInstance().getRegion(

@@ -706,7 +706,7 @@ public final class MapOverviewTextureManager {
                 tintPolicies.put(blockId, colorManager.resolveTintPolicy(blockId));
             }
         }
-        Set<String> tintDisabledBlocks = Set.copyOf(MapConfig.blockColorOverrides.keySet());
+        Set<String> tintDisabledBlocks = Set.of();
         int stride = key.stride;
         int colourMode = MapConfig.blockColourMode;
         boolean showFlowers = MapConfig.displayFlowers;

@@ -3532,12 +3532,6 @@ public class ChunkScanner {
             return 0;
         }
 
-        String blockId = visualClassifier.info(targetState).blockId();
-        Integer overrideColor = MapConfig.blockColorOverrides.get(blockId);
-        if (overrideColor != null) {
-            return argbToAbgr(overrideColor);
-        }
-
         // Emissive blocks use the same sampled texture resolver as ordinary Accurate
         // colors. Glow is added separately, so lava no longer receives a yellow RGB
         // replacement before rendering.

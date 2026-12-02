@@ -116,7 +116,6 @@ private int selectedColorTarget = 0;
 private Button colorTargetButton;
 private Button presetColorButton;
 private Button savePaletteColorButton;
-private Button customBlockColorsButton;
 private EditBox sharedColorInput;
 private final List<ColorSwatchButton> paletteButtons = new ArrayList<>();
 
@@ -451,15 +450,6 @@ protected void init() {
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.map_style")))
             .build();
     this.addRenderableWidget(mapStyleButton);
-
-    customBlockColorsButton = Button.builder(
-            Component.translatable("gui.simplemap.option.block_overrides", MapConfig.blockColorOverrides.size()),
-            b -> {
-                if (this.minecraft != null) this.minecraft.gui.setScreen(new BlockColorManagerScreen(this));
-            }).bounds(col1X, r7Y, colW, 20)
-            .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.block_overrides")))
-            .build();
-    this.addRenderableWidget(customBlockColorsButton);
 
     minimapFrameButton = Button.builder(
             getFrameMessage(),
@@ -817,11 +807,6 @@ private void updateWidgetVisibility() {
         sharedColorInput.visible = showColors;
     if (savePaletteColorButton != null)
         savePaletteColorButton.visible = showColors;
-    if (customBlockColorsButton != null) {
-        customBlockColorsButton.visible = showColors;
-        customBlockColorsButton.setMessage(Component.translatable(
-                "gui.simplemap.option.block_overrides", MapConfig.blockColorOverrides.size()));
-    }
     refreshPaletteButtons();
     if (compassLettersToggleButton != null)
         compassLettersToggleButton.visible = showMap;
@@ -1587,7 +1572,6 @@ public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int
     // Draw widgets (sliders, buttons, editbox)
     super.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
 
-    // Hint above Done button removed: Row 7 now holds customBlockColorsButton on Tab 2 (Style).
 }
 
 @Override

@@ -2057,13 +2057,6 @@ public final class CaveTextureManager {
                 cachedMetaColourMode = mode;
                 BLOCK_META_CACHE.clear();
             }
-            if (!MapConfig.blockColorOverrides.isEmpty() && MapConfig.blockColorOverrides.containsKey(name)) {
-                byte classifiedKind = DecodedSection.classifyBlockNameKind(name);
-                int argb = classifiedKind == DecodedSection.KIND_INVISIBLE_PASS ? 0 : resolveUntintedBlockArgb(name, null, null);
-                byte tk = classifiedKind == DecodedSection.KIND_INVISIBLE_PASS ? TINT_NONE : resolveBlockTintKind(name, null, null);
-                byte em = DecodedSection.resolveBlockNameEmission(name);
-                return new ResolvedBlockMeta(classifiedKind, argb, tk, em);
-            }
             ResolvedBlockMeta cached = BLOCK_META_CACHE.get(name);
             if (cached != null) return cached;
             byte classifiedKind = DecodedSection.classifyBlockNameKind(name);
@@ -6119,10 +6112,6 @@ public final class CaveTextureManager {
             if (cachedColourMode != mode) {
                 cachedColourMode = mode;
                 BLOCK_UNTINTED_ARGB_CACHE.clear();
-            }
-            Integer override = MapConfig.blockColorOverrides.get(name);
-            if (override != null) {
-                return 0xFF000000 | (override & 0x00FFFFFF);
             }
             Integer cached = BLOCK_UNTINTED_ARGB_CACHE.get(name);
             if (cached != null) return cached;
