@@ -49,6 +49,7 @@ javac.*.args
 
 # Local PASS/runtime reports and captures
 STATIC_VALIDATION_*.txt
+test-reports/
 
 # Patch files (internal hotfixes)
 *.patch
