@@ -31,8 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.zip.GZIPInputStream;
-import java.util.zip.GZIPOutputStream;
+import com.velorise.simplemap.client.SimpleMapLz4Codec;
 
 /** Persistent CPU branch cache for surface and cave LOD nodes. */
 final class LodBranchDiskCache {
@@ -129,8 +128,8 @@ final class LodBranchDiskCache {
                             return null;
                         }
                         try (DataInputStream input = new DataInputStream(
-                                new BufferedInputStream(new GZIPInputStream(
-                                        new FileInputStream(file))))) {
+                                new BufferedInputStream(SimpleMapLz4Codec.openAutoInput(
+                                        new BufferedInputStream(new FileInputStream(file), 32 * 1024))))) {
                             if (input.readInt() != MAGIC || input.readInt() != VERSION) {
                                 metadata.remove(key);
                                 scheduleMetadataWrite();
@@ -328,7 +327,8 @@ final class LodBranchDiskCache {
         collectCacheFiles(root, files);
         for (File file : files) {
             try (DataInputStream input = new DataInputStream(new BufferedInputStream(
-                    new GZIPInputStream(new FileInputStream(file))))) {
+                    SimpleMapLz4Codec.openAutoInput(
+                            new BufferedInputStream(new FileInputStream(file), 32 * 1024))))) {
                 if (input.readInt() != MAGIC || input.readInt() != VERSION) continue;
                 Key key = new Key(input.readUTF(), input.readInt(),
                         input.readInt(), input.readInt());
@@ -444,7 +444,8 @@ final class LodBranchDiskCache {
         }
         File temporary = new File(parent, file.getName() + ".tmp");
         try (DataOutputStream output = new DataOutputStream(new BufferedOutputStream(
-                new GZIPOutputStream(new FileOutputStream(temporary))))) {
+                SimpleMapLz4Codec.openLz4Output(
+                        new BufferedOutputStream(new FileOutputStream(temporary), 32 * 1024))))) {
             output.writeInt(MAGIC);
             output.writeInt(VERSION);
             output.writeUTF(key.kind());

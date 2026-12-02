@@ -41,8 +41,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
-import java.util.zip.GZIPInputStream;
-import java.util.zip.GZIPOutputStream;
+
 
 /** Binary I/O and palette-safe merging for surface {@code .smdat} regions. */
 public final class RegionDataStore {
@@ -842,9 +841,8 @@ public final class RegionDataStore {
                 raw[pointer++] = (byte) (word >>> shift);
             }
         }
-        try (GZIPOutputStream gzip = new GZIPOutputStream(output, 64 * 1024)) {
-            gzip.write(raw);
-            gzip.finish();
+        try (OutputStream lz4 = SimpleMapLz4Codec.openLz4Output(output)) {
+            lz4.write(raw);
         }
     }
 
@@ -972,11 +970,11 @@ public final class RegionDataStore {
     }
 
     private static byte[] readCompressedPayload(DataInputStream input, int expectedBytes) throws IOException {
-        try (GZIPInputStream gzip = new GZIPInputStream(input, 64 * 1024);
+        try (InputStream decompressed = SimpleMapLz4Codec.openAutoInput(input);
                 ByteArrayOutputStream output = new ByteArrayOutputStream(expectedBytes)) {
             byte[] buffer = new byte[64 * 1024];
             int read;
-            while ((read = gzip.read(buffer)) >= 0) {
+            while ((read = decompressed.read(buffer)) >= 0) {
                 if (read > 0) output.write(buffer, 0, read);
                 if (output.size() > expectedBytes) throw new IOException("Oversized region payload");
             }
