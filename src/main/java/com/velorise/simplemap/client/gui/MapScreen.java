@@ -1579,6 +1579,9 @@ public class MapScreen extends Screen {
         drawToolbarBackground(guiGraphics);
         drawCaveControlBackground(guiGraphics);
         super.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
+        if (caveLayerSlider != null && caveLayerSlider.visible && caveLayerSlider.isSweeping()) {
+            caveLayerSlider.renderSweepTargetPreview(guiGraphics);
+        }
 
         // Draw coordinates overlay
         drawCoordsOverlay(guiGraphics, mouseX, mouseY);
@@ -3987,6 +3990,39 @@ public class MapScreen extends Screen {
             if (MapScreen.this.caveLayerModeButton != null) {
                 MapScreen.this.updateCaveTooltip();
             }
+        }
+
+        private void renderSweepTargetPreview(GuiGraphicsExtractor guiGraphics) {
+            if (!sweeping || this.width <= 8) return;
+            double targetNorm = normalizeNumeric(sweepTargetY, minimumY, maximumY);
+            int sliderX = this.getX();
+            int sliderY = this.getY();
+            int sliderH = this.getHeight();
+            int curHandleX = sliderX + (int) Math.round(this.value * (this.width - 8));
+            int targetHandleX = sliderX + (int) Math.round(targetNorm * (this.width - 8));
+
+            // Faint trail from current handle to target handle
+            int trailStart = Math.min(curHandleX + 4, targetHandleX + 4);
+            int trailEnd = Math.max(curHandleX + 4, targetHandleX + 4);
+            if (trailEnd > trailStart) {
+                int midY = sliderY + sliderH / 2;
+                guiGraphics.fill(trailStart, midY - 1, trailEnd, midY + 1, 0x389AD8FF);
+            }
+
+            // Faint ghost target handle (8px wide, matching slider knob)
+            guiGraphics.fill(targetHandleX + 1, sliderY + 1, targetHandleX + 7, sliderY + sliderH - 1, 0x44A8E0FF);
+            guiGraphics.fill(targetHandleX, sliderY, targetHandleX + 8, sliderY + 1, 0x78C8F0FF);
+            guiGraphics.fill(targetHandleX, sliderY + sliderH - 1, targetHandleX + 8, sliderY + sliderH, 0x78C8F0FF);
+            guiGraphics.fill(targetHandleX, sliderY + 1, targetHandleX + 1, sliderY + sliderH - 1, 0x78C8F0FF);
+            guiGraphics.fill(targetHandleX + 7, sliderY + 1, targetHandleX + 8, sliderY + sliderH - 1, 0x78C8F0FF);
+
+            // Subtle target Y label above the ghost handle
+            String label = String.valueOf(sweepTargetY);
+            int tw = MapScreen.this.font.width(label);
+            int bx = Math.max(sliderX, Math.min(sliderX + this.width - tw - 4, targetHandleX + 4 - (tw + 4) / 2));
+            int by = sliderY - 11;
+            guiGraphics.fill(bx, by - 1, bx + tw + 4, by + 9, 0x78101418);
+            guiGraphics.text(MapScreen.this.font, label, bx + 2, by, 0xB8CFE8FF, false);
         }
 
         private static double normalizeNumeric(int layerY, int minimumY, int maximumY) {
