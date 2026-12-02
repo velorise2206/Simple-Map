@@ -34,7 +34,7 @@ public final class CaveVerticalRunArchive {
     private static final byte VERSION = 1;
     private static final int PIXEL_COUNT = 512 * 512;
     private static final int MAX_RUNS_PER_COLUMN = 32;
-    private static final int MAX_RAM_REGIONS = 16;
+    private static final int MAX_RAM_REGIONS = Runtime.getRuntime().maxMemory() <= (3L << 30) ? 24 : 48;
 
     public static final byte FLAG_PASSED_ROOF = 1;
     public static final byte FLAG_EXPOSED_SKY = 2;
@@ -361,11 +361,22 @@ public final class CaveVerticalRunArchive {
             int topY = Math.max(worldMinY, Math.min(maxBuildY, layerY));
             int minScanY = Math.max(worldMinY, topY - 31);
             boolean anyContent = false;
+            short[] pageMax = isFull ? null : getOrComputeProjectPageMaxY();
 
-            for (int p = 0; p < PIXEL_COUNT; p++) {
-                int start = offsets[p];
-                int end = offsets[p + 1];
-                if (start >= end) continue;
+            for (int pz = 0; pz < 8; pz++) {
+                for (int px = 0; px < 8; px++) {
+                    if (pageMax != null && pageMax[(pz << 3) | px] < minScanY) {
+                        continue;
+                    }
+                    int baseZ = pz << 6;
+                    int baseX = px << 6;
+                    for (int dz = 0; dz < 64; dz++) {
+                        int rowOffset = ((baseZ + dz) << 9) + baseX;
+                        for (int dx = 0; dx < 64; dx++) {
+                            int p = rowOffset + dx;
+                            int start = offsets[p];
+                            int end = offsets[p + 1];
+                            if (start >= end) continue;
                 int chosen = -1;
                 if (isFull) {
                     for (int i = start; i < end; i++) {
@@ -416,8 +427,36 @@ public final class CaveVerticalRunArchive {
                     outBiomeIds[p] = biomeIdx[chosen];
                     anyContent = true;
                 }
+                        }
+                    }
+                }
             }
             return anyContent;
+        }
+
+        private volatile short[] projectPageMaxY;
+
+        private short[] getOrComputeProjectPageMaxY() {
+            short[] cached = projectPageMaxY;
+            if (cached != null) return cached;
+            short[] computed = new short[64];
+            Arrays.fill(computed, Short.MIN_VALUE);
+            for (int p = 0; p < PIXEL_COUNT; p++) {
+                int start = offsets[p];
+                int end = offsets[p + 1];
+                if (start >= end) continue;
+                int pageIdx = ((p >>> 15) << 3) | ((p & 511) >>> 6);
+                int curMax = computed[pageIdx];
+                for (int i = start; i < end; i++) {
+                    int runTopY = (kind[i] == 2) ? openTopY[i] : floorY[i];
+                    if (runTopY > curMax) {
+                        curMax = runTopY;
+                    }
+                }
+                computed[pageIdx] = (short) curMax;
+            }
+            projectPageMaxY = computed;
+            return computed;
         }
     }
 

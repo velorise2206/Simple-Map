@@ -834,14 +834,14 @@ public final class MapViewportCoordinator {
     }
 
     private static int layerRegionBudget(float scale) {
-        return 8;
+        return 16;
     }
 
     private static long layerUploadIntervalNanos(float scale) {
-        if (scale < 0.12f) return 60_000_000L;
-        if (scale < 0.20f) return 45_000_000L;
-        if (scale < 0.35f) return 30_000_000L;
-        return 20_000_000L;
+        if (scale < 0.12f) return 20_000_000L;
+        if (scale < 0.20f) return 16_000_000L;
+        if (scale < 0.35f) return 16_000_000L;
+        return 12_000_000L;
     }
 
     /** Mutable render-to-tick mailbox. Reusing it removes one short-lived object
