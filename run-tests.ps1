@@ -120,7 +120,7 @@ foreach ($t in $Targets) {
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Green
-Write-Host " DONE! Created $($createdZips.Count) clean zip(s) in $reportDir:" -ForegroundColor Green
+Write-Host " DONE! Created $($createdZips.Count) clean zip(s) in ${reportDir}:" -ForegroundColor Green
 foreach ($z in $createdZips) {
     $mb = [math]::Round((Get-Item $z).Length / 1MB, 2)
     Write-Host "   $z ($mb MB)" -ForegroundColor Yellow
