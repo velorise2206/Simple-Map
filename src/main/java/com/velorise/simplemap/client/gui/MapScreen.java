@@ -1630,9 +1630,21 @@ public class MapScreen extends Screen {
             };
     private static int circleTexCounter = 0;
 
+    private static int resolveCircleTextureSize(float logicalRadius) {
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        double guiScale = mc != null ? Math.max(1.0, mc.getWindow().getGuiScale()) : 1.0;
+        int physicalDiameter = Math.max(2, (int) Math.ceil(logicalRadius * 2.0 * guiScale));
+        if (physicalDiameter <= 32) return 32;
+        if (physicalDiameter <= 64) return 64;
+        if (physicalDiameter <= 128) return 128;
+        if (physicalDiameter <= 256) return 256;
+        if (physicalDiameter <= 512) return 512;
+        return 1024;
+    }
+
     private static net.minecraft.resources.Identifier getOrCreateCircleTexture(int texSize, float innerFrac, int color) {
         int safeColor = (color & 0xFF000000) == 0 ? (0xFF000000 | color) : color;
-        int innerBucket = Math.round(innerFrac * 200.0f);
+        int innerBucket = Math.round(innerFrac * 500.0f);
         String key = texSize + ":" + innerBucket + ":" + safeColor;
         net.minecraft.resources.Identifier existing = CIRCLE_TEX_CACHE.get(key);
         if (existing != null) return existing;
@@ -1668,8 +1680,7 @@ public class MapScreen extends Screen {
     public static void drawSolidCircleHelper(GuiGraphicsExtractor guiGraphics, float cx, float cy, float radius, int numSegments,
             int color, float z) {
         if (radius <= 0.5f) return;
-        int approxDiameter = Math.max(2, Math.round(radius * 2.0f));
-        int texSize = approxDiameter <= 32 ? 32 : (approxDiameter <= 96 ? 128 : 256);
+        int texSize = resolveCircleTextureSize(radius);
         net.minecraft.resources.Identifier id = getOrCreateCircleTexture(texSize, 0.0f, color);
         float outerTexR = texSize * 0.5f - 1.0f;
         float scaleFactor = radius / outerTexR;
@@ -1687,9 +1698,8 @@ public class MapScreen extends Screen {
         float innerR = Math.min(r1, r2);
         float outerR = Math.max(r1, r2);
         if (outerR <= 0.5f) return;
-        int approxDiameter = Math.max(2, Math.round(outerR * 2.0f));
-        int texSize = approxDiameter <= 96 ? 128 : 256;
-        float innerFrac = Math.max(0.0f, Math.min(0.98f, innerR / outerR));
+        int texSize = resolveCircleTextureSize(outerR);
+        float innerFrac = Math.max(0.0f, Math.min(0.995f, innerR / outerR));
         net.minecraft.resources.Identifier id = getOrCreateCircleTexture(texSize, innerFrac, color);
         float outerTexR = texSize * 0.5f - 1.0f;
         float scaleFactor = outerR / outerTexR;
