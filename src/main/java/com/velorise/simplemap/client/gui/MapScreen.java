@@ -1440,17 +1440,21 @@ public class MapScreen extends Screen {
         if (caveLayerModeButton != null
                 && (syncedCaveRevision != CaveMode.getRevision()
                         || syncedEffectiveCaveMode != MapConfig.getEffectiveCaveMapMode())) {
-            if (caveLayerSlider != null && !caveLayerSlider.isDragging()) {
+            if (caveLayerSlider != null && !caveLayerSlider.isDragging()
+                    && !caveLayerSlider.isSweeping()) {
                 caveLayerSlider.syncFromMode();
             }
             updateCaveControlLayout();
         }
         if (caveLayerSlider != null && caveLayerSlider.isDragging()) {
             caveLayerSlider.flushPendingLiveScrub(frameNow);
+        } else if (caveLayerSlider != null && caveLayerSlider.isSweeping()) {
+            caveLayerSlider.tickSweep(frameNow);
         }
         // AUTO is a live view: keep the compact Y readout synchronized with the
         // player's stable scan band without turning the slider into manual mode.
         if (caveLayerSlider != null && !caveLayerSlider.isDragging()
+                && !caveLayerSlider.isSweeping()
                 && !CaveMode.hasManualTopY(this.minecraft)) {
             caveLayerSlider.syncFromMode();
         }
@@ -3695,6 +3699,7 @@ public class MapScreen extends Screen {
     private final class CaveLayerSlider extends AbstractSliderButton {
         private static final double AUTO_ZONE = 0.045;
         private static final long LIVE_SCRUB_DEBOUNCE_NANOS = 30_000_000L;
+        private static final long SWEEP_STEP_INTERVAL_NANOS = 200_000_000L; // 5 layers/sec
         private int minimumY;
         private int maximumY;
         private boolean dragging;
@@ -3702,6 +3707,10 @@ public class MapScreen extends Screen {
         private long lastLiveCommitNanos;
         private boolean lastCommittedAuto = true;
         private int lastCommittedY = Integer.MIN_VALUE;
+        private boolean sweeping;
+        private int sweepCurrentY;
+        private int sweepTargetY;
+        private long lastSweepStepNanos;
 
         private CaveLayerSlider(int x, int y, int width, int height,
                 int minimumY, int maximumY, double initialValue) {
@@ -3729,7 +3738,101 @@ public class MapScreen extends Screen {
                 this.minimumY = MapScreen.this.minecraft.level.getMinY();
                 this.maximumY = MapScreen.this.minecraft.level.getMaxY();
             }
+            cancelSweep(false);
             syncFromMode();
+        }
+
+        private boolean isSweeping() {
+            return sweeping;
+        }
+
+        private void cancelSweep(boolean persistCurrent) {
+            if (!sweeping) return;
+            sweeping = false;
+            if (persistCurrent) {
+                commitLayer(true);
+            }
+        }
+
+        private boolean tryStartShiftSweep(double mouseX) {
+            if (!Minecraft.getInstance().hasShiftDown()) {
+                cancelSweep(false);
+                return false;
+            }
+            if (this.width <= 8 || maximumY <= minimumY) return false;
+            double clickedValue = Math.max(0.0, Math.min(1.0,
+                    (mouseX - (this.getX() + 4)) / (double) (this.width - 8)));
+            if (clickedValue <= AUTO_ZONE) {
+                cancelSweep(false);
+                return false;
+            }
+            double numeric = Math.max(0.0, Math.min(1.0,
+                    (clickedValue - AUTO_ZONE) / (1.0 - AUTO_ZONE)));
+            int targetY = minimumY + (int) Math.round(numeric * (maximumY - minimumY));
+            int startY;
+            if (sweeping) {
+                startY = sweepCurrentY;
+            } else if (!isAutoSelection()) {
+                startY = selectedY();
+            } else {
+                int current = CaveMode.getSelectedTopY(MapScreen.this.minecraft);
+                if (current == Integer.MIN_VALUE && MapScreen.this.minecraft != null
+                        && MapScreen.this.minecraft.player != null) {
+                    current = (int) Math.floor(MapScreen.this.minecraft.player.getY());
+                }
+                startY = Math.max(minimumY, Math.min(maximumY, current));
+            }
+            dragging = false;
+            pendingLiveCommit = false;
+            sweepCurrentY = startY;
+            sweepTargetY = targetY;
+            lastSweepStepNanos = System.nanoTime();
+            if (sweepCurrentY == sweepTargetY) {
+                sweeping = false;
+                this.value = normalizeNumeric(sweepTargetY, minimumY, maximumY);
+                commitLayer(true);
+                syncSweepInputBox();
+                return true;
+            }
+            sweeping = true;
+            // Step 1 layer immediately on Shift+Click for instant feedback
+            sweepCurrentY += (sweepTargetY > sweepCurrentY) ? 1 : -1;
+            this.value = normalizeNumeric(sweepCurrentY, minimumY, maximumY);
+            boolean reached = (sweepCurrentY == sweepTargetY);
+            if (reached) {
+                sweeping = false;
+            }
+            commitLayer(reached);
+            syncSweepInputBox();
+            return true;
+        }
+
+        private void tickSweep(long nowNanos) {
+            if (!sweeping) return;
+            long elapsed = nowNanos - lastSweepStepNanos;
+            if (elapsed < SWEEP_STEP_INTERVAL_NANOS) return;
+            int steps = (int) Math.min(3L, elapsed / SWEEP_STEP_INTERVAL_NANOS);
+            lastSweepStepNanos += (long) steps * SWEEP_STEP_INTERVAL_NANOS;
+            int dir = sweepTargetY > sweepCurrentY ? 1 : -1;
+            int nextY = sweepCurrentY + dir * steps;
+            if ((dir > 0 && nextY >= sweepTargetY) || (dir < 0 && nextY <= sweepTargetY)) {
+                sweepCurrentY = sweepTargetY;
+                sweeping = false;
+                this.value = normalizeNumeric(sweepCurrentY, minimumY, maximumY);
+                commitLayer(true);
+                syncSweepInputBox();
+                return;
+            }
+            sweepCurrentY = nextY;
+            this.value = normalizeNumeric(sweepCurrentY, minimumY, maximumY);
+            commitLayer(false);
+            syncSweepInputBox();
+        }
+
+        private void syncSweepInputBox() {
+            if (MapScreen.this.caveYInputBox != null && !MapScreen.this.caveYInputBox.isFocused()) {
+                MapScreen.this.caveYInputBox.setValue(String.valueOf(sweepCurrentY));
+            }
         }
 
         private boolean isDragging() {
@@ -3804,12 +3907,14 @@ public class MapScreen extends Screen {
         @Override
         public void onClick(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
             MapScreen.this.markViewportInteraction();
+            if (tryStartShiftSweep(event.x())) return;
             dragging = true;
             super.onClick(event, doubleClick);
         }
 
         @Override
         protected void onDrag(net.minecraft.client.input.MouseButtonEvent event, double dragX, double dragY) {
+            if (sweeping) return;
             MapScreen.this.markViewportInteraction();
             dragging = true;
             super.onDrag(event, dragX, dragY);
@@ -3831,12 +3936,14 @@ public class MapScreen extends Screen {
         /*@Override
         public void onClick(double mouseX, double mouseY) {
             MapScreen.this.markViewportInteraction();
+            if (tryStartShiftSweep(mouseX)) return;
             dragging = true;
             super.onClick(mouseX, mouseY);
         }
 
         @Override
         protected void onDrag(double mouseX, double mouseY, double dragX, double dragY) {
+            if (sweeping) return;
             MapScreen.this.markViewportInteraction();
             dragging = true;
             super.onDrag(mouseX, mouseY, dragX, dragY);
@@ -3892,8 +3999,12 @@ public class MapScreen extends Screen {
 
     @Override
     public void onClose() {
-        if (this.caveLayerSlider != null && this.caveLayerSlider.isDragging()) {
-            this.caveLayerSlider.finishDrag();
+        if (this.caveLayerSlider != null) {
+            if (this.caveLayerSlider.isDragging()) {
+                this.caveLayerSlider.finishDrag();
+            } else if (this.caveLayerSlider.isSweeping()) {
+                this.caveLayerSlider.cancelSweep(true);
+            }
         }
         if (Float.isFinite(this.scale) && this.scale > 0.0f) {
             rememberedScale = this.scale;
