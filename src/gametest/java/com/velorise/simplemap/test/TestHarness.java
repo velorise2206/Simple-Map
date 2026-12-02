@@ -165,6 +165,34 @@ final class TestHarness {
 		}
 	}
 
+	/** Convenience: waits for chunks around the player across all loader/version APIs. */
+	static void waitForChunks(TestHarness h, net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext sp, int timeoutTicks) {
+		//? if fabric {
+		h.ctx().waitFor(mc -> {
+			if (mc.level == null || mc.player == null) return false;
+			int distance = Math.max(2, mc.options.getEffectiveRenderDistance() - 1);
+			int radiusSq = distance * distance;
+			net.minecraft.world.level.ChunkPos center = mc.player.chunkPosition();
+			//? if >=26.1 {
+			int cx = center.x();
+			int cz = center.z();
+			//?} else {
+			/*int cx = center.x;
+			int cz = center.z;
+			*///?}
+			for (int dz = -distance; dz <= distance; dz++) {
+				for (int dx = -distance; dx <= distance; dx++) {
+					if (dx * dx + dz * dz > radiusSq) continue;
+					if (!mc.level.getChunkSource().hasChunk(cx + dx, cz + dz)) return false;
+				}
+			}
+			return true;
+		}, Math.max(timeoutTicks, 800));
+		//?} else {
+		/*sp.getClientWorld().waitForChunksDownload(timeoutTicks);
+		*///?}
+	}
+
 	/** Convenience: gets current screen on client thread across all MC versions. */
 	static net.minecraft.client.gui.screens.Screen currentScreen(Minecraft mc) {
 		return mc.gui.screen();

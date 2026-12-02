@@ -18,7 +18,7 @@ final class CrossDimensionSuiteTest {
 
 		// 1. Visit Nether
 		h.runCommand(sp, "execute in minecraft:the_nether run tp @s 0 70 0");
-		sp.getClientWorld().waitForChunksDownload(400);
+		TestHarness.waitForChunks(h, sp, 400);
 		h.ctx().waitTicks(30);
 
 		h.ctx().runOnClient(mc -> {
@@ -51,7 +51,7 @@ final class CrossDimensionSuiteTest {
 
 		// 2. Visit The End
 		h.runCommand(sp, "execute in minecraft:the_end run tp @s 0 70 0");
-		sp.getClientWorld().waitForChunksDownload(400);
+		TestHarness.waitForChunks(h, sp, 400);
 		h.ctx().waitTicks(30);
 
 		h.ctx().setScreen(MapScreen::new);
@@ -61,7 +61,7 @@ final class CrossDimensionSuiteTest {
 
 		// 3. Return to Overworld and test cross-dimension preview override
 		h.runCommand(sp, "execute in minecraft:overworld run tp @s 0 80 0");
-		sp.getClientWorld().waitForChunksDownload(400);
+		TestHarness.waitForChunks(h, sp, 400);
 		h.ctx().waitTicks(25);
 
 		h.ctx().setScreen(MapScreen::new);

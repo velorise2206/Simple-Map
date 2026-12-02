@@ -28,7 +28,7 @@ public class SimpleMapClientTest implements FabricClientGameTest {
 		try (TestSingleplayerContext sp = context.worldBuilder()
 				.setUseConsistentSettings(false)
 				.create()) {
-			sp.getClientWorld().waitForChunksDownload(400);
+			TestHarness.waitForChunks(harness, sp, 400);
 			context.waitTicks(30);
 
 			if (shouldRun(selected, "minimap")) {

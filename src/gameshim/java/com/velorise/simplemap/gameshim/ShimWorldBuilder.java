@@ -85,7 +85,7 @@ final class ShimWorldBuilder implements TestWorldBuilder {
 	}
 
 	private static void setConsistentSettings(WorldCreationUiState settings) {
-		//? if >=1.21.1 {
+		//? if >=1.21.11 {
 		settings.setWorldType(new WorldCreationUiState.WorldTypeEntry(
 			settings.getSettings().worldgenLoadContext().lookupOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT)));
 		//?} else {
