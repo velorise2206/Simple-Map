@@ -3998,16 +3998,7 @@ public class MapScreen extends Screen {
             int sliderX = this.getX();
             int sliderY = this.getY();
             int sliderH = this.getHeight();
-            int curHandleX = sliderX + (int) Math.round(this.value * (this.width - 8));
             int targetHandleX = sliderX + (int) Math.round(targetNorm * (this.width - 8));
-
-            // Faint trail from current handle to target handle
-            int trailStart = Math.min(curHandleX + 4, targetHandleX + 4);
-            int trailEnd = Math.max(curHandleX + 4, targetHandleX + 4);
-            if (trailEnd > trailStart) {
-                int midY = sliderY + sliderH / 2;
-                guiGraphics.fill(trailStart, midY - 1, trailEnd, midY + 1, 0x389AD8FF);
-            }
 
             // Faint ghost target handle (8px wide, matching slider knob)
             guiGraphics.fill(targetHandleX + 1, sliderY + 1, targetHandleX + 7, sliderY + sliderH - 1, 0x44A8E0FF);
