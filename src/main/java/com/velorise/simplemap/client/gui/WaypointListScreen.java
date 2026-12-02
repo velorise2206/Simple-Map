@@ -298,10 +298,31 @@ private boolean isInsidePanel(double mouseX, double mouseY) {
             && mouseY >= panelTop && mouseY <= panelTop + panelHeight;
 }
 
+private int mapFrameX() {
+    return panelLeft + panelWidth + 8;
+}
+
+private int mapFrameY() {
+    return panelTop;
+}
+
+private int mapFrameWidth() {
+    return Math.max(40, this.width - mapFrameX() - 8);
+}
+
+private int mapFrameHeight() {
+    return Math.max(40, panelHeight);
+}
+
+private boolean isInsideMapFrame(double mouseX, double mouseY) {
+    int mx = mapFrameX();
+    int my = mapFrameY();
+    return mouseX >= mx && mouseX <= mx + mapFrameWidth()
+            && mouseY >= my && mouseY <= my + mapFrameHeight();
+}
+
 private double getMapAreaCenterX() {
-    int rightAreaLeft = panelLeft + panelWidth;
-    int rightAreaWidth = Math.max(40, this.width - rightAreaLeft);
-    return rightAreaLeft + rightAreaWidth * 0.5;
+    return mapFrameX() + mapFrameWidth() * 0.5;
 }
 
 private void focusWaypointOnPreview(WaypointManager.Waypoint waypoint) {
@@ -366,6 +387,7 @@ public boolean mouseScrolled(double mouseX, double mouseY, double scrollX,
         /*return super.mouseScrolled(mouseX, mouseY, scrollY);*/
         //?}
     }
+    if (!isInsideMapFrame(mouseX, mouseY)) return false;
     previewScale = Math.max(0.0625f,
             Math.min(8.0f, previewScale + (float) scrollY * 0.15f * previewScale));
     return true;
@@ -381,6 +403,7 @@ public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, b
     if (super.mouseClicked(mouseX, mouseY, button)) return true;*/
 //?}
     if (!isInsidePanel(mouseX, mouseY)) {
+        if (!isInsideMapFrame(mouseX, mouseY)) return false;
         if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
             draggingMap = true;
             dragStartX = mouseX;
@@ -388,12 +411,10 @@ public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, b
             return true;
         } else if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT && minecraft != null) {
             float backgroundScale = Math.max(0.0625f, previewScale);
-            double anchorScreenX = getMapAreaCenterX();
-            double anchorScreenY = this.height * 0.5;
-            double mapCenterX = previewCenterX - (anchorScreenX - this.width * 0.5) / backgroundScale;
-            double mapCenterZ = previewCenterZ - (anchorScreenY - this.height * 0.5) / backgroundScale;
-            double clickedX = Math.floor(mapCenterX + (mouseX - this.width * 0.5) / backgroundScale) + 0.5;
-            double clickedZ = Math.floor(mapCenterZ + (mouseY - this.height * 0.5) / backgroundScale) + 0.5;
+            double frameCenterX = mapFrameX() + mapFrameWidth() * 0.5;
+            double frameCenterY = mapFrameY() + mapFrameHeight() * 0.5;
+            double clickedX = Math.floor(previewCenterX + (mouseX - frameCenterX) / backgroundScale) + 0.5;
+            double clickedZ = Math.floor(previewCenterZ + (mouseY - frameCenterY) / backgroundScale) + 0.5;
             String dim = MapManager.getInstance().getCurrentDimensionResourceId();
             minecraft.gui.setScreen(new AddWaypointScreen(this, clickedX, clickedZ, dim));
             return true;
@@ -586,21 +607,32 @@ public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int
     }
 
     float backgroundScale = Math.max(0.0625f, previewScale);
-    double anchorScreenX = getMapAreaCenterX();
-    double anchorScreenY = height * 0.5;
-    double mapCenterX = previewCenterX - (anchorScreenX - width * 0.5) / backgroundScale;
-    double mapCenterZ = previewCenterZ - (anchorScreenY - height * 0.5) / backgroundScale;
-    double mouseWorldX = mapCenterX + (mouseX - width * 0.5) / backgroundScale;
-    double mouseWorldZ = mapCenterZ + (mouseY - height * 0.5) / backgroundScale;
+    int mapX = mapFrameX();
+    int mapY = mapFrameY();
+    int mapW = mapFrameWidth();
+    int mapH = mapFrameHeight();
+    double frameCenterX = mapX + mapW * 0.5;
+    double frameCenterY = mapY + mapH * 0.5;
+    double mouseWorldX = previewCenterX + (mouseX - frameCenterX) / backgroundScale;
+    double mouseWorldZ = previewCenterZ + (mouseY - frameCenterY) / backgroundScale;
 
+    guiGraphics.fill(0, 0, width, height, 0xCC0A0C10);
+    guiGraphics.fill(mapX, mapY, mapX + mapW, mapY + mapH, 0xFF0D0D0D);
     //? if >=1.21.11 {
-    guiGraphics.fill(0, 0, width, height, 0xFF0D0D0D);
     guiGraphics.nextStratum();
     //?}
 
-    // 1. Render unobstructed live map + all waypoints in the background
-    MapRenderer.getInstance().drawMap(guiGraphics, 0, 0, width, height,
-            mapCenterX, mapCenterZ, backgroundScale,
+    // Keep fullscreen viewport demand scoped strictly to the right-hand map frame
+    double demandHalfW = (mapW * 0.5 + 64.0) / backgroundScale;
+    double demandHalfH = (mapH * 0.5 + 64.0) / backgroundScale;
+    MapViewportCoordinator.getInstance().submitFullscreen(
+            previewCenterX - demandHalfW, previewCenterX + demandHalfW,
+            previewCenterZ - demandHalfH, previewCenterZ + demandHalfH,
+            backgroundScale, previewCenterX, previewCenterZ, draggingMap);
+
+    // 1. Render live map clipped strictly inside the right-hand framed viewport
+    MapRenderer.getInstance().drawMap(guiGraphics, mapX, mapY, mapW, mapH,
+            previewCenterX, previewCenterZ, backgroundScale,
             MapManager.getInstance().isViewingLiveDimension(), false, false,
             mouseWorldX, mouseWorldZ, partialTick, false);
     //? if >=1.21.11 {
@@ -611,21 +643,25 @@ public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int
     RenderSystem.defaultBlendFunc();
     RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);*/
     //?}
-    // 2. Highlight currently focused waypoint on the map
+    // 2. Highlight currently focused waypoint (clipped inside map frame)
     if (focusedWaypoint != null) {
-        int markerScreenX = (int) Math.round(width * 0.5 + (focusedWaypoint.x - mapCenterX) * backgroundScale);
-        int markerScreenY = (int) Math.round(height * 0.5 + (focusedWaypoint.z - mapCenterZ) * backgroundScale);
+        int markerScreenX = (int) Math.round(frameCenterX + (focusedWaypoint.x - previewCenterX) * backgroundScale);
+        int markerScreenY = (int) Math.round(frameCenterY + (focusedWaypoint.z - previewCenterZ) * backgroundScale);
+        guiGraphics.enableScissor(mapX, mapY, mapX + mapW, mapY + mapH);
         guiGraphics.outline(markerScreenX - 11, markerScreenY - 11, 22, 22, 0xD000E5FF);
         guiGraphics.outline(markerScreenX - 12, markerScreenY - 12, 24, 24, 0x5500E5FF);
+        guiGraphics.disableScissor();
     }
+    // Framed border around the right-hand map viewport
+    guiGraphics.outline(mapX - 1, mapY - 1, mapW + 2, mapH + 2, 0x984A5462);
 
-    // 3. Subtle interaction hint at the top of the open map area
+    // 3. Subtle interaction hint at the top inside the right-hand map frame
     String mapHint = "Click row: focus · Drag map: pan · Scroll: zoom · Right-click map: +waypoint";
     int hintW = font.width(mapHint);
-    int hintX = Math.max(panelLeft + panelWidth + 8, (int) Math.round(anchorScreenX) - hintW / 2);
-    if (hintX + hintW + 6 < width) {
-        guiGraphics.fill(hintX - 5, 6, hintX + hintW + 5, 19, 0x680C0E12);
-        guiGraphics.text(font, mapHint, hintX, 9, 0xFFD0D8E0, false);
+    int hintX = Math.max(mapX + 8, (int) Math.round(frameCenterX) - hintW / 2);
+    if (hintX + hintW + 6 < mapX + mapW) {
+        guiGraphics.fill(hintX - 5, mapY + 6, hintX + hintW + 5, mapY + 19, 0x880C0E12);
+        guiGraphics.text(font, mapHint, hintX, mapY + 9, 0xFFD0D8E0, false);
     }
 
     // 4. Sleek translucent glass panel on the left (matching AddWaypointScreen)
@@ -786,6 +822,9 @@ private static boolean isVanillaDimension(String dimension, String path) {
 @Override
 public void onClose() {
     restorePreviousMapView();
+    if (!(parent instanceof MapScreen)) {
+        MapViewportCoordinator.getInstance().closeFullscreen();
+    }
     if (minecraft != null) minecraft.gui.setScreen(parent);
 }
 
@@ -1487,6 +1526,13 @@ public static class AddWaypointScreen extends Screen {
 
         // Render full, unobstructed live map + existing waypoints in the background
         // without any full-screen dark veil so terrain and markers stay crystal clear.
+        double demandHalfW = (width * 0.5 + 64.0) / backgroundScale;
+        double demandHalfH = (height * 0.5 + 64.0) / backgroundScale;
+        MapViewportCoordinator.getInstance().submitFullscreen(
+                mapCenterX - demandHalfW, mapCenterX + demandHalfW,
+                mapCenterZ - demandHalfH, mapCenterZ + demandHalfH,
+                backgroundScale, draftX + mapPanOffsetX, draftZ + mapPanOffsetZ, draggingMap);
+
         //? if >=1.21.11 {
         guiGraphics.fill(0, 0, width, height, 0xFF0D0D0D);
         guiGraphics.nextStratum();
@@ -1584,6 +1630,9 @@ public static class AddWaypointScreen extends Screen {
     @Override
     public void onClose() {
         restorePreviousMapView();
+        if (!(parent instanceof MapScreen) && !(parent instanceof WaypointListScreen)) {
+            MapViewportCoordinator.getInstance().closeFullscreen();
+        }
         if (minecraft != null) minecraft.gui.setScreen(parent);
     }
 
@@ -1702,6 +1751,12 @@ public static class AddWaypointScreen extends Screen {
             double mouseWorldX = centerX + (mouseX - vx - vw / 2.0) / scale;
             double mouseWorldZ = centerZ + (mouseY - vy - vh / 2.0) / scale;
 
+            double demandHalfW = (vw * 0.5 + 64.0) / Math.max(0.0001f, scale);
+            double demandHalfH = (vh * 0.5 + 64.0) / Math.max(0.0001f, scale);
+            MapViewportCoordinator.getInstance().submitFullscreen(
+                    centerX - demandHalfW, centerX + demandHalfW,
+                    centerZ - demandHalfH, centerZ + demandHalfH,
+                    scale, centerX, centerZ, false);
             MapRenderer.getInstance().drawMap(guiGraphics, vx, vy, vw, vh,
                     centerX, centerZ, scale,
                     MapManager.getInstance().isViewingLiveDimension(), false, false,
