@@ -745,6 +745,10 @@ public final class CaveTextureManager {
         int currentBand = CaveLayerBand.key(CaveView.LAYERED, layerY);
 
         if (CaveMode.isTransitionActive()) {
+            if (CaveVerticalRunArchive.isPageKnownEmptyAtLayer(
+                    currentDimensionId(), rx, rz, pageX, pageZ, layerY)) {
+                return null;
+            }
             int prevBand = CaveLayerBand.key(CaveView.LAYERED, previousLayerY);
             if (prevBand != currentBand) {
                 PageSelection sel = tryGetFallbackPage(prevBand, previousLayerY, globalPageX, globalPageZ, scale, lane);
@@ -4613,6 +4617,7 @@ public final class CaveTextureManager {
                             worldMinY, maxBuildY, ceilingDim, vrBlockPalette, vrBiomePalette);
                     CaveVerticalRunArchive.putAndSave(scvrFile, vrData,
                             raw -> new Lz4ChunkOutputStream(raw, buffers.lz4Raw, buffers.lz4Comp, buffers.lz4Hash));
+                    CaveVerticalRunArchive.recordPageBounds(region.dimensionResourceId, rx, rz, vrData);
                 }
             } catch (Throwable ignored) {
             } finally {
@@ -4646,6 +4651,7 @@ public final class CaveTextureManager {
                     scvrFile, observedMcaMod, observedMcaLen, styleEpoch,
                     raw -> new Lz4ChunkInputStream(raw, buffers.lz4Raw, buffers.lz4Comp));
             if (vr == null) return false;
+            CaveVerticalRunArchive.recordPageBounds(region.dimensionResourceId, rx, rz, vr);
 
             short[] regionHeights = buffers.heights;
             Arrays.fill(regionHeights, CaveRegion.NO_SURFACE);

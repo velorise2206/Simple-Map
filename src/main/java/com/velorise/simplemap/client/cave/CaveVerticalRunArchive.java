@@ -19,6 +19,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Per-region 3D vertical-run cave archive (.scvr) compressed with Simple Map's
@@ -59,10 +60,46 @@ public final class CaveVerticalRunArchive {
     private CaveVerticalRunArchive() {
     }
 
+    private static final int MAX_PAGE_BOUNDS_REGIONS = 512;
+
+    private record BoundsKey(String dimension, int rx, int rz) {}
+
+    private record PageBounds(short minY, short maxY, boolean hasCeiling, short[] pageMaxY) {
+        boolean isPageEmptyAtLayer(int layerY, int pageX, int pageZ) {
+            if (layerY == Integer.MIN_VALUE) return false;
+            if (hasCeiling && layerY > 122) return false;
+            int topY = Math.max(minY, Math.min(maxY, layerY));
+            int minScanY = Math.max(minY, topY - 31);
+            int idx = ((pageZ & 7) << 3) | (pageX & 7);
+            return pageMaxY[idx] < minScanY;
+        }
+    }
+
+    private static final ConcurrentHashMap<BoundsKey, PageBounds> PAGE_BOUNDS_CACHE =
+            new ConcurrentHashMap<>();
+
     public static void clearRamCache() {
         synchronized (RAM_CACHE) {
             RAM_CACHE.clear();
         }
+        PAGE_BOUNDS_CACHE.clear();
+    }
+
+    public static void recordPageBounds(String dimension, int rx, int rz, Data data) {
+        if (data == null) return;
+        String safeDim = (dimension == null || dimension.isBlank()) ? "minecraft:overworld" : dimension;
+        if (PAGE_BOUNDS_CACHE.size() >= MAX_PAGE_BOUNDS_REGIONS) {
+            PAGE_BOUNDS_CACHE.clear();
+        }
+        PAGE_BOUNDS_CACHE.put(new BoundsKey(safeDim, rx, rz), data.pageBounds);
+    }
+
+    public static boolean isPageKnownEmptyAtLayer(String dimension, int rx, int rz,
+            int pageX, int pageZ, int layerY) {
+        if (layerY == Integer.MIN_VALUE || PAGE_BOUNDS_CACHE.isEmpty()) return false;
+        String safeDim = (dimension == null || dimension.isBlank()) ? "minecraft:overworld" : dimension;
+        PageBounds bounds = PAGE_BOUNDS_CACHE.get(new BoundsKey(safeDim, rx, rz));
+        return bounds != null && bounds.isPageEmptyAtLayer(layerY, pageX, pageZ);
     }
 
     public static File getArchiveFile(File regionBaseDir, int rx, int rz) {
@@ -257,6 +294,7 @@ public final class CaveVerticalRunArchive {
         final byte[] flags;
         final short[] blockIdx;
         final byte[] biomeIdx;
+        final PageBounds pageBounds;
 
         Data(long mcaMod, long mcaLen, int styleEpoch, short minY, short maxY, boolean hasCeiling,
                 List<String> blockPalette, List<String> biomePalette, int[] offsets,
@@ -281,6 +319,26 @@ public final class CaveVerticalRunArchive {
             this.flags = flags;
             this.blockIdx = blockIdx;
             this.biomeIdx = biomeIdx;
+
+            short[] pageMaxY = new short[64];
+            Arrays.fill(pageMaxY, Short.MIN_VALUE);
+            for (int p = 0; p < PIXEL_COUNT; p++) {
+                int start = offsets[p];
+                int end = offsets[p + 1];
+                if (start >= end) continue;
+                int x = p & 511;
+                int z = p >>> 9;
+                int pageIdx = ((z >>> 6) << 3) | (x >>> 6);
+                int curMax = pageMaxY[pageIdx];
+                for (int i = start; i < end; i++) {
+                    int runTopY = (kind[i] == 2) ? openTopY[i] : floorY[i];
+                    if (runTopY > curMax) {
+                        curMax = runTopY;
+                    }
+                }
+                pageMaxY[pageIdx] = (short) curMax;
+            }
+            this.pageBounds = new PageBounds(minY, maxY, hasCeiling, pageMaxY);
         }
 
         public boolean matches(long expectedMcaMod, long expectedMcaLen, int expectedStyleEpoch) {
