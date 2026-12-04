@@ -30,6 +30,7 @@ public final class GlTextureDeleter {
     public static void deleteTexture(int textureId) {
         if (textureId <= 0) return;
         if (RenderSystem.isOnRenderThread()) {
+            //? if <26.4
             GlStateManager._deleteTexture(textureId);
             return;
         }
@@ -73,6 +74,7 @@ public final class GlTextureDeleter {
 
         Integer texId;
         while ((texId = PENDING_TEXTURE_IDS.poll()) != null) {
+            //? if <26.4
             if (texId > 0) GlStateManager._deleteTexture(texId);
         }
 

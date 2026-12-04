@@ -1419,7 +1419,9 @@ public class MapScreen extends Screen {
     }
 
     @Override
-    //? if >=1.21.1 {
+    //? if >=26.4 {
+    /*public void extractBackground(GuiGraphicsExtractor guiGraphics) {
+    *///?} elif >=1.21.1 {
     public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
     //?} else {
     /*public void renderBackground(GuiGraphicsExtractor guiGraphics) {*/
@@ -1430,7 +1432,12 @@ public class MapScreen extends Screen {
     }
 
     @Override
+    //? if >=26.4 {
+    /*public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
+        int mouseX = guiGraphics.mouseX(); int mouseY = guiGraphics.mouseY(); float partialTick = guiGraphics.partialTicks();
+    *///?} else {
     public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+    //?}
         long frameNow = System.nanoTime();
         updateMomentum(frameNow);
         clampScaleForCurrentMode();
@@ -1675,11 +1682,19 @@ public class MapScreen extends Screen {
             }
         }
         final int texNum = ++circleTexCounter;
-        net.minecraft.client.renderer.texture.DynamicTexture tex =
-                new net.minecraft.client.renderer.texture.DynamicTexture(() -> "simplemap_circle_" + texNum, img);
         net.minecraft.resources.Identifier id = net.minecraft.resources.Identifier.fromNamespaceAndPath(
                 "simplemap", "dynamic/circle_" + texNum);
+        //? if >=26.4 {
+        /*net.minecraft.client.renderer.texture.TextureResources res =
+                net.minecraft.client.renderer.texture.TextureResources.from2dImage(
+                        () -> "simplemap_circle_" + texNum, img);
+        net.minecraft.client.Minecraft.getInstance().getTextureManager().registerProvider(
+                id, new net.minecraft.client.renderer.texture.ExternalTextureProvider(res));
+        *///?} else {
+        net.minecraft.client.renderer.texture.DynamicTexture tex =
+                new net.minecraft.client.renderer.texture.DynamicTexture(() -> "simplemap_circle_" + texNum, img);
         net.minecraft.client.Minecraft.getInstance().getTextureManager().register(id, tex);
+        //?}
         CIRCLE_TEX_CACHE.put(key, id);
         return id;
     }
@@ -1874,7 +1889,10 @@ public class MapScreen extends Screen {
             this.icon = icon;
         }
 
-        //? if >=26.1 {
+        //? if >=26.4 {
+        /*@Override
+        protected void extractContents(GuiGraphicsExtractor graphics) {
+        *///?} elif >=26.1 {
         @Override
         protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         //?} elif >=1.21.11 {
@@ -2197,7 +2215,10 @@ public class MapScreen extends Screen {
             if (serverLevel == null) return null;
             var chunkSource = serverLevel.getChunkSource();
             var biomeSource = chunkSource.getGenerator().getBiomeSource();
-            //? if >=26.3 {
+            //? if >=26.4 {
+            /*net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> holder =
+                    serverLevel.getUncachedBiome(x >> 2, y >> 2, z >> 2);
+            *///?} elif >=26.3 {
             var randomState = chunkSource.randomState();
             if (biomeSource == null || randomState == null) return null;
             var resolver = biomeSource.createUncachedResolver(randomState);
@@ -3602,8 +3623,12 @@ public class MapScreen extends Screen {
         }
         int screenW = this.minecraft.getWindow().getScreenWidth();
         if (screenW <= 0) return fallback;
+        //? if >=26.4 {
+        /*return this.minecraft.mouseHandler.getScaledXPos(this.minecraft.getWindow());
+        *///?} else {
         return this.minecraft.mouseHandler.xpos()
                 * (double) this.minecraft.getWindow().getGuiScaledWidth() / (double) screenW;
+        //?}
     }
 
     private double sampleSubpixelMouseY(double fallback) {
@@ -3613,8 +3638,12 @@ public class MapScreen extends Screen {
         }
         int screenH = this.minecraft.getWindow().getScreenHeight();
         if (screenH <= 0) return fallback;
+        //? if >=26.4 {
+        /*return this.minecraft.mouseHandler.getScaledYPos(this.minecraft.getWindow());
+        *///?} else {
         return this.minecraft.mouseHandler.ypos()
                 * (double) this.minecraft.getWindow().getGuiScaledHeight() / (double) screenH;
+        //?}
     }
 
     private double momentumStopThresholdBlocksPerSec() {

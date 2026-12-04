@@ -28,7 +28,7 @@ final class FullscreenSurfaceSuiteTest {
 		h.snap("02_surface", "01_fullscreen_initial");
 
 		// Zoom out & zoom in via mouse wheel
-		h.ctx().getInput().setCursorPos(800, 450);
+		h.centerCursor();
 		h.ctx().getInput().scroll(-4.0);
 		h.ctx().waitTicks(18);
 		h.snap("02_surface", "02_zoom_out");
@@ -40,7 +40,7 @@ final class FullscreenSurfaceSuiteTest {
 		// Pan via mouse drag and verify center coordinates actually changed
 		double beforeX = h.ctx().computeOnClient(mc ->
 				TestHarness.currentScreen(mc) instanceof MapScreen ms ? ms.getCenterX() : Double.NaN);
-		h.ctx().getInput().setCursorPos(800, 450);
+		h.centerCursor();
 		h.ctx().getInput().holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
 		h.ctx().waitTicks(2);
 		h.ctx().getInput().moveCursor(-160, -90);

@@ -610,7 +610,9 @@ private void confirmDelete(WaypointManager.Waypoint waypoint) {
 }
 
 @Override
-//? if >=1.21.1 {
+//? if >=26.4 {
+/*public void extractBackground(GuiGraphicsExtractor guiGraphics) {
+*///?} elif >=1.21.1 {
 public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY,
         float partialTick) {
 //?} else {
@@ -619,7 +621,12 @@ public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int 
 }
 
 @Override
+//? if >=26.4 {
+/*public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
+    int mouseX = guiGraphics.mouseX(); int mouseY = guiGraphics.mouseY(); float partialTick = guiGraphics.partialTicks();
+*///?} else {
 public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+//?}
     if (pendingDelete != null && System.nanoTime() > pendingDeleteUntilNanos) {
         pendingDelete = null;
     }
@@ -1530,9 +1537,14 @@ public static class AddWaypointScreen extends Screen {
     }
 
     @Override
+    //? if >=26.4 {
+    //public void extractBackground(GuiGraphicsExtractor guiGraphics) {
+    //}
+    //?} else {
     public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY,
             float partialTick) {
     }
+    //?}
     //?} else {
     /*public boolean mouseScrolled(double mouseX, double mouseY, double scrollY) {
         if (isInsideMapFrame(mouseX, mouseY)) {
@@ -1549,7 +1561,12 @@ public static class AddWaypointScreen extends Screen {
     //?}
 
     @Override
+    //? if >=26.4 {
+    /*public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
+        int mouseX = guiGraphics.mouseX(); int mouseY = guiGraphics.mouseY(); float partialTick = guiGraphics.partialTicks();
+    *///?} else {
     public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+    //?}
         syncDraftQuietly();
         float backgroundScale = Math.max(0.0625f, previewScale);
         int mapX = mapFrameX();
@@ -1721,7 +1738,10 @@ public static class AddWaypointScreen extends Screen {
             this.selectedSupplier = selectedSupplier;
         }
 
-        //? if >=26.1 {
+        //? if >=26.4 {
+        /*@Override
+        protected void extractContents(GuiGraphicsExtractor guiGraphics) {
+        *///?} elif >=26.1 {
         @Override
         protected void extractContents(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY,
                 float partialTick) {
@@ -1775,7 +1795,9 @@ public static class AddWaypointScreen extends Screen {
         }
 
         @Override
-        //? if >=1.21.1 {
+        //? if >=26.4 {
+        /*public void extractBackground(GuiGraphicsExtractor guiGraphics) {
+        *///?} elif >=1.21.1 {
         public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY,
                 float partialTick) {
         //?} else {
@@ -1784,7 +1806,12 @@ public static class AddWaypointScreen extends Screen {
         }
 
         @Override
+        //? if >=26.4 {
+        /*public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
+            int mouseX = guiGraphics.mouseX(); int mouseY = guiGraphics.mouseY(); float partialTick = guiGraphics.partialTicks();
+        *///?} else {
         public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+        //?}
             guiGraphics.fill(0, 0, width, height, 0xFF0D0D0D);
             //? if >=1.21.11
             guiGraphics.nextStratum();

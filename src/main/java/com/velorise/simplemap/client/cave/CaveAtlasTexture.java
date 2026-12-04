@@ -1,25 +1,62 @@
 package com.velorise.simplemap.client.cave;
 //? if >=1.21.11 {
 
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
-import com.mojang.renderpearl.backend.opengl.GlTexture;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.AddressMode;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import java.util.OptionalDouble;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 //? if >=26.2 {
 import com.mojang.renderpearl.api.GpuFormat;
 //?} else {
 //import com.mojang.blaze3d.textures.TextureFormat;
 //?}
+import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.resources.Identifier;
+//? if >=26.4 {
+/*import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureHandle;
+*///?} else {
+import com.mojang.renderpearl.backend.opengl.GlTexture;
 import net.minecraft.client.renderer.texture.AbstractTexture;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL12;
-import org.lwjgl.opengl.GL13;
+//?}
 
+//? if >=26.4 {
+/*public final class CaveAtlasTexture implements TextureHandle, AutoCloseable {
+    private GpuTexture texture;
+    private GpuTextureView textureView;
+    private GpuSampler sampler;
+
+    @Override
+    public GpuTextureView textureView() {
+        return this.textureView;
+    }
+
+    @Override
+    public GpuSampler sampler() {
+        return this.sampler;
+    }
+
+    public GpuTexture getTexture() {
+        return this.texture;
+    }
+
+    @Override
+    public void close() {
+        if (this.textureView != null) {
+            this.textureView.close();
+            this.textureView = null;
+        }
+        if (this.texture != null) {
+            this.texture.close();
+            this.texture = null;
+        }
+    }
+*///?} else {
 public final class CaveAtlasTexture extends AbstractTexture {
+//?}
     private static GpuSampler sharedLinearMinNearestMagSampler;
     private static GpuSampler sharedNearestSampler;
 
@@ -96,7 +133,18 @@ public final class CaveAtlasTexture extends AbstractTexture {
 
     private int cachedGlId = -1;
 
+    public static void register(TextureManager manager, Identifier id, CaveAtlasTexture tex) {
+        //? if >=26.4 {
+        /*manager.registerProvider(id, new ExternalTextureProvider(tex, (loc, path) -> {}));
+        *///?} else {
+        manager.register(id, tex);
+        //?}
+    }
+
     private static int resolveGlId(GpuTexture tex) {
+        //? if >=26.4 {
+        /*return 0;
+        *///?} else {
         GpuTexture current = tex;
         for (int depth = 0; depth < 6 && current != null; depth++) {
             if (current instanceof GlTexture glTexture) {
@@ -136,6 +184,7 @@ public final class CaveAtlasTexture extends AbstractTexture {
             current = next;
         }
         return 0;
+        //?}
     }
 
     public int getId() {
@@ -152,6 +201,8 @@ public final class CaveAtlasTexture extends AbstractTexture {
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
@@ -206,6 +257,10 @@ public final class CaveAtlasTexture extends AbstractTexture {
                 size, size, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE,
                 (ByteBuffer) null);
         if (storageAllocatedCallback != null) storageAllocatedCallback.run();
+    }
+
+    public static void register(TextureManager manager, ResourceLocation id, CaveAtlasTexture tex) {
+        manager.register(id, tex);
     }
 }
 

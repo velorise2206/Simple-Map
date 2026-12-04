@@ -234,7 +234,7 @@ public final class CaveTextureAtlas {
             Identifier location = Identifier.fromNamespaceAndPath(
                     "simplemap", "cave_atlas/lod_" + pageSize);
             CaveAtlasTexture texture = new CaveAtlasTexture(atlasSize, true, this::markStorageAllocated);
-            minecraft.getTextureManager().register(location, texture);
+            CaveAtlasTexture.register(minecraft.getTextureManager(), location, texture);
             texture.allocateStorage();
             MapMemoryBudgetPolicy.registerAtlasAllocation(
                     "cave_exact_lod_" + pageSize,

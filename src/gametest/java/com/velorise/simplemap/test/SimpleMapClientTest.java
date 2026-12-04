@@ -21,7 +21,9 @@ public class SimpleMapClientTest implements FabricClientGameTest {
 
 	@Override
 	public void runTest(ClientGameTestContext context) {
+		//? if <26.4 {
 		context.getInput().resizeWindow(1600, 900);
+		//?}
 		context.runOnClient(mc -> {
 			mc.options.renderDistance().set(10);
 			if (MapDebugRecorder.getInstance().isOverlayVisible()) {

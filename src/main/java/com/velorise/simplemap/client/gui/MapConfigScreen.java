@@ -941,7 +941,11 @@ private static final class TeleportCommandScreen extends Screen {
     }
 
         @Override
+        //? if >=26.4 {
+        /*public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
+        *///?} else {
         public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+        //?}
             super.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
             int cx = this.width / 2;
             int cy = this.height / 2;
@@ -1278,7 +1282,10 @@ private Component getServerCaveModeMessage(boolean remoteServer, boolean remoteE
 }
 
 @Override
-//? if >=1.21.1 {
+//? if >=26.4 {
+/*public void extractBackground(GuiGraphicsExtractor guiGraphics) {
+}
+*///?} elif >=1.21.1 {
 public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
     // The in-map editor suppresses Minecraft's default blur. The global Mod
     // Config branch invokes the superclass explicitly to get the normal blurred
@@ -1290,7 +1297,12 @@ public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int 
 //?}
 
 @Override
+//? if >=26.4 {
+/*public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
+    int mouseX = guiGraphics.mouseX(); int mouseY = guiGraphics.mouseY(); float partialTick = guiGraphics.partialTicks();
+*///?} else {
 public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+//?}
     if (!(parent instanceof MapScreen)) {
         // Global Mod Config uses Minecraft's blurred in-game background and a
         // compact translucent card. The map's own settings screen deliberately
@@ -1847,7 +1859,10 @@ private class ColorSwatchButton extends AbstractButton {
     }*/
     //?}
 
-    //? if >=26.1 {
+    //? if >=26.4 {
+    /*@Override
+    protected void extractContents(GuiGraphicsExtractor guiGraphics) {
+    *///?} elif >=26.1 {
     @Override
     protected void extractContents(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
     //?} elif >=1.21.11 {

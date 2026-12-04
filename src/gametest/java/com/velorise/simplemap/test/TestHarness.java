@@ -111,6 +111,15 @@ final class TestHarness {
 		ctx.waitTicks(4);
 	}
 
+	/** Moves the mouse cursor to the center of the current game window (in screen pixels). */
+	void centerCursor() {
+		double[] center = ctx.computeOnClient(mc -> new double[] {
+				mc.getWindow().getScreenWidth() / 2.0,
+				mc.getWindow().getScreenHeight() / 2.0
+		});
+		ctx.getInput().setCursorPos(center[0], center[1]);
+	}
+
 	/** Checks that a condition holds, throwing AssertionError with clear context otherwise. */
 	static void check(boolean condition, String message) {
 		if (!condition) {

@@ -2,7 +2,7 @@ val targetJavaVer = (project.property("java_version") as String).toInt()
 val mcVer = project.property("minecraft_version").toString()
 val minLoaderVersion = project.findProperty("min_loader_version")?.toString() ?: project.property("loader_version").toString()
 val packFormat = if (mcVer == "1.20.1") "15" else "34"
-val neoforgeIconKey = if (mcVer in setOf("26.2", "26.3")) "iconFile" else "logoFile"
+val neoforgeIconKey = if (mcVer in setOf("26.2", "26.3", "26.4") || mcVer.startsWith("26.4-")) "iconFile" else "logoFile"
 
 val resourceProps = mapOf(
 	"mod_id" to project.property("mod_id").toString(),

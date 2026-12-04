@@ -19,6 +19,9 @@ import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.IndexType;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+//? if >=26.4 {
+/*import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
+*///?}
 //?} else {
 //import com.mojang.blaze3d.vertex.VertexFormat;
 //?}
@@ -28,7 +31,12 @@ import com.velorise.simplemap.client.MapRenderPlan;
 import com.velorise.simplemap.client.cave.CaveTextureManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderPipelines;
+//? if >=26.4 {
+/*import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureHandle;
+*///?} else {
 import net.minecraft.client.renderer.texture.AbstractTexture;
+//?}
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import net.minecraft.resources.Identifier;
 //? if >=26.1 {
@@ -74,6 +82,12 @@ public final class CircularMinimapFbo {
     private int fboSize = 0;
     private float halfFbo = 0.0f;
 
+    //? if >=26.4 {
+    /*private static final RenderPassLayout PASS_LAYOUT_COLOR_DEPTH =
+            RenderPassLayout.simple("simplemap_minimap_circle", GpuFormat.RGBA8_UNORM, 1, GpuFormat.D32_FLOAT);
+    private static final RenderPassLayout PASS_LAYOUT_COLOR_ONLY =
+            RenderPassLayout.simple("simplemap_minimap_circle", GpuFormat.RGBA8_UNORM, 1);
+    *///?}
     private static final CircularMinimapFbo INSTANCE = new CircularMinimapFbo();
     public static CircularMinimapFbo getInstance() { return INSTANCE; }
 
@@ -92,7 +106,11 @@ public final class CircularMinimapFbo {
     private boolean errorLogged = false;
 
     // Reusable batch and polygon clipping scratch buffers (render thread only)
+    //? if >=26.4 {
+    /*private final TextureHandle[] drawTextures = new TextureHandle[MAX_DRAWS];
+    *///?} else {
     private final AbstractTexture[] drawTextures = new AbstractTexture[MAX_DRAWS];
+    //?}
     private final int[] drawStartQuad = new int[MAX_DRAWS];
     private final int[] drawQuadCount = new int[MAX_DRAWS];
     private int drawCount = 0;
@@ -211,7 +229,12 @@ public final class CircularMinimapFbo {
         }
         if (textureWrapper == null) {
             textureWrapper = new FboTextureWrapper(fbo, nearestSampler);
+            //? if >=26.4 {
+            /*Minecraft.getInstance().getTextureManager().registerProvider(
+                    TEXTURE_ID, new ExternalTextureProvider(textureWrapper, (id, path) -> {}));
+            *///?} else {
             Minecraft.getInstance().getTextureManager().register(TEXTURE_ID, textureWrapper);
+            //?}
         } else {
             textureWrapper.rebind(fbo);
         }
@@ -362,14 +385,29 @@ public final class CircularMinimapFbo {
                         GpuTextureView depthView = fbo.getDepthTextureView();
 
                         //? if >=26.2 {
+                        //? if >=26.4 {
+                        //RenderPassLayout passLayout = depthView != null
+                        //        ? PASS_LAYOUT_COLOR_DEPTH
+                        //        : PASS_LAYOUT_COLOR_ONLY;
+                        //try (RenderPass pass = encoder.createRenderPass(
+                        //        () -> "simplemap_minimap_circle",
+                        //        passLayout,
+                        //        fbo.getColorTextureView(),
+                        //        Optional.of(new Vector4f(0.0f, 0.0f, 0.0f, 0.0f)),
+                        //        depthView,
+                        //        depthView != null ? OptionalDouble.of(1.0) : OptionalDouble.empty())) {
+                        //?} else {
                         try (RenderPass pass = encoder.createRenderPass(
                                 () -> "simplemap_minimap_circle",
                                 fbo.getColorTextureView(),
                                 Optional.of(new Vector4f(0.0f, 0.0f, 0.0f, 0.0f)),
                                 depthView,
                                 depthView != null ? OptionalDouble.of(1.0) : OptionalDouble.empty())) {
+                        //?}
                             if (mesh != null && idxBuf != null) {
-                                //? if >=26.3 {
+                                //? if >=26.4 {
+                                //pass.setPipeline(RenderSystem.getCompiledPipeline(GuiPipeline.TEXTURED.pipeline(), pass.activeSubpass()));
+                                //?} elif >=26.3 {
                                 pass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.GUI_TEXTURED));
                                 //?} else {
                                 //pass.setPipeline(RenderPipelines.GUI_TEXTURED);
@@ -379,11 +417,17 @@ public final class CircularMinimapFbo {
                                 pass.setVertexBuffer(0, vertexBuffer.slice());
                                 pass.setIndexBuffer(idxBuf, idxType);
                                 for (int i = 0; i < drawCount; i++) {
+                                    //? if >=26.4 {
+                                    /*TextureHandle tex = drawTextures[i];
+                                    if (tex == null || tex.textureView() == null) continue;
+                                    pass.setUniform("Sampler0", tex.textureView(), tex.sampler());
+                                    *///?} elif >=26.3 {
                                     AbstractTexture tex = drawTextures[i];
                                     if (tex == null || tex.getTextureView() == null) continue;
-                                    //? if >=26.3 {
                                     pass.setUniform("Sampler0", tex.getTextureView(), tex.getSampler());
                                     //?} else {
+                                    //AbstractTexture tex = drawTextures[i];
+                                    //if (tex == null || tex.getTextureView() == null) continue;
                                     //pass.bindTexture("Sampler0", tex.getTextureView(), tex.getSampler());
 //?}
                                     pass.drawIndexed(drawQuadCount[i] * 6, 1, 0, drawStartQuad[i] * 4, 0);
@@ -501,8 +545,13 @@ public final class CircularMinimapFbo {
             if (!dynamicSurface && requiredCoverage != 0 && (coverage & requiredCoverage) != requiredCoverage) continue;
             if (dynamicSurface && (coverage & 0xFFFF) == 0) continue;
 
+            //? if >=26.4 {
+            /*TextureHandle tex = mc.getTextureManager().getTexture(texId);
+            if (tex == null || tex.textureView() == null) {
+            *///?} else {
             AbstractTexture tex = mc.getTextureManager().getTexture(texId);
             if (tex == null || tex.getTextureView() == null) {
+            //?}
                 frameHadMissingTexture = true;
                 continue;
             }
@@ -531,8 +580,13 @@ public final class CircularMinimapFbo {
         for (MapRenderPlan.Batch batch : batches) {
             if (batch.phase() != targetPhase) continue;
             if (drawCount >= MAX_DRAWS) return;
+            //? if >=26.4 {
+            /*TextureHandle tex = mc.getTextureManager().getTexture(batch.texture());
+            if (tex == null || tex.textureView() == null) {
+            *///?} else {
             AbstractTexture tex = mc.getTextureManager().getTexture(batch.texture());
             if (tex == null || tex.getTextureView() == null) {
+            //?}
                 frameHadMissingTexture = true;
                 continue;
             }
@@ -546,7 +600,11 @@ public final class CircularMinimapFbo {
         }
     }
 
+    //? if >=26.4 {
+    /*private void emitClippedQuad(BufferBuilder bb, TextureHandle tex,
+    *///?} else {
     private void emitClippedQuad(BufferBuilder bb, AbstractTexture tex,
+    //?}
             float wx0, float wz0, float wx1, float wz1,
             float u0, float v0, float u1, float v1,
             double centerX, double centerZ, float effectiveScale,
@@ -645,6 +703,31 @@ public final class CircularMinimapFbo {
         return n;
     }
 
+    //? if >=26.4 {
+    /*private static final class FboTextureWrapper implements TextureHandle {
+        private final GpuSampler sampler;
+        private GpuTextureView textureView;
+
+        FboTextureWrapper(TextureTarget target, GpuSampler sampler) {
+            this.sampler = sampler;
+            rebind(target);
+        }
+
+        void rebind(TextureTarget target) {
+            this.textureView = target.getColorTextureView();
+        }
+
+        @Override
+        public GpuTextureView textureView() {
+            return this.textureView;
+        }
+
+        @Override
+        public GpuSampler sampler() {
+            return this.sampler;
+        }
+    }
+    *///?} else {
     private static final class FboTextureWrapper extends AbstractTexture {
         FboTextureWrapper(TextureTarget target, GpuSampler sampler) {
             this.sampler = sampler;
@@ -656,6 +739,7 @@ public final class CircularMinimapFbo {
             this.textureView = target.getColorTextureView();
         }
     }
+    //?}
 }
 
 //?}

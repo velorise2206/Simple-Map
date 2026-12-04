@@ -638,7 +638,11 @@ public class SimpleMap implements ModInitializer {
             net.minecraft.network.chat.MutableComponent root = Component.empty();
             boolean[] changed = { false };
 
+            //? if >=26.4 {
+            /*message.visitUnbounded((style, segment) -> {
+            *///?} else {
             message.visit((style, segment) -> {
+            //?}
                 if (segment == null || segment.isEmpty()) {
                     return java.util.Optional.empty();
                 }

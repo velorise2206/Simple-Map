@@ -190,8 +190,8 @@ public final class SurfaceLeafAtlas {
         glowTexture = new CaveAtlasTexture(atlasSize, true,
                 () -> storageGeneration++);
         Minecraft minecraft = Minecraft.getInstance();
-        minecraft.getTextureManager().register(colorLocation, colorTexture);
-        minecraft.getTextureManager().register(glowLocation, glowTexture);
+        CaveAtlasTexture.register(minecraft.getTextureManager(), colorLocation, colorTexture);
+        CaveAtlasTexture.register(minecraft.getTextureManager(), glowLocation, glowTexture);
         colorTexture.allocateStorage();
         glowTexture.allocateStorage();
         long bytesPerAtlas = (long) atlasSize * atlasSize * Integer.BYTES;

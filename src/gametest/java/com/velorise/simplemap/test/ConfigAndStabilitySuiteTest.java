@@ -17,7 +17,7 @@ final class ConfigAndStabilitySuiteTest {
 		h.ctx().waitTicks(15);
 		h.snap("06_config_stability", "01_config_screen_top");
 
-		h.ctx().getInput().setCursorPos(800, 450);
+		h.centerCursor();
 		h.ctx().getInput().scroll(-8.0);
 		h.ctx().waitTicks(10);
 		h.snap("06_config_stability", "02_config_screen_scrolled");

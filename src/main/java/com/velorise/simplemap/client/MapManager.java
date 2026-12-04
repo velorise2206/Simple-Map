@@ -4928,6 +4928,9 @@ public class MapManager {
                     || minecraft.player.connection == null) {
                 return false;
             }
+            //? if >=26.4 {
+            /*return true;
+            *///?} else {
             String custom = MapConfig.customTeleportCommand == null
                     ? "" : MapConfig.customTeleportCommand.trim();
             if (!custom.isEmpty()) {
@@ -4943,6 +4946,7 @@ public class MapManager {
             return commands != null
                     && commands.getRoot() != null
                     && commands.getRoot().getChild("teleport") != null;
+            //?}
         }
 
         public static int defaultTargetY(String dimension) {

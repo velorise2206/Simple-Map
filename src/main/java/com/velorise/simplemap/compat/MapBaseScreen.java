@@ -21,7 +21,11 @@ public abstract class MapBaseScreen extends Screen {
 
     protected void onMapRender(MapGuiAdapter gui, int mouseX, int mouseY, float partialTick) {}
     protected void onMapRenderBackground(MapGuiAdapter gui, int mouseX, int mouseY, float partialTick) {
+        //? if >=26.4 {
+        /*super.extractBackground(((LegacyGuiGraphicsAdapter) gui).unwrap());
+        *///?} else {
         super.extractBackground(((LegacyGuiGraphicsAdapter) gui).unwrap(), mouseX, mouseY, partialTick);
+        //?}
     }
     protected boolean onMapMouseClick(MapMouseEvent event) { return false; }
     protected boolean onMapMouseRelease(MapMouseEvent event) { return false; }
@@ -30,6 +34,18 @@ public abstract class MapBaseScreen extends Screen {
     protected boolean onMapKeyPress(MapKeyEvent event) { return false; }
     protected boolean onMapCharTyped(char codePoint, int modifiers) { return false; }
 
+    //? if >=26.4 {
+    /*@Override
+    public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
+        super.extractRenderState(guiGraphics);
+        onMapRender(MapCompat.gui(guiGraphics), guiGraphics.mouseX(), guiGraphics.mouseY(), guiGraphics.partialTicks());
+    }
+
+    @Override
+    public void extractBackground(GuiGraphicsExtractor guiGraphics) {
+        onMapRenderBackground(MapCompat.gui(guiGraphics), guiGraphics.mouseX(), guiGraphics.mouseY(), guiGraphics.partialTicks());
+    }
+    *///?} else {
     @Override
     public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
@@ -40,6 +56,7 @@ public abstract class MapBaseScreen extends Screen {
     public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
         onMapRenderBackground(MapCompat.gui(guiGraphics), mouseX, mouseY, partialTick);
     }
+    //?}
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {

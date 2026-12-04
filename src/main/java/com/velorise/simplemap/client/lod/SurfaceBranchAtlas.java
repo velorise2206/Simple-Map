@@ -152,7 +152,7 @@ final class SurfaceBranchAtlas {
         location = Identifier.fromNamespaceAndPath(
                 "simplemap", "surface_atlas/branch_l" + level + "_64");
         texture = new CaveAtlasTexture(atlasSize, true, () -> storageGeneration++);
-        Minecraft.getInstance().getTextureManager().register(location, texture);
+        CaveAtlasTexture.register(Minecraft.getInstance().getTextureManager(), location, texture);
         texture.allocateStorage();
         MapMemoryBudgetPolicy.registerAtlasAllocation(
                 "surface_branch_l" + level,

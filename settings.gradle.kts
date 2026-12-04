@@ -16,7 +16,7 @@ stonecutter {
 	create(rootProject) {
 		// Fabric (obfuscated <= 1.21.11, unobfuscated >= 26.1)
 		versions("1.20.1", "1.21.1", "1.21.11").buildscript("build.obfuscated.gradle.kts")
-		versions("26.1", "26.2", "26.3").buildscript("build.unobfuscated.gradle.kts")
+		versions("26.1", "26.2", "26.3", "26.4").buildscript("build.unobfuscated.gradle.kts")
 
 		// NeoForge
 		version("1.21.1-neoforge", "1.21.1").buildscript("build.neoforge.gradle.kts")

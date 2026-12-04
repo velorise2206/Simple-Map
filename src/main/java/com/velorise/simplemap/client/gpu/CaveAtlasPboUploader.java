@@ -143,8 +143,10 @@ public final class CaveAtlasPboUploader implements AutoCloseable {
             GL15.glBufferData(GL21.GL_PIXEL_UNPACK_BUFFER,
                     staging.remaining(), GL15.GL_STREAM_DRAW);
             GL15.glBufferSubData(GL21.GL_PIXEL_UNPACK_BUFFER, 0L, staging);
+            //? if <26.4 {
             GlStateManager._activeTexture(GL13.GL_TEXTURE0);
             GlStateManager._bindTexture(textureId);
+            //?}
             preparePixelStore();
             GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0,
                     destinationX, destinationY, width, height,
@@ -166,8 +168,10 @@ public final class CaveAtlasPboUploader implements AutoCloseable {
     private static void uploadDirect(int textureId, int destinationX,
             int destinationY, int width, int height, ByteBuffer staging) {
         staging.rewind();
+        //? if <26.4 {
         GlStateManager._activeTexture(GL13.GL_TEXTURE0);
         GlStateManager._bindTexture(textureId);
+        //?}
         preparePixelStore();
         GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0,
                 destinationX, destinationY, width, height,

@@ -28,7 +28,11 @@ import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
+//? if >=26.4 {
+/*import com.velorise.simplemap.client.gpu.SimpleDynamicTexture;
+*///?} else {
 import net.minecraft.client.renderer.texture.DynamicTexture;
+//?}
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -356,18 +360,23 @@ public final class MapOverviewTextureManager {
     private TextureInfo createTextureInfo(Key key) {
         Minecraft minecraft = Minecraft.getInstance();
         int size = 512 / key.stride;
-        //? if >=1.21.11 {
-        DynamicTexture texture = new DynamicTexture("simplemap_overview", size, size, false);
-        //?} else {
-        /*DynamicTexture texture = new DynamicTexture(size, size, false);
-        texture.setFilter(false, false);
-        *///?}
-        configureOverviewSampling(texture);
         Identifier location = Identifier.fromNamespaceAndPath("simplemap",
                 "overview/" + texturePath(key.dimension) + "/m" + key.mode
                         + "_y" + key.layerY + "_s" + key.stride
                         + "_" + key.rx + '_' + key.rz);
+        //? if >=26.4 {
+        /*SimpleDynamicTexture texture = new SimpleDynamicTexture("simplemap_overview", size, size, false);
+        SimpleDynamicTexture.register(minecraft.getTextureManager(), location, texture);
+        *///?} elif >=1.21.11 {
+        DynamicTexture texture = new DynamicTexture("simplemap_overview", size, size, false);
+        configureOverviewSampling(texture);
         minecraft.getTextureManager().register(location, texture);
+        //?} else {
+        /*DynamicTexture texture = new DynamicTexture(size, size, false);
+        texture.setFilter(false, false);
+        configureOverviewSampling(texture);
+        minecraft.getTextureManager().register(location, texture);
+        *///?}
         return new TextureInfo(texture, location, key, generationFor(key));
     }
 
@@ -850,7 +859,11 @@ public final class MapOverviewTextureManager {
     }
 
     /** Parent pixels are already density-reduced representative samples. */
+    //? if >=26.4 {
+    /*private static void configureOverviewSampling(SimpleDynamicTexture texture) {
+    *///?} else {
     private static void configureOverviewSampling(DynamicTexture texture) {
+    //?}
         if (texture == null) return;
         if (!RenderSystem.isOnRenderThread()) {
             Minecraft.getInstance().execute(() -> configureOverviewSampling(texture));
@@ -1043,7 +1056,11 @@ public final class MapOverviewTextureManager {
     }
 
     private static final class TextureInfo {
+        //? if >=26.4 {
+        /*private final SimpleDynamicTexture texture;
+        *///?} else {
         private final DynamicTexture texture;
+        //?}
         private final Identifier location;
         private final Key key;
         private long generation;
@@ -1052,8 +1069,13 @@ public final class MapOverviewTextureManager {
         private long uploadedRevision = Long.MIN_VALUE;
         private boolean initialized;
 
+        //? if >=26.4 {
+        /*private TextureInfo(SimpleDynamicTexture texture, Identifier location,
+                Key key, long generation) {
+        *///?} else {
         private TextureInfo(DynamicTexture texture, Identifier location,
                 Key key, long generation) {
+        //?}
             this.texture = texture;
             this.location = location;
             this.key = key;
@@ -1065,6 +1087,9 @@ public final class MapOverviewTextureManager {
             ready = null;
             MapResidencyManager.getInstance().remove(overviewResidencyKey(key));
             GlTextureDeleter.releaseTexture(location);
+            //? if >=26.4 {
+            /*if (texture != null) Minecraft.getInstance().execute(texture::close);
+            *///?}
         }
     }
 }

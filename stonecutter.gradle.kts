@@ -1,7 +1,7 @@
 plugins {
 	id("dev.kikugie.stonecutter")
-	id("net.fabricmc.fabric-loom") version "1.18-SNAPSHOT" apply false
-	id("net.fabricmc.fabric-loom-remap") version "1.18-SNAPSHOT" apply false
+	id("net.fabricmc.fabric-loom") version "1.19-SNAPSHOT" apply false
+	id("net.fabricmc.fabric-loom-remap") version "1.19-SNAPSHOT" apply false
 	id("net.neoforged.moddev") version "2.0.148" apply false
 	id("net.neoforged.moddev.legacyforge") version "2.0.148" apply false
 }
@@ -120,6 +120,26 @@ stonecutter parameters {
 			replacements.regex(current.parsed < renamedIn) {
 				replace(pattern, older, "(?!)", "never")
 			}
+		}
+	}
+
+	// One-way API renames from 26.3 -> 26.4+
+	val since264 = listOf(
+		"import net\\.minecraft\\.client\\.renderer\\.RenderPipelines;" to "import net.minecraft.client.gui.GuiPipeline;",
+		"net\\.minecraft\\.client\\.renderer\\.RenderPipelines\\.GUI_TEXTURED" to "net.minecraft.client.gui.GuiPipeline.TEXTURED",
+		"\\bRenderPipelines\\.GUI_TEXTURED\\b" to "GuiPipeline.TEXTURED",
+		"import com\\.mojang\\.renderpearl\\.api\\.vertex\\.VertexFormat;" to "import com.mojang.blaze3d.vertex.VertexFormat;",
+		"\\.getNoiseBiome\\(" to ".getBiome(",
+		"\\bisHoveredOrFocused\\(\\)" to "(isHovered() || isFocused())",
+		"\\b(?!(?:top|output)\\b)([A-Za-z0-9_]+)\\.visible\\s*=\\s*([^;]+);" to "$1.setVisible($2);",
+		"(!?)\\b(?!(?:top|output)\\b)([A-Za-z0-9_]+)\\.visible\\b" to "$1$2.isVisible()",
+		"super\\.extractRenderState\\(([^,\\r\\n)]+),\\s*[^,\\r\\n)]+,\\s*[^,\\r\\n)]+,\\s*[^)\\r\\n]+\\)" to "super.extractRenderState($1)",
+		"super\\.extractBackground\\(([^,\\r\\n)]+),\\s*[^,\\r\\n)]+,\\s*[^,\\r\\n)]+,\\s*[^)\\r\\n]+\\)" to "super.extractBackground($1)",
+		"slimeSeedInputBox\\.extractRenderState\\(([^,\\r\\n)]+),\\s*[^,\\r\\n)]+,\\s*[^,\\r\\n)]+,\\s*[^)\\r\\n]+\\)" to "slimeSeedInputBox.extractRenderState($1)",
+	)
+	for ((pattern, newer) in since264) {
+		replacements.regex(current.parsed >= "26.4") {
+			replace(pattern, newer, "(?!)", "never")
 		}
 	}
 

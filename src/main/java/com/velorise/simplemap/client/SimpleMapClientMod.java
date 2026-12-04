@@ -55,7 +55,13 @@ public final class SimpleMapClientMod implements ClientModInitializer {
         // Client tick
         ClientTickEvents.END_CLIENT_TICK.register(client -> ClientGameEvents.onClientTick());
 
-        //? if >=26.1 {
+        //? if >=26.4 {
+        /*// HUD rendering hook (26.4: GuiGraphicsExtractor carries partialTicks directly)
+        HudElementRegistry.attachElementAfter(
+                VanillaHudElements.CHAT,
+                net.minecraft.resources.Identifier.fromNamespaceAndPath(SimpleMap.MODID, "minimap_hud"),
+                graphics -> ClientGameEvents.onRenderGui(graphics, graphics.partialTicks()));
+        *///?} elif >=26.1 {
         // HUD rendering hook (replaces SimpleMapGuiMixin on 26.1)
         HudElementRegistry.attachElementAfter(
                 VanillaHudElements.CHAT,
@@ -66,8 +72,13 @@ public final class SimpleMapClientMod implements ClientModInitializer {
 
         // Screen render & mouse click hooks
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
+            //? if >=26.4 {
+            /*ScreenEvents.afterExtract(screen).register((scr, guiGraphics) ->
+                    ClientGameEvents.onRenderScreen(scr, guiGraphics, guiGraphics.partialTicks()));
+            *///?} else {
             ScreenEvents.afterExtract(screen).register((scr, guiGraphics, mouseX, mouseY, tickDelta) ->
                     ClientGameEvents.onRenderScreen(scr, guiGraphics, tickDelta));
+            //?}
             //? if >=1.21.11 {
             ScreenMouseEvents.allowMouseClick(screen).register((scr, mouseEvent) ->
                     !ClientGameEvents.onChatMouseClicked(scr, mouseEvent.x(), mouseEvent.y(), mouseEvent.button()));

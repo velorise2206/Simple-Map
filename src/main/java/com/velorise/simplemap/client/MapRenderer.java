@@ -15,7 +15,12 @@ import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
+//? if >=26.4 {
+/*import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
+*///?} else {
 import net.minecraft.client.renderer.texture.DynamicTexture;
+//?}
 import net.minecraft.world.level.biome.Biome;
 import org.lwjgl.opengl.GL12;
 import java.util.ArrayList;
@@ -4015,8 +4020,12 @@ public class MapRenderer {
         final int texSize = 64;
         final float half = texSize * 0.5f;
         final float unitsPerPixel = 16.0f / texSize; // maps [-8, 8] world units to [0, 64]
+        //? if >=26.4 {
+        /*com.mojang.blaze3d.platform.NativeImage img = new com.mojang.blaze3d.platform.NativeImage(texSize, texSize, true);
+        *///?} else {
         DynamicTexture dyn = new DynamicTexture("simplemap_pointer_" + Integer.toHexString(argb), texSize, texSize, true);
         com.mojang.blaze3d.platform.NativeImage img = dyn.getPixels();
+        //?}
         if (img != null) {
             int fillRgb = argb & 0x00FFFFFF;
             int fillA = (argb >>> 24) & 0xFF;
@@ -4056,10 +4065,17 @@ public class MapRenderer {
                     }
                 }
             }
+            //? if <26.4 {
             dyn.upload();
+            //?}
         }
         Identifier id = Identifier.fromNamespaceAndPath("simplemap", "pointer_" + Integer.toHexString(argb));
+        //? if >=26.4 {
+        /*TextureResources res = TextureResources.from2dImage(() -> "simplemap_pointer_" + Integer.toHexString(argb), img);
+        Minecraft.getInstance().getTextureManager().registerProvider(id, new ExternalTextureProvider(res));
+        *///?} else {
         Minecraft.getInstance().getTextureManager().register(id, dyn);
+        //?}
         if (POINTER_TEXTURE_CACHE.size() > 32) {
             POINTER_TEXTURE_CACHE.clear();
         }

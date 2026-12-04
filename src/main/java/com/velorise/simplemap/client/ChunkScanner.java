@@ -2646,7 +2646,11 @@ public class ChunkScanner {
                     : loadedSurfaceChunk(level, pos.getX() >> 4, pos.getZ() >> 4);
             var holder = effectiveChunk != null
                     ? effectiveChunk.getNoiseBiome(pos.getX() >> 2, pos.getY() >> 2, pos.getZ() >> 2)
+                    //? if >=26.4 {
+                    /*: level.getBiome(pos);
+                    *///?} else {
                     : level.getNoiseBiome(pos.getX() >> 2, pos.getY() >> 2, pos.getZ() >> 2);
+                    //?}
             if (holder != null && holder.isBound()) {
                 return holder.value();
             }

@@ -1413,7 +1413,7 @@ public final class RegionSurfaceLodService {
                     "simplemap", "surface_atlas/region_l" + level + "_64");
             texture = new CaveAtlasTexture(atlasSize, true,
                     () -> storageGeneration++);
-            net.minecraft.client.Minecraft.getInstance().getTextureManager().register(location, texture);
+            CaveAtlasTexture.register(net.minecraft.client.Minecraft.getInstance().getTextureManager(), location, texture);
             texture.allocateStorage();
             MapMemoryBudgetPolicy.registerAtlasAllocation(
                     "surface_region_lod_l" + level,

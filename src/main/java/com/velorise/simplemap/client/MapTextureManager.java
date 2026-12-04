@@ -46,7 +46,11 @@ import com.velorise.simplemap.client.MapWorkScheduler.MapWorkGraph.MapWorkStage;
 import com.velorise.simplemap.client.MapWorkScheduler.MapWorkGraph.RevisionStamp;
 import com.velorise.simplemap.client.session.MapSessionManager;
 import net.minecraft.client.Minecraft;
+//? if >=26.4 {
+/*import com.velorise.simplemap.client.gpu.SimpleDynamicTexture;
+*///?} else {
 import net.minecraft.client.renderer.texture.DynamicTexture;
+//?}
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
@@ -3897,28 +3901,35 @@ public class MapTextureManager {
     }
 
     private RegionTextureInfo createTextureInfo(int regionX, int regionZ, long generation) {
-        //? if >=1.21.11 {
-        DynamicTexture texture = new DynamicTexture("simplemap_surface", 512, 512, false);
-        //?} else {
-        /*DynamicTexture texture = new DynamicTexture(512, 512, false);
-        texture.setFilter(false, false);
-        *///?}
-        configureExactSurfaceSampling(texture);
         String dimension = texturePathDimension();
         Identifier location = Identifier.fromNamespaceAndPath("simplemap",
                 "regions/" + dimension + "/r_" + regionX + '_' + regionZ);
-        Minecraft.getInstance().getTextureManager().register(location, texture);
-
-        //? if >=1.21.11 {
-        DynamicTexture glowTexture = new DynamicTexture("simplemap_surface", 512, 512, false);
-        //?} else {
-        /*DynamicTexture glowTexture = new DynamicTexture(512, 512, false);
-        glowTexture.setFilter(false, false);
-        *///?}
-        configureExactSurfaceSampling(glowTexture);
         Identifier glowLocation = Identifier.fromNamespaceAndPath("simplemap",
                 "regions/" + dimension + "/glow_" + regionX + '_' + regionZ);
+        //? if >=26.4 {
+        /*SimpleDynamicTexture texture = new SimpleDynamicTexture("simplemap_surface", 512, 512, false);
+        SimpleDynamicTexture.register(Minecraft.getInstance().getTextureManager(), location, texture);
+        SimpleDynamicTexture glowTexture = new SimpleDynamicTexture("simplemap_surface", 512, 512, false);
+        SimpleDynamicTexture.register(Minecraft.getInstance().getTextureManager(), glowLocation, glowTexture);
+        *///?} elif >=1.21.11 {
+        DynamicTexture texture = new DynamicTexture("simplemap_surface", 512, 512, false);
+        configureExactSurfaceSampling(texture);
+        Minecraft.getInstance().getTextureManager().register(location, texture);
+
+        DynamicTexture glowTexture = new DynamicTexture("simplemap_surface", 512, 512, false);
+        configureExactSurfaceSampling(glowTexture);
         Minecraft.getInstance().getTextureManager().register(glowLocation, glowTexture);
+        //?} else {
+        /*DynamicTexture texture = new DynamicTexture(512, 512, false);
+        texture.setFilter(false, false);
+        configureExactSurfaceSampling(texture);
+        Minecraft.getInstance().getTextureManager().register(location, texture);
+
+        DynamicTexture glowTexture = new DynamicTexture(512, 512, false);
+        glowTexture.setFilter(false, false);
+        configureExactSurfaceSampling(glowTexture);
+        Minecraft.getInstance().getTextureManager().register(glowLocation, glowTexture);
+        *///?}
         return new RegionTextureInfo(texture, location, glowTexture, glowLocation, generation, regionX, regionZ);
     }
 
@@ -3966,7 +3977,11 @@ public class MapTextureManager {
     }
 
     /** RegionTexture semantics: LINEAR minification, NEAREST magnification. */
+    //? if >=26.4 {
+    /*private static void configureExactSurfaceSampling(SimpleDynamicTexture texture) {
+    *///?} else {
     private static void configureExactSurfaceSampling(DynamicTexture texture) {
+    //?}
         if (texture == null) return;
         if (!RenderSystem.isOnRenderThread()) {
             Minecraft.getInstance().execute(() -> configureExactSurfaceSampling(texture));
@@ -5244,9 +5259,15 @@ public class MapTextureManager {
     }
 
     private static final class RegionTextureInfo {
+        //? if >=26.4 {
+        /*private final SimpleDynamicTexture texture;
+        private final Identifier location;
+        private final SimpleDynamicTexture glowTexture;
+        *///?} else {
         private final DynamicTexture texture;
         private final Identifier location;
         private final DynamicTexture glowTexture;
+        //?}
         private final Identifier glowLocation;
         private long generation;
         private final int regionX;
@@ -5255,9 +5276,15 @@ public class MapTextureManager {
         private long uploadedRevision = Long.MIN_VALUE;
         private boolean initialized;
 
+        //? if >=26.4 {
+        /*private RegionTextureInfo(SimpleDynamicTexture texture, Identifier location,
+                SimpleDynamicTexture glowTexture, Identifier glowLocation, long generation,
+                int regionX, int regionZ) {
+        *///?} else {
         private RegionTextureInfo(DynamicTexture texture, Identifier location,
                 DynamicTexture glowTexture, Identifier glowLocation, long generation,
                 int regionX, int regionZ) {
+        //?}
             this.texture = texture;
             this.location = location;
             this.glowTexture = glowTexture;
@@ -5273,6 +5300,10 @@ public class MapTextureManager {
                     "legacy:" + MapTextureManager.key(regionX, regionZ));
             GlTextureDeleter.releaseTexture(location);
             GlTextureDeleter.releaseTexture(glowLocation);
+            //? if >=26.4 {
+            /*if (texture != null) Minecraft.getInstance().execute(texture::close);
+            if (glowTexture != null) Minecraft.getInstance().execute(glowTexture::close);
+            *///?}
         }
     }
 
