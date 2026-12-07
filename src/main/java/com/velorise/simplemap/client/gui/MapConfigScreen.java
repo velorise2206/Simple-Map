@@ -757,6 +757,12 @@ private Component getTabButtonLabel(int tabIndex, String key) {
     return Component.literal(activeTab == tabIndex ? "§6§l" + label : label);
 }
 
+public void selectTab(int tabIndex) {
+    this.activeTab = Math.max(0, Math.min(3, tabIndex));
+    updateTabButtons();
+    updateWidgetVisibility();
+}
+
 private void updateTabButtons() {
     if (tabMapButton != null)
         tabMapButton.setMessage(getTabButtonLabel(0, "gui.simplemap.tab.map.name"));

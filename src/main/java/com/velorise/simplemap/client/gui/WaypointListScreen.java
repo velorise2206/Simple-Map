@@ -1041,7 +1041,13 @@ public static class AddWaypointScreen extends Screen {
         groupInput.setMaxLength(32);
         groupInput.setValue("Default".equals(draftGroup) ? "" : draftGroup);
         String rawGroupHint = Component.translatable("gui.simplemap.waypoint_group.hint").getString();
-        groupInput.setHint(Component.literal(font.plainSubstrByWidth(rawGroupHint, Math.max(20, groupInput.getInnerWidth() - 4))));
+        int maxGroupHintW = Math.max(20, groupInput.getInnerWidth() - 4);
+        String fittedGroupHint = font.width(rawGroupHint) <= maxGroupHintW
+                ? rawGroupHint
+                : (font.width("Group") <= maxGroupHintW
+                        ? "Group"
+                        : font.plainSubstrByWidth(rawGroupHint, maxGroupHintW));
+        groupInput.setHint(Component.literal(fittedGroupHint));
         addRenderableWidget(groupInput);
 
         int coordinateY = top + 28;
@@ -1622,10 +1628,18 @@ public static class AddWaypointScreen extends Screen {
 
         // Subtle map interaction hint at top of the open map area
         String mapHint = Component.translatable("gui.simplemap.waypoint.map_hint").getString();
-        int hintW = font.width(mapHint);
-        int hintX = (int) Math.round(frameCenterX) - hintW / 2;
-        guiGraphics.fill(hintX - 5, 6, hintX + hintW + 5, 19, 0x680C0E12);
-        guiGraphics.text(font, mapHint, hintX, 9, 0xFFD0D8E0, false);
+        int hintMinX = panelLeft + panelWidth + 10;
+        int hintMaxW = Math.max(0, this.width - hintMinX - 10);
+        if (hintMaxW >= 40) {
+            String fittedHint = font.width(mapHint) <= hintMaxW
+                    ? mapHint
+                    : font.plainSubstrByWidth(mapHint, Math.max(10, hintMaxW - font.width("…"))) + "…";
+            int hintW = font.width(fittedHint);
+            int hintX = Math.max(hintMinX, Math.min(this.width - hintW - 8,
+                    (int) Math.round(frameCenterX) - hintW / 2));
+            guiGraphics.fill(hintX - 5, 6, hintX + hintW + 5, 19, 0x680C0E12);
+            guiGraphics.text(font, fittedHint, hintX, 9, 0xFFD0D8E0, false);
+        }
 
         // Sleek translucent glass panel on the left (map remains visible behind & around it)
         guiGraphics.fill(panelLeft, panelTop, panelLeft + panelWidth,

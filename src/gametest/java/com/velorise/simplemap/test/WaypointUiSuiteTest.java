@@ -47,10 +47,52 @@ final class WaypointUiSuiteTest {
 				WaypointManager.getInstance().getWaypointsForDimension("minecraft:overworld").size());
 		TestHarness.check(owCount >= 3, "Expected >=3 Overworld waypoints, got " + owCount);
 
+		// Verify Waypoint Groups / Sets listing and visibility toggling
+		List<String> groups = h.ctx().computeOnClient(mc -> WaypointManager.getInstance().getAvailableGroups());
+		TestHarness.check(groups.contains("Default") && groups.contains("Far"),
+				"Expected groups [Default, Far], got " + groups);
+
 		// 1. Fullscreen map — verify waypoint icons render visibly on map
 		h.ctx().setScreen(MapScreen::new);
 		h.ctx().waitTicks(25);
 		h.snap("04_waypoints", "01_fullscreen_map_waypoints");
+
+		h.ctx().runOnClient(mc -> {
+			MapConfig.toggleWaypointGroupHidden("Far");
+			WaypointManager.getInstance().refreshVisibilitySnapshots();
+		});
+		int hiddenOwCount = h.ctx().computeOnClient(mc -> {
+			TestHarness.check(MapConfig.isWaypointGroupHidden("Far"), "Expected group 'Far' to be hidden");
+			return WaypointManager.getInstance().getWaypointsForDimension("minecraft:overworld").size();
+		});
+		TestHarness.check(hiddenOwCount == owCount - 1,
+				"Expected Overworld waypoints to decrease by 1 when 'Far' hidden: before=" + owCount + " after=" + hiddenOwCount);
+		h.ctx().waitTicks(12);
+		h.snap("04_waypoints", "04_group_hidden");
+
+		h.ctx().runOnClient(mc -> {
+			if (MapConfig.isWaypointGroupHidden("Far")) {
+				MapConfig.toggleWaypointGroupHidden("Far");
+			}
+			WaypointManager.getInstance().refreshVisibilitySnapshots();
+		});
+		int restoredOwCount = h.ctx().computeOnClient(mc -> {
+			TestHarness.check(!MapConfig.isWaypointGroupHidden("Far"), "Expected group 'Far' to be visible again");
+			return WaypointManager.getInstance().getWaypointsForDimension("minecraft:overworld").size();
+		});
+		TestHarness.check(restoredOwCount == owCount,
+				"Expected Overworld waypoints restored to " + owCount + ", got " + restoredOwCount);
+
+		// Verify Teleport permission and customTeleportCommand resolution
+		h.ctx().runOnClient(mc -> {
+			MapConfig.customTeleportCommand = "";
+			TestHarness.check(MapManager.MapTeleportController.canTeleport(mc),
+					"Expected canTeleport=true in Creative/OP Singleplayer");
+			MapConfig.customTeleportCommand = "/teleport {player} {x} {y} {z}";
+			TestHarness.check(MapManager.MapTeleportController.canTeleport(mc),
+					"Expected canTeleport=true with valid custom /teleport command");
+			MapConfig.customTeleportCommand = "";
+		});
 
 		// 2. Waypoint Manager screen (framed map panel + large coords row)
 		h.ctx().setScreen(() -> new WaypointListScreen(null));
@@ -63,9 +105,13 @@ final class WaypointUiSuiteTest {
 		h.ctx().waitTicks(20);
 		h.snap("04_waypoints", "03_add_waypoint_screen");
 
-		// Clean up test waypoints
+		// Clean up test waypoints & config state
 		h.closeScreen();
 		h.ctx().runOnClient(mc -> {
+			if (MapConfig.isWaypointGroupHidden("Far")) {
+				MapConfig.toggleWaypointGroupHidden("Far");
+			}
+			MapConfig.customTeleportCommand = "";
 			WaypointManager mgr = WaypointManager.getInstance();
 			for (Waypoint w : created) {
 				mgr.removeWaypoint(w);

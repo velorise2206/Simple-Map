@@ -4929,7 +4929,22 @@ public class MapManager {
                 return false;
             }
             //? if >=26.4 {
-            /*return true;
+            /*String custom = MapConfig.customTeleportCommand == null
+                    ? "" : MapConfig.customTeleportCommand.trim();
+            var box = minecraft.player.connection.commandSuggestions();
+            var provider = minecraft.player.connection.getSuggestionsProvider();
+            if (box == null || provider == null) {
+                return !custom.isEmpty();
+            }
+            if (!custom.isEmpty()) {
+                String rootCmd = custom.startsWith("/") ? custom.substring(1).trim() : custom;
+                int sp = rootCmd.indexOf(' ');
+                if (sp > 0) rootCmd = rootCmd.substring(0, sp);
+                return (!rootCmd.isEmpty()
+                        && !box.parse(rootCmd, provider).parseResults().getContext().getNodes().isEmpty())
+                        || !box.parse("teleport", provider).parseResults().getContext().getNodes().isEmpty();
+            }
+            return !box.parse("teleport", provider).parseResults().getContext().getNodes().isEmpty();
             *///?} else {
             String custom = MapConfig.customTeleportCommand == null
                     ? "" : MapConfig.customTeleportCommand.trim();

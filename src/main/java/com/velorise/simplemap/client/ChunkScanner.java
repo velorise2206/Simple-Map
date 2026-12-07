@@ -1344,7 +1344,7 @@ public class ChunkScanner {
             if (!mc.level.hasChunk(cx, cz)) continue;
             int rx = cx >> 5;
             int rz = cz >> 5;
-            if (caveManager.hasRegionFile(targetLayer, rx, rz)) {
+            if (caveManager.hasMcaFile(rx, rz)) {
                 CaveMapManager.CaveRegion reg = caveManager.getRegion(targetLayer, rx, rz, false);
                 if (reg == null || !reg.isAnvilSliced()
                         || (targetLayer != Integer.MIN_VALUE && reg.getWrittenAnvilLayerY() != targetLayer)) {
@@ -1486,13 +1486,13 @@ public class ChunkScanner {
             int playerRx = ((int) Math.floor(mc.player.getX())) >> 9;
             int playerRz = ((int) Math.floor(mc.player.getZ())) >> 9;
             CaveMapManager caveManager = CaveMapManager.getInstance();
-            if (caveManager.hasRegionFile(targetLayer, playerRx, playerRz)) {
+            if (caveManager.hasMcaFile(playerRx, playerRz)) {
                 // Singleplayer / archived region: prioritize the whole 512x512 player
                 // region on the center-out IO queue so it appears uniformly instead of
                 // popping a disjoint 48-block circle before the rest of the region arrives.
                 caveManager.requestVisibleRegion(targetLayer, playerRx, playerRz);
             } else {
-                // Multiplayer (no local .mca): prime immediate player neighborhood live.
+                // Multiplayer or unsaved Singleplayer region (no local .mca): prime immediate player neighborhood live.
                 scanCaveAroundPlayerUniform(mc, 48);
             }
         }

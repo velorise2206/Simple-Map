@@ -71,6 +71,11 @@ public class MinimapRenderer {
     private float caveZoomMultiplier = 1.0f;
 
     private long worldJoinTimeNanos;
+    private volatile long renderedHudFrames;
+
+    public long getRenderedHudFrames() {
+        return renderedHudFrames;
+    }
 
     public static MinimapRenderer getInstance() {
         return INSTANCE;
@@ -323,6 +328,8 @@ public class MinimapRenderer {
         MapViewportCoordinator.getInstance().submitMinimap(
                 interpX - demandHalf, interpX + demandHalf,
                 interpZ - demandHalf, interpZ + demandHalf, effectiveZoom);
+
+        renderedHudFrames++;
 
         if (MapConfig.minimapCircle) {
             renderCircularMinimap(guiGraphics, mc, player, x, y, size, borderThickness, tHalf,

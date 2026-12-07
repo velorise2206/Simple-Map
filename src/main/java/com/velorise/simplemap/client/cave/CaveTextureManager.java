@@ -2598,7 +2598,9 @@ public final class CaveTextureManager {
                                 try {
                                     int rx = Integer.parseInt(parts[1]);
                                     int rz = Integer.parseInt(parts[2]);
-                                    fresh.add(packRegionCoords(rx, rz));
+                                    if (new File(mcaDir, name).length() >= 8192L) {
+                                        fresh.add(packRegionCoords(rx, rz));
+                                    }
                                 } catch (NumberFormatException ignored) {}
                             }
                         }
@@ -6802,6 +6804,7 @@ public final class CaveTextureManager {
                 }
             }
             public boolean isAnvilSliced() { return anvilSliced && !closed; }
+            public int getPopulatedPageCount() { return Long.bitCount(pageContentMask); }
             public boolean hasAnvilSliceFlag() { return anvilSliced; }
             public void setAnvilSliced(boolean sliced) { if (!closed) this.anvilSliced = sliced; }
             public int getWrittenAnvilLayerY() { return writtenAnvilLayerY; }

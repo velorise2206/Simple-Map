@@ -21,12 +21,13 @@
 
 Shared mod sources live in [`src/`](src/) and compile into 12 version/loader targets under [`versions/`](versions/), alongside the standalone [`paper/`](paper/) server plugin:
 
-| Tier | Minecraft | Loaders | Java |
-| :--- | :--- | :--- | :---: |
-| Modern | `26.1.2`, `26.2`, `26.3` | Fabric, NeoForge | 25 |
-| Mid | `1.21.1`, `1.21.11` | Fabric, NeoForge | 21 |
-| Legacy | `1.20.1` | Fabric, Forge | 17 |
-| Server Plugin | `1.20+` | Paper / Spigot / Purpur / Folia | 17 |
+
+| Tier          | Minecraft                | Loaders                         | Java |
+| :-------------- | :------------------------- | :-------------------------------- | :----: |
+| Modern        | `26.1.2`, `26.2`, `26.3` | Fabric, NeoForge                |  25  |
+| Mid           | `1.21.1`, `1.21.11`      | Fabric, NeoForge                |  21  |
+| Legacy        | `1.20.1`                 | Fabric, Forge                   |  17  |
+| Server Plugin | `1.20+`                  | Paper / Spigot / Purpur / Folia |  17  |
 
 ---
 
@@ -41,13 +42,14 @@ Shared mod sources live in [`src/`](src/) and compile into 12 version/loader tar
 
 ## Default Keybinds
 
-| Key | Action |
-| :--- | :--- |
-| `M` | Open / Close Fullscreen Map |
-| `U` | Open Waypoint Manager |
-| `N` | Show / Hide Minimap |
-| `L` | Toggle North Lock |
-| `=` / `-` | Zoom In / Zoom Out |
+
+| Key       | Action                      |
+| :---------- | :---------------------------- |
+| `M`       | Open / Close Fullscreen Map |
+| `U`       | Open Waypoint Manager       |
+| `N`       | Show / Hide Minimap         |
+| `L`       | Toggle North Lock           |
+| `=` / `-` | Zoom In / Zoom Out          |
 
 _(Additional actions are unbound by default in Controls. Debug launches also bind `F8` Telemetry HUD, `F9` CSV Recorder, and `F10` Mark Debug Issue.)_
 

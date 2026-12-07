@@ -64,12 +64,10 @@ apply(from = rootProject.file("gradle/common.gradle.kts"))
 
 tasks.named<ProcessResources>("processResources") {
 	exclude("META-INF/neoforge.mods.toml", "META-INF/mods.toml")
-	if (sc.current.parsed >= "1.21.1") {
-		filesMatching("simplemap.fabric.mixins.json") {
-			filter { line ->
-				if (line.trim() == "\"SimpleMapChatComponentMixin\"") "    \"SimpleMapChatComponentMixin\",\n    \"SimpleMapGuiMixin\""
-				else line
-			}
+	filesMatching("simplemap.fabric.mixins.json") {
+		filter { line ->
+			if (line.trim() == "\"SimpleMapChatComponentMixin\"") "    \"SimpleMapChatComponentMixin\",\n    \"SimpleMapGuiMixin\""
+			else line
 		}
 	}
 	doLast {

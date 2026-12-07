@@ -1,8 +1,14 @@
 package com.velorise.simplemap.test;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
 import com.mojang.blaze3d.platform.InputConstants;
 import com.velorise.simplemap.client.MapConfig;
 import com.velorise.simplemap.client.MapManager;
+import com.velorise.simplemap.client.MapPngExporter;
 import com.velorise.simplemap.client.cave.CaveMode;
 import com.velorise.simplemap.client.gui.MapScreen;
 import com.velorise.simplemap.client.waypoint.PinNavigation;
@@ -53,10 +59,27 @@ final class FullscreenSurfaceSuiteTest {
 				"Map drag did not pan centerX: before=" + beforeX + " after=" + afterX);
 		h.snap("02_surface", "04_panned");
 
-		// Chunk grid overlay
+		// Chunk grid overlay & Slime Chunk grid overlay
 		h.ctx().runOnClient(mc -> MapConfig.chunkGridMode = 1);
 		h.ctx().waitTicks(10);
 		h.snap("02_surface", "05_chunk_grid");
+
+		h.ctx().runOnClient(mc -> MapConfig.chunkGridMode = 2);
+		h.ctx().waitTicks(12);
+		boolean[] slimeFlags = h.ctx().computeOnClient(mc -> {
+			boolean sawTrue = false;
+			boolean sawFalse = false;
+			for (int cz = -8; cz < 8; cz++) {
+				for (int cx = -8; cx < 8; cx++) {
+					if (MapConfig.isSlimeChunk(123456789L, cx, cz)) sawTrue = true;
+					else sawFalse = true;
+				}
+			}
+			return new boolean[] { sawTrue, sawFalse };
+		});
+		TestHarness.check(slimeFlags[0] && slimeFlags[1],
+				"Slime chunk RNG did not produce mixed true/false over 16x16 chunks");
+		h.snap("02_surface", "07_slime_chunk_grid");
 
 		// Pin navigation route
 		h.ctx().runOnClient(mc -> {
@@ -68,7 +91,42 @@ final class FullscreenSurfaceSuiteTest {
 		h.ctx().waitTicks(15);
 		h.snap("02_surface", "06_pin_route");
 
-		h.ctx().runOnClient(mc -> PinNavigation.clear());
+		// PNG Map Export (VIEW scope around player)
+		CompletableFuture<MapPngExporter.ExportResult> exportFuture = h.ctx().computeOnClient(mc -> {
+			int px = mc.player != null ? (int) Math.floor(mc.player.getX()) : 0;
+			int pz = mc.player != null ? (int) Math.floor(mc.player.getZ()) : 0;
+			MapPngExporter.ExportPlan plan = MapPngExporter.buildPlan(
+					mc, MapPngExporter.ExportScope.VIEW,
+					false, 0, 0, 0, 0,
+					px - 128, px + 128, pz - 128, pz + 128);
+			TestHarness.check(plan != null && plan.outputWidth() > 0 && plan.outputHeight() > 0,
+					"Invalid PNG export plan: " + plan);
+			return MapPngExporter.exportAsync(mc, plan, null);
+		});
+		try {
+			h.ctx().waitFor(mc -> exportFuture.isDone(), 200);
+			MapPngExporter.ExportResult res = exportFuture.get(5, TimeUnit.SECONDS);
+			TestHarness.check(res != null && res.success() && !res.empty() && res.outputFile() != null,
+					"PNG export failed: " + (res != null ? res.errorMessage() : "null"));
+			Path out = res.outputFile();
+			TestHarness.check(Files.exists(out) && Files.size(out) > 1000L,
+					"Exported PNG missing or too small: " + out);
+			byte[] hdr = Files.readAllBytes(out);
+			byte[] pngMagic = { (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+			boolean magicOk = hdr.length >= 8;
+			for (int i = 0; i < 8 && magicOk; i++) {
+				if (hdr[i] != pngMagic[i]) magicOk = false;
+			}
+			TestHarness.check(magicOk, "Exported file is missing valid PNG signature: " + out);
+			Files.deleteIfExists(out);
+		} catch (Exception ex) {
+			TestHarness.check(false, "PNG export threw exception: " + ex.getMessage());
+		}
+
+		h.ctx().runOnClient(mc -> {
+			MapConfig.chunkGridMode = 0;
+			PinNavigation.clear();
+		});
 		h.closeScreen();
 	}
 }

@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [2.3.0] - Unreleased
+## [2.3.0] - 2026-12-07
 
 ### Added
 - **PNG Map Export**: Added an **Export PNG** toolbar button and right-click drag area selection (`Selection`, `Current View`, or `Full Map`) to export Surface or Cave maps as high-resolution PNG images (up to `8192×8192` px), with offline `.mca` region fallback for full-map surface exports.
@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Sharper Surface Zoom & Center-Out Loading**: Improved fullscreen LOD sharpness with square corner backfill, disabled coarse underlays at close zoom, and prioritized surface chunk scanning outward in concentric rings from the player.
 
 ### Fixed
+- **Multiplayer & Unsaved World Cave Scanning**: Fixed fullscreen Cave Mode stalling at a single `16×16` chunk per region when no local `.mca` file exists on disk (all Multiplayer servers and newly created Singleplayer worlds or freshly entered dimensions before first save).
+- **Add Waypoint Narrow-Window Layout**: Clamped the map interaction hint and simplified the Group input placeholder in `AddWaypointScreen` so text no longer clips on narrow windows.
 - **Far-Coordinate Precision & Idle Map Stability**: Eliminated float32 map jitter near world borders (`±29,000,000`) and prevented visible `64×64` map tiles from disappearing while standing idle.
 - **Cave Y-Boundary Scrubbing & 26.3 Right-Click Menu**: Fixed black flashes when dragging across 16-block cave Y boundaries, fixed right-click popup layering on Minecraft `26.3`, and widened clickable chat coordinates to support 8-digit values (`±30,000,000`).
 

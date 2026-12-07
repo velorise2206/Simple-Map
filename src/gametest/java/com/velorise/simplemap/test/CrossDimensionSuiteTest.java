@@ -73,16 +73,24 @@ final class CrossDimensionSuiteTest {
 		TestHarness.waitForChunks(h, sp, 400);
 		h.ctx().waitTicks(25);
 
+		h.ctx().runOnClient(mc -> MapManager.getInstance().switchToDimension("minecraft:the_nether"));
 		h.ctx().setScreen(MapScreen::new);
-		h.ctx().runOnClient(mc -> MapManager.getInstance().setViewDimensionOverride("minecraft:the_nether"));
-		h.ctx().waitTicks(30);
+		h.ctx().waitTicks(35);
+		String previewNether = h.ctx().computeOnClient(mc -> MapManager.getInstance().getCurrentDimensionResourceId());
+		TestHarness.check("minecraft:the_nether".equals(previewNether),
+				"Cross-dimension Nether preview failed, active dim=" + previewNether);
 		h.snap("05_dimensions", "05_cross_dim_preview_nether");
-
-		h.ctx().runOnClient(mc -> MapManager.getInstance().setViewDimensionOverride("minecraft:the_end"));
-		h.ctx().waitTicks(30);
-		h.snap("05_dimensions", "06_cross_dim_preview_end");
-
-		h.ctx().runOnClient(mc -> MapManager.getInstance().setViewDimensionOverride(null));
 		h.closeScreen();
+
+		h.ctx().runOnClient(mc -> MapManager.getInstance().switchToDimension("minecraft:the_end"));
+		h.ctx().setScreen(MapScreen::new);
+		h.ctx().waitTicks(35);
+		String previewEnd = h.ctx().computeOnClient(mc -> MapManager.getInstance().getCurrentDimensionResourceId());
+		TestHarness.check("minecraft:the_end".equals(previewEnd),
+				"Cross-dimension End preview failed, active dim=" + previewEnd);
+		h.snap("05_dimensions", "06_cross_dim_preview_end");
+		h.closeScreen();
+
+		h.ctx().runOnClient(mc -> MapManager.getInstance().returnToLiveDimension(mc));
 	}
 }
