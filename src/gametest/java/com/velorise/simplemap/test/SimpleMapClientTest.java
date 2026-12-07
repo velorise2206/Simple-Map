@@ -15,7 +15,7 @@ import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
  * Master Client GameTest entrypoint for Velorise Simple Map.
  *
  * <p>Run all suites with {@code ./gradlew :26.3-neoforge:runClientGameTest} (or any other version),
- * or select specific suites via {@code SIMPLEMAP_TESTS=minimap,surface,cave,waypoints,dimensions,stability}.</p>
+ * or select specific suites via {@code SIMPLEMAP_TESTS=minimap,surface,cave,waypoints,dimensions,stability,multiplayer}.</p>
  */
 public class SimpleMapClientTest implements FabricClientGameTest {
 
@@ -58,6 +58,9 @@ public class SimpleMapClientTest implements FabricClientGameTest {
 			}
 			if (shouldRun(selected, "stability")) {
 				harness.runSuite("stability", () -> ConfigAndStabilitySuiteTest.run(harness));
+			}
+			if (shouldRun(selected, "multiplayer")) {
+				harness.runSuite("multiplayer", () -> MultiplayerSuiteTest.run(harness, sp));
 			}
 		}
 

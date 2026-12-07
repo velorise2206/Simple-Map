@@ -190,6 +190,7 @@ public final class MapPerformanceGovernor {
     private static double integratedServerMspt() {
         try {
             Minecraft minecraft = Minecraft.getInstance();
+            if (!MapManager.hasLocalServerAccess(minecraft)) return 0.0D;
             MinecraftServer server = minecraft == null ? null
                     : minecraft.getSingleplayerServer();
             //? if >=1.21.1 {
@@ -226,8 +227,8 @@ public final class MapPerformanceGovernor {
         // stages caused a visible hitch every AUTO transition. The governor advances its
         // persistent writer under a strict elapsed-time deadline; keep this source
         // contribution and let retained work continue next frame.
-        long base = cave ? 4_500_000L : 300_000L;
-        return Math.max(cave ? 1_500_000L : 80_000L, (long) (base * headroomFactor()));
+        long base = cave ? 4_500_000L : 2_500_000L;
+        return Math.max(cave ? 1_500_000L : 400_000L, (long) (base * headroomFactor()));
     }
 
     /**
@@ -249,7 +250,7 @@ public final class MapPerformanceGovernor {
          * The pulse never expands mutation/saved-world/background lanes.
          */
         if (serverMspt >= 40.0D) {
-            return cave ? 1_500_000L : 180_000L;
+            return cave ? 1_500_000L : 400_000L;
         }
         double serverFactor = serverMspt >= 30.0D ? 0.60D
                 : serverMspt >= 22.0D ? 0.80D : 1.0D;
@@ -259,14 +260,14 @@ public final class MapPerformanceGovernor {
             // recreate the former multi-millisecond packet/mutation spikes.
             base = cave
                     ? (active ? 900_000L : 1_250_000L)
-                    : (active ? 650_000L : 900_000L);
+                    : (active ? 850_000L : 1_200_000L);
         } else {
             base = cave
                     ? (active ? 1_600_000L : 2_200_000L)
-                    : (active ? 1_100_000L : 1_500_000L);
+                    : (active ? 2_200_000L : 3_000_000L);
         }
         double factor = Math.max(0.60D, headroomFactor()) * serverFactor;
-        long minimum = cave ? 1_500_000L : 180_000L;
+        long minimum = cave ? 1_500_000L : 400_000L;
         return Math.max(minimum, (long) (base * factor));
     }
 

@@ -77,6 +77,20 @@ public class MapManager {
     private static final int PIXEL_COUNT = 512 * 512;
     /** One corrupt live chunk is enough evidence; isolated legacy fallback pixels are not. */
     private static final int FOREIGN_DIMENSION_COLUMN_THRESHOLD = 64;
+    private static volatile boolean remoteMultiplayerSimulation;
+
+    public static void setRemoteMultiplayerSimulation(boolean enabled) {
+        remoteMultiplayerSimulation = enabled;
+    }
+
+    public static boolean isRemoteMultiplayerSimulation() {
+        return remoteMultiplayerSimulation;
+    }
+
+    public static boolean hasLocalServerAccess(Minecraft mc) {
+        return !remoteMultiplayerSimulation
+                && mc != null && mc.isLocalServer() && mc.getSingleplayerServer() != null;
+    }
 
     // Saved surface region reads share the global IO control plane.
 
@@ -777,7 +791,7 @@ public class MapManager {
 
     private File getMcaDirectory(String targetDimId) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || !mc.isLocalServer() || mc.getSingleplayerServer() == null) return null;
+        if (!hasLocalServerAccess(mc)) return null;
         try {
             var server = mc.getSingleplayerServer();
             var root = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT);
@@ -1241,7 +1255,7 @@ public class MapManager {
     }
 
     public static Long getIntegratedServerOverworldSeed(Minecraft mc) {
-        if (mc == null || !mc.isLocalServer() || mc.getSingleplayerServer() == null) {
+        if (!hasLocalServerAccess(mc)) {
             return null;
         }
         try {
@@ -1361,7 +1375,7 @@ public class MapManager {
         Minecraft mc = Minecraft.getInstance();
         boolean needsLiveRescan = rescanChunks
                 || (mc != null && mc.level != null && mc.player != null
-                        && CaveMode.isActive(mc) && mc.getSingleplayerServer() == null);
+                        && CaveMode.isActive(mc) && !hasLocalServerAccess(mc));
         if (needsLiveRescan && mc != null && mc.level != null && mc.player != null) {
             ChunkScanner.getInstance().requestRefresh(mc);
         }
@@ -1470,14 +1484,35 @@ public class MapManager {
                 boolean loaded = hasSmdat && RegionDataStore.load(loadDir, region.rx, region.rz,
                         pixels, tints, completeChunks, biomePalette, blockPalette);
                 boolean scrubbedForeign = false;
+                boolean scrubbedCorruptPalette = false;
                 boolean scrubbedAnvilBoundary = false;
                 if (hasSmdat && !loaded) {
                     quarantineRegion(loadDir, region.rx, region.rz, generation,
                             "corrupt", "unreadable");
                 } else if (loaded && isLoadTargetCurrent(region, directory, generation)) {
-                    int scrubOutcome = scrubForeignVanillaBiomeChunks(
+                    scrubbedCorruptPalette = scrubCorruptAnvilPaletteChunks(
+                            pixels, tints, completeChunks, blockPalette);
+                    if (scrubbedCorruptPalette) {
+                        scrubbedForeign = true;
+                        MapDebugRecorder.getInstance().event(
+                                "SURFACE_REGION_PALETTE_SCRUBBED",
+                                "dimension=" + currentDimensionResourceId
+                                        + " region=" + region.rx + ',' + region.rz
+                                        + " action=scrub_corrupt_palette");
+                        com.velorise.simplemap.client.lod.SurfaceLodTree.invalidatePersistentCache();
+                        if (!hasAnyNonEmptyPixel(pixels)) {
+                            quarantineRegion(loadDir, region.rx, region.rz, generation,
+                                    "corrupt-palette", "empty-after-palette-scrub");
+                            Arrays.fill(tints, SurfaceTintData.UNKNOWN);
+                            Arrays.fill(completeChunks, 0L);
+                            biomePalette.clear();
+                            blockPalette.clear();
+                            loaded = false;
+                        }
+                    }
+                    int scrubOutcome = loaded ? scrubForeignVanillaBiomeChunks(
                             currentDimensionResourceId, pixels, tints,
-                            completeChunks, biomePalette);
+                            completeChunks, biomePalette) : 0;
                     if (scrubOutcome == 2) {
                         MapDebugRecorder.getInstance().event(
                                 "SURFACE_REGION_DIMENSION_MISMATCH",
@@ -1514,7 +1549,10 @@ public class MapManager {
                 long initialMcaLen = initialMcaMod >= 0L ? initialMcaFile.length() : -1L;
                 String mcaKey = dimId + "|" + region.rx + "," + region.rz;
                 String mcaStamp = initialMcaMod >= 0L ? (initialMcaMod + ":" + initialMcaLen) : "";
-                boolean mcaAlreadyVerified = !mcaStamp.isEmpty()
+                if (scrubbedCorruptPalette) {
+                    anvilVerifiedMcaStamps.remove(mcaKey);
+                }
+                boolean mcaAlreadyVerified = !scrubbedCorruptPalette && !mcaStamp.isEmpty()
                         && mcaStamp.equals(anvilVerifiedMcaStamps.get(mcaKey));
 
                 if (loaded) {
@@ -1535,7 +1573,8 @@ public class MapManager {
                             region.backfilledMcaLen = initialMcaLen;
                         } else {
                             scheduleBackgroundAnvilVerify(region, directory, loadDir, generation,
-                                    dimId, dimProfile, initialMcaMod, initialMcaLen, mcaKey, mcaStamp);
+                                    dimId, dimProfile, initialMcaMod, initialMcaLen, mcaKey, mcaStamp,
+                                    scrubbedForeign);
                         }
                     }
                 } else {
@@ -1574,13 +1613,15 @@ public class MapManager {
 
     private void scheduleBackgroundAnvilVerify(Region region, File directory, File loadDir,
             long generation, String dimId, DimensionMapProfile dimProfile,
-            long mcaMod, long mcaLen, String mcaKey, String mcaStamp) {
+            long mcaMod, long mcaLen, String mcaKey, String mcaStamp,
+            boolean forceVerify) {
         MapWorkScheduler.scheduleIo(50L, TimeUnit.MILLISECONDS,
                 MapRequestLane.BACKGROUND, MapWorkScheduler.WorkType.CACHE_MAINTENANCE,
                 MapRequestLane.BACKGROUND.priorityBase(), 24,
                 () -> isLoadTargetCurrent(region, directory, generation), () -> {
             if (!isLoadTargetCurrent(region, directory, generation)) return;
-            if (!mcaStamp.isEmpty() && mcaStamp.equals(anvilVerifiedMcaStamps.get(mcaKey))) {
+            if (!forceVerify && !mcaStamp.isEmpty()
+                    && mcaStamp.equals(anvilVerifiedMcaStamps.get(mcaKey))) {
                 region.backfilledMcaMod = mcaMod;
                 region.backfilledMcaLen = mcaLen;
                 return;
@@ -1598,6 +1639,11 @@ public class MapManager {
                     pixels, tints, completeChunks, biomePalette, blockPalette);
             if (!loaded || !isLoadTargetCurrent(region, directory, generation)) return;
 
+            boolean scrubbedCorruptPalette = scrubCorruptAnvilPaletteChunks(
+                    pixels, tints, completeChunks, blockPalette);
+            if (scrubbedCorruptPalette) {
+                com.velorise.simplemap.client.lod.SurfaceLodTree.invalidatePersistentCache();
+            }
             boolean scrubbedAnvilBoundary = false;
             if (!isCeilingDimension(dimId, dimProfile) && !"minecraft:the_end".equals(dimId)) {
                 scrubbedAnvilBoundary = scrubAndRepairAnvilBoundaryChunks(
@@ -1626,7 +1672,8 @@ public class MapManager {
                 recordAnvilVerifiedMcaStamp(directory, mcaKey, mcaStamp);
             }
             if (!isLoadTargetCurrent(region, directory, generation)) return;
-            if ((scrubbedAnvilBoundary || backfilledFromAnvil) && (loaded || backfilledFromAnvil)) {
+            if ((scrubbedCorruptPalette || scrubbedAnvilBoundary || backfilledFromAnvil)
+                    && (loaded || backfilledFromAnvil)) {
                 region.applyLoadedData(pixels, tints, completeChunks,
                         biomePalette, blockPalette);
                 MapTextureManager.getInstance()
@@ -1812,7 +1859,7 @@ public class MapManager {
      */
     public void backfillSurfaceCornersFromIntegratedServer() {
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || !mc.isLocalServer() || mc.getSingleplayerServer() == null
+        if (!hasLocalServerAccess(mc)
                 || mc.level == null || mc.player == null || !isViewingLiveDimension()) {
             return;
         }
@@ -2808,7 +2855,50 @@ public class MapManager {
         return backfilledAny;
     }
 
-    private static String readPaletteBlockName(net.minecraft.nbt.ListTag pal, int index, String fallback) {
+    /**
+     * Self-heals .smdat regions polluted by legacy ListTag.getString() SNBT strings
+     * (such as "{Name:\"minecraft:air\"}") on <1.21.11.
+     */
+    private static boolean scrubCorruptAnvilPaletteChunks(long[] pixels, int[] tints,
+            long[] completeChunks, List<String> blockPalette) {
+        if (pixels == null || tints == null || completeChunks == null
+                || blockPalette == null || blockPalette.isEmpty()) {
+            return false;
+        }
+        boolean[] corrupt = new boolean[blockPalette.size()];
+        boolean anyCorrupt = false;
+        for (int i = 0; i < blockPalette.size(); i++) {
+            String entry = blockPalette.get(i);
+            if (entry == null || entry.isEmpty()
+                    || entry.startsWith("{") || entry.indexOf('"') >= 0) {
+                corrupt[i] = true;
+                anyCorrupt = true;
+            }
+        }
+        if (!anyCorrupt) return false;
+
+        for (int i = 0; i < PIXEL_COUNT; i++) {
+            long packed = pixels[i];
+            if (MapBlockData.isEmpty(packed)) continue;
+            int bid = MapBlockData.blockId(packed) & 0xFFFF;
+            if (bid < corrupt.length && corrupt[bid]) {
+                pixels[i] = MapBlockData.EMPTY_PACKED;
+                tints[i] = SurfaceTintData.UNKNOWN;
+                int chunkX = (i & 511) >>> 4;
+                int chunkZ = (i >>> 9) >>> 4;
+                int chunkIndex = chunkZ * 32 + chunkX;
+                completeChunks[chunkIndex >>> 6] &= ~(1L << (chunkIndex & 63));
+            }
+        }
+        for (int i = 0; i < corrupt.length; i++) {
+            if (corrupt[i]) {
+                blockPalette.set(i, "minecraft:air");
+            }
+        }
+        return true;
+    }
+
+    public static String readPaletteBlockName(net.minecraft.nbt.ListTag pal, int index, String fallback) {
         if (pal == null || index < 0 || index >= pal.size()) return fallback;
         //? if >=1.21.11 {
         String direct = pal.getString(index).orElse(null);
@@ -2822,10 +2912,11 @@ public class MapManager {
             if (id != null && !id.isEmpty()) return id;
         }
         //?} else {
-        /*String direct = pal.getString(index);
-        if (direct != null && !direct.isEmpty()) return direct;
-        net.minecraft.nbt.CompoundTag compound = pal.getCompound(index);
-        if (!compound.isEmpty()) {
+        /*net.minecraft.nbt.Tag entry = pal.get(index);
+        if (entry instanceof net.minecraft.nbt.StringTag stringTag) {
+            String direct = stringTag.getAsString();
+            if (direct != null && !direct.isEmpty()) return direct;
+        } else if (entry instanceof net.minecraft.nbt.CompoundTag compound && !compound.isEmpty()) {
             String id = compound.contains("id", net.minecraft.nbt.Tag.TAG_STRING) ? compound.getString("id")
                     : (compound.contains("Name", net.minecraft.nbt.Tag.TAG_STRING) ? compound.getString("Name")
                     : (compound.contains("name", net.minecraft.nbt.Tag.TAG_STRING) ? compound.getString("name") : null));

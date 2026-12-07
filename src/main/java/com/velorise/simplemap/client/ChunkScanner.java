@@ -81,8 +81,8 @@ public class ChunkScanner {
     // Increase per-tick nano budgets to allow broader scanning for larger explored areas
     private static final long SURFACE_SCAN_BUDGET_NANOS = 5_000_000L;
     private static final long CAVE_SCAN_BUDGET_NANOS = 2_000_000L;
-    private static final long MAP_SCREEN_SCAN_BUDGET_NANOS = 2_800_000L;
-    private static final long MAP_SCREEN_BALANCED_BUDGET_NANOS = 4_200_000L;
+    private static final long MAP_SCREEN_SCAN_BUDGET_NANOS = 6_000_000L;
+    private static final long MAP_SCREEN_BALANCED_BUDGET_NANOS = 8_000_000L;
     private static final int MAP_SCREEN_MAX_VISITED_PIXELS = 32_768;
     private static final int IMMEDIATE_COLUMNS_PER_TICK = 64;
     /** One-shot main-thread budget used only after committing a different Top-Y. */
@@ -143,8 +143,8 @@ public class ChunkScanner {
      * this cursor only walks a bounded number of loaded candidates per pulse so a
      * render-distance halo is never re-probed in one monolithic sweep.
      */
-    private static final int FOREGROUND_SEED_CANDIDATES_PER_PULSE = 256;
-    private static final long FOREGROUND_SEED_RECONCILE_NANOS = 1_000_000_000L;
+    private static final int FOREGROUND_SEED_CANDIDATES_PER_PULSE = 512;
+    private static final long FOREGROUND_SEED_RECONCILE_NANOS = 350_000_000L;
     private static final int LIVE_SURFACE_VERIFIED_LIMIT = 8_192;
     private static final int SURFACE_STAGE_LIMIT = 2_048;
     private static final long SURFACE_WRITER_MIN_PULSE_NANOS = 1_500_000L;
@@ -162,7 +162,7 @@ public class ChunkScanner {
     private boolean surfaceQueueOrderDirty = true;
     private long[] surfaceQueueSortKeys = new long[256];
     private long[] surfaceQueueSortScores = new long[256];
-    private long[] surfaceQueueDeferred = new long[64];
+    private long[] surfaceQueueDeferred = new long[256];
     /** One live Surface writer slice per client frame/pulse, regardless of callers. */
     private long surfaceWriterLastPulseNanos;
     /** One-shot destination refresh armed by MapActivityGate.teleportEpoch(). */
@@ -497,10 +497,9 @@ public class ChunkScanner {
         int centerChunkZ = minecraft.player.getBlockZ() >> 4;
         int effectiveRenderDistance = Math.max(2,
                 minecraft.options.getEffectiveRenderDistance());
-        // PASS110: reconcile the complete square of client-loaded FULL chunks.
-        // Edge-dependent styling is repaired separately when neighbours publish;
-        // never reserve a permanent one-chunk black rim around the render distance.
-        int stableSurfaceRadiusChunks = Math.max(1, effectiveRenderDistance - 1);
+        // Reconcile the full loaded halo matching Cave mode's effectiveRenderDistance + 2
+        // client-chunk radius so outer client-loaded rings are never dropped or stalled.
+        int stableSurfaceRadiusChunks = Math.max(4, effectiveRenderDistance + 2);
         int renderRadiusBlocks = stableSurfaceRadiusChunks * 16;
         long now = System.nanoTime();
         boolean teleportSeed = teleportRecoverySeedPending;
@@ -512,16 +511,14 @@ public class ChunkScanner {
                 && (Math.abs(centerChunkX - foregroundSeedChunkX) > chunkRadius
                         || Math.abs(centerChunkZ - foregroundSeedChunkZ) > chunkRadius);
         /*
-         * PASS108 invariant: progress through one rectangular loading grid
-         * with a persistent cursor. Resetting a centre-distance order every time the
-         * player crossed a chunk produced the visible stepped circular arcs and could
-         * starve the square corners forever during continuous travel. Packet ingress
-         * is authoritative for newly arriving chunks, so this reconciliation sweep
-         * only reanchors for a discontinuity, a radius change, or after it finishes.
+         * PASS108 invariant: progress through one persistent cursor. Resetting
+         * ordering on every block step stalled outer chunks during movement; packet
+         * ingress handles newly arriving chunks while this center-out radial pass
+         * repairs any uncached/skipped interior holes before outer rings.
          */
         boolean reanchor = teleportSeed || uninitialized || radiusChanged
                 || anchorOutsideCurrentHalo;
-        int[] order = getChunkOrder(renderRadiusBlocks);
+        int[] order = getRadialChunkOrder(chunkRadius);
         if (reanchor) {
             foregroundSeedChunkX = centerChunkX;
             foregroundSeedChunkZ = centerChunkZ;
@@ -979,7 +976,7 @@ public class ChunkScanner {
                             mc.options.getEffectiveRenderDistance());
                     int chunkDistance = Math.max(Math.abs(chunkX - playerChunkX),
                             Math.abs(chunkZ - playerChunkZ));
-                    if (chunkDistance >= renderDistance) {
+                    if (chunkDistance > renderDistance + 2) {
                         loadedSurfaceChunks.dequeueLong();
                         loadedSurfaceChunkSet.remove(key);
                         loadedSurfaceChunkCursors.remove(key);
@@ -1002,7 +999,7 @@ public class ChunkScanner {
                 // transaction once one row has been sampled so visible chunks remain
                 // atomic rather than becoming horizontal stripes.
                 int queueRadius = Math.max(SURFACE_QUEUE_STALE_RADIUS_CHUNKS,
-                        mc.options.getEffectiveRenderDistance());
+                        mc.options.getEffectiveRenderDistance() + 2);
                 if (cursor == 0
                         && (Math.abs(chunkX - playerChunkX) > queueRadius
                                 || Math.abs(chunkZ - playerChunkZ) > queueRadius)) {
@@ -1033,9 +1030,15 @@ public class ChunkScanner {
                     forcedSurfaceChunkRefresh.remove(key);
                 } else {
                     loadedSurfaceChunkCursors.put(key, next);
-                    // Preserve ownership until this transaction is complete. This
-                    // avoids 25/50/75%-complete pages spread across hundreds of chunks.
-                    if (next == cursor) return;
+                    if (next == cursor) {
+                        if (System.nanoTime() < deadline
+                                && deferredCount < maximumReadinessDeferrals) {
+                            loadedSurfaceChunks.dequeueLong();
+                            surfaceQueueDeferred[deferredCount++] = key;
+                            continue;
+                        }
+                        return;
+                    }
                 }
             }
         } finally {
@@ -1408,7 +1411,8 @@ public class ChunkScanner {
             seedForegroundSurfaceNeighborhood(mc);
             long started = System.nanoTime();
             long budget = effectiveLane == MapRequestLane.FULLSCREEN
-                    ? Math.min(MAP_SCREEN_BALANCED_BUDGET_NANOS,
+                    ? Math.min(MapConfig.fastFullscreenLoading
+                                    ? 12_000_000L : MAP_SCREEN_BALANCED_BUDGET_NANOS,
                             MapPerformanceGovernor.getInstance()
                                     .fullscreenScanBudgetNanos(scale,
                                             MapConfig.fastFullscreenLoading))
@@ -1443,6 +1447,7 @@ public class ChunkScanner {
         foregroundSeedChunkZ = Integer.MIN_VALUE;
         foregroundSeedCursor = 0;
         foregroundSeedNanos = 0L;
+        liveSurfacePublishedChunks.clear();
         surfaceWriterLastPulseNanos = 0L;
         MapViewportCoordinator.getInstance().onLayerChanged();
         SurfaceRegionSourceDatabase.getInstance().invalidateStyle();
@@ -1453,7 +1458,9 @@ public class ChunkScanner {
             scanUrgentLoadedChunks(mc, 0, false, false, started + 3_000_000L);
             scanQueuedSurfaceChunks(mc, deadline);
             if (System.nanoTime() < deadline) {
-                scanNearestChunks(mc, 96, 4096, 0, false, false, deadline);
+                scanNearestChunks(mc,
+                        Math.max(96, (mc.options.getEffectiveRenderDistance() + 2) * 16),
+                        4096, 0, false, false, deadline);
             }
         }
         MapTextureManager.getInstance().uploadExactTextures(MapRequestLane.FULLSCREEN, true);
@@ -2731,13 +2738,12 @@ public class ChunkScanner {
         scanBlockColumn(level, blockX, blockZ, false);
     }
 
-    private void publishCompletedSurfaceChunk(int chunkX, int chunkZ,
+    private boolean publishCompletedSurfaceChunk(int chunkX, int chunkZ,
             MapRequestLane lane) {
         RevisionStamp stamp = MapSessionManager.getInstance().activeStamp();
-        if (stamp != null) {
-            SurfaceRegionSourceDatabase.getInstance().publishCompletedChunk(
-                    stamp, chunkX, chunkZ, lane);
-        }
+        if (stamp == null) return false;
+        return SurfaceRegionSourceDatabase.getInstance().publishCompletedChunk(
+                stamp, chunkX, chunkZ, lane);
     }
 
     /**
@@ -2847,15 +2853,19 @@ public class ChunkScanner {
         MapRequestLane completedLane = stage.publicationLane == null
                 ? MapRequestLane.MINIMAP : stage.publicationLane;
         surfaceChunkStages.remove(chunkKey);
-        if (completed.chunkComplete()) {
-            if (liveSurfacePublishedChunks.size() >= LIVE_SURFACE_VERIFIED_LIMIT) {
-                // This set is only a short-lived reconciliation hint, never
-                // durable authority. Bound it so long exploration cannot turn
-                // writer bookkeeping into another historical working set.
-                liveSurfacePublishedChunks.clear();
+        boolean chunkComplete = completed.chunkComplete()
+                || manager.isChunkSurfaceComplete(chunkX, chunkZ);
+        if (chunkComplete) {
+            boolean published = publishCompletedSurfaceChunk(chunkX, chunkZ, completedLane);
+            if (published) {
+                if (liveSurfacePublishedChunks.size() >= LIVE_SURFACE_VERIFIED_LIMIT) {
+                    // This set is only a short-lived reconciliation hint, never
+                    // durable authority. Bound it so long exploration cannot turn
+                    // writer bookkeeping into another historical working set.
+                    liveSurfacePublishedChunks.clear();
+                }
+                liveSurfacePublishedChunks.add(chunkKey);
             }
-            liveSurfacePublishedChunks.add(chunkKey);
-            publishCompletedSurfaceChunk(chunkX, chunkZ, completedLane);
         }
         return 256;
     }

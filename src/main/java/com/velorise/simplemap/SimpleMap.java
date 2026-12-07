@@ -541,6 +541,10 @@ public class SimpleMap implements ModInitializer {
         public static void onRenderScreen(Screen screen, GuiGraphicsExtractor guiGraphics, float partialTick) {
             MapPerformanceGovernor.getInstance().onFrame();
             Minecraft mc = Minecraft.getInstance();
+            if (mc.level != null && mc.player != null) {
+                ChunkScanner.getInstance().onForegroundFrame(mc,
+                        SimpleMap.isMapUnlocked(mc.player));
+            }
             if (MinimapRenderer.isAllowedScreenForMinimap(screen)) {
                 MinimapRenderer.getInstance().renderHUD(guiGraphics, partialTick, true);
             }
@@ -1372,6 +1376,10 @@ public class SimpleMap {
         public static void onRenderScreen(ScreenEvent.Render.Post event) {
             MapPerformanceGovernor.getInstance().onFrame();
             Minecraft mc = Minecraft.getInstance();
+            if (mc.level != null && mc.player != null) {
+                ChunkScanner.getInstance().onForegroundFrame(mc,
+                        SimpleMap.isMapUnlocked(mc.player));
+            }
             if (MinimapRenderer.isAllowedScreenForMinimap(event.getScreen())) {
                 MinimapRenderer.getInstance().renderHUD(
                         event.getGuiGraphics(), event.getPartialTick(), true);
@@ -2168,6 +2176,10 @@ public class SimpleMap {
         public static void onRenderScreen(ScreenEvent.Render.Post event) {
             MapPerformanceGovernor.getInstance().onFrame();
             Minecraft mc = Minecraft.getInstance();
+            if (mc.level != null && mc.player != null) {
+                ChunkScanner.getInstance().onForegroundFrame(mc,
+                        SimpleMap.isMapUnlocked(mc.player));
+            }
             if (MinimapRenderer.isAllowedScreenForMinimap(event.getScreen())) {
                 MinimapRenderer.getInstance().renderHUD(
                         event.getGuiGraphics(), event.getPartialTick(), true);

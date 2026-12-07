@@ -13,6 +13,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 
+import com.velorise.simplemap.client.MapManager;
 import com.velorise.simplemap.client.MapManager.DimensionMapProfile;
 import com.velorise.simplemap.client.MapConfig;
 import net.minecraft.client.Minecraft;
@@ -2633,6 +2634,7 @@ public final class CaveTextureManager {
         }
 
         public boolean hasMcaFile(int rx, int rz) {
+            if (!MapManager.hasLocalServerAccess(Minecraft.getInstance())) return false;
             String dimId = currentDimensionId();
             String mcaKey = dimId + ":" + rx + "," + rz;
             Boolean cachedMca = mcaExistsCache.get(mcaKey);
@@ -3550,7 +3552,7 @@ public final class CaveTextureManager {
 
         private File getMcaDirectory(String targetDimId) {
             Minecraft mc = Minecraft.getInstance();
-            if (!mc.isLocalServer() || mc.getSingleplayerServer() == null) return null;
+            if (!MapManager.hasLocalServerAccess(mc)) return null;
             try {
                 var server = mc.getSingleplayerServer();
                 var root = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT);
@@ -5550,10 +5552,11 @@ public final class CaveTextureManager {
                     if (id != null && !id.isEmpty()) return id;
                 }
                 //?} else {
-                /*String direct = pal.getString(index);
-                if (direct != null && !direct.isEmpty()) return direct;
-                CompoundTag compound = pal.getCompound(index);
-                if (!compound.isEmpty()) {
+                /*Tag entry = pal.get(index);
+                if (entry instanceof net.minecraft.nbt.StringTag stringTag) {
+                    String direct = stringTag.getAsString();
+                    if (direct != null && !direct.isEmpty()) return direct;
+                } else if (entry instanceof CompoundTag compound && !compound.isEmpty()) {
                     String id = compound.contains("id", Tag.TAG_STRING) ? compound.getString("id")
                             : (compound.contains("Name", Tag.TAG_STRING) ? compound.getString("Name")
                             : (compound.contains("name", Tag.TAG_STRING) ? compound.getString("name") : null));

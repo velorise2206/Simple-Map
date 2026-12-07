@@ -360,7 +360,14 @@ public final class MapViewportCoordinator {
         // mirrors that with one UnifiedCaveTextureManager product rather than letting
         // the two views diverge until MapScreen closes.
         Request minimap = minimapRequest;
-        tickLoadedPlayerHalo(minecraft, now, fullscreenVisible, publication);
+        boolean fullscreenSurfaceWillScan = fullscreenVisible
+                && !fullscreen.interacting
+                && MapManager.getInstance().isViewingLiveDimension()
+                && !CaveMode.isActive(minecraft)
+                && profile.allowVisibleScan()
+                && now - lastFullscreenRun >= profile.fullscreenIntervalNanos();
+        tickLoadedPlayerHalo(minecraft, now, fullscreenVisible,
+                fullscreenSurfaceWillScan, publication);
         if (!fullscreenVisible && minimap != null
                 && now - minimap.submittedNanos < 500_000_000L
                 && now - lastMinimapRun >= profile.minimapIntervalNanos()) {
@@ -550,13 +557,14 @@ public final class MapViewportCoordinator {
      * visible lane and GPU publication budget.
      */
     private void tickLoadedPlayerHalo(Minecraft minecraft, long now,
-            boolean fullscreenVisible, MapPublicationCoordinator publication) {
+            boolean fullscreenVisible, boolean fullscreenSurfaceWillScan,
+            MapPublicationCoordinator publication) {
         if (!MapManager.getInstance().isViewingLiveDimension()) return;
         boolean caveActive = CaveMode.isActive(minecraft);
         boolean caveFullscreenVisible = fullscreenVisible && caveActive;
         int renderDistance = Math.max(2,
                 minecraft.options.getEffectiveRenderDistance());
-        int radius = Math.max(64, (renderDistance + 1) * 16);
+        int radius = Math.max(64, (renderDistance + 2) * 16);
         /*
          * PASS158: the active projection owns the gameplay foreground budget.
          * PASS157 still refreshed and published the hidden Surface halo every
@@ -572,9 +580,10 @@ public final class MapViewportCoordinator {
                 : LOADED_SURFACE_HALO_INTERVAL_NANOS;
         if (now - lastLoadedSurfaceHaloRun >= surfaceHaloInterval) {
             lastLoadedSurfaceHaloRun = now;
-            if (!caveActive || (!fullscreenVisible && minecraft.level != null
-                    && (minecraft.level.dimensionType().hasCeiling()
-                            || !minecraft.level.dimensionType().hasSkyLight()))) {
+            if (!fullscreenSurfaceWillScan
+                    && (!caveActive || (!fullscreenVisible && minecraft.level != null
+                            && (minecraft.level.dimensionType().hasCeiling()
+                                    || !minecraft.level.dimensionType().hasSkyLight())))) {
                 long budget = caveActive
                         ? Math.min(350_000L, LOADED_SURFACE_HALO_GAME_BUDGET_NANOS / 2L)
                         : (fullscreenVisible

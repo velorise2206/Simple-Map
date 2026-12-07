@@ -124,6 +124,33 @@ final class FullscreenSurfaceSuiteTest {
 		}
 
 		h.ctx().runOnClient(mc -> {
+			// Verify Anvil CompoundTag palette entries never decode to SNBT strings on <1.21.11
+			net.minecraft.nbt.ListTag pal = new net.minecraft.nbt.ListTag();
+			net.minecraft.nbt.CompoundTag airTag = new net.minecraft.nbt.CompoundTag();
+			airTag.putString("Name", "minecraft:air");
+			net.minecraft.nbt.CompoundTag grassTag = new net.minecraft.nbt.CompoundTag();
+			grassTag.putString("Name", "minecraft:grass_block");
+			pal.add(airTag);
+			pal.add(grassTag);
+			String decoded0 = MapManager.readPaletteBlockName(pal, 0, "fallback");
+			String decoded1 = MapManager.readPaletteBlockName(pal, 1, "fallback");
+			TestHarness.check("minecraft:air".equals(decoded0),
+					"Anvil air palette entry decoded incorrectly: " + decoded0);
+			TestHarness.check("minecraft:grass_block".equals(decoded1),
+					"Anvil grass palette entry decoded incorrectly: " + decoded1);
+
+			if (mc.player != null) {
+				int prx = mc.player.getBlockX() >> 9;
+				int prz = mc.player.getBlockZ() >> 9;
+				MapManager.Region reg = MapManager.getInstance().getRegion(prx, prz, false);
+				if (reg != null) {
+					for (String entry : reg.snapshotBlockPalette()) {
+						TestHarness.check(entry != null && !entry.startsWith("{") && entry.indexOf('"') < 0,
+								"Loaded surface region contains malformed SNBT block palette entry: " + entry);
+					}
+				}
+			}
+
 			MapConfig.chunkGridMode = 0;
 			PinNavigation.clear();
 		});

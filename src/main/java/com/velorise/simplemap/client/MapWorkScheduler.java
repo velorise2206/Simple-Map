@@ -1242,8 +1242,9 @@ public final class MapWorkScheduler {
             boolean authoritativeBacklog = !movementWindow
                     && mutationBus.hasBacklog(513, 17);
             if (mapUnlocked && !mapScreenOpen) {
-                int renderDistance = minecraft.options.renderDistance().get();
-                int baseRadius = (int) Math.max(16, (renderDistance - 1.5) * 16);
+                int renderDistance = Math.max(2,
+                        minecraft.options.getEffectiveRenderDistance());
+                int baseRadius = Math.max(64, (renderDistance + 2) * 16);
                 int radius = Math.max(16,
                         (int) Math.round(baseRadius * profile.liveRadiusFactor()));
                 started = System.nanoTime();
