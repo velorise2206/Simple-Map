@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.3.0] - 2026-12-07
 
 ### Added
+- **Minecraft 26.4 (Fabric) Support**: Added Minecraft `26.4` Fabric support including Renderpearl/Vulkan compatibility and `26.4` teleport command permission checking.
 - **PNG Map Export**: Added an **Export PNG** toolbar button and right-click drag area selection (`Selection`, `Current View`, or `Full Map`) to export Surface or Cave maps as high-resolution PNG images (up to `8192×8192` px), with offline `.mca` region fallback for full-map surface exports.
 - **Chunk Grid & Slime Chunk Overlay**: Added a cycling **Chunk Grid** overlay (`Off` → `Grid` → `Grid + Slime`) with automatic Singleplayer seed detection and persistent per-server seed entry for Multiplayer.
 - **Waypoint Groups / Sets**: Added waypoint group tags in the Waypoint Manager with a group filter (`Set: All`) and Shift-click visibility toggle.
@@ -19,13 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **4-Tab Uniform Settings Layout**: Reorganized Settings into 4 uniform half-width tabs (**Map**, **HUD**, **Style**, **System**) and renamed **Coords** → **HUD**, **Colors** → **Style**, and **Ring** → **Frame**.
-- **Unified Stonecutter Workspace**: Consolidated all 12 Minecraft (`1.20.1`–`26.3`) and loader (`Fabric` / `NeoForge` / `Forge`) editions into a single shared Stonecutter project.
+- **Unified Stonecutter Workspace**: Consolidated all 13 Minecraft (`1.20.1`–`26.4`) and loader (`Fabric` / `NeoForge` / `Forge`) editions into a single shared Stonecutter project.
 
 ### Performance & Rendering
 - **LZ4 Vertical-Run Cave Archive (`.scvr`)**: Added Singleplayer 3D vertical-run cave caching for near-instant projection across arbitrary Top-Y levels and `FULL` cave mode without reopening `.mca` files, alongside faster PBO texture staging and improved ocean water depth accuracy.
 - **Sharper Surface Zoom & Center-Out Loading**: Improved fullscreen LOD sharpness with square corner backfill, disabled coarse underlays at close zoom, and prioritized surface chunk scanning outward in concentric rings from the player.
 
 ### Fixed
+- **Multiplayer Fullscreen Surface Streaming**: Fixed slow surface loading, outer-ring cutoff, and `16×16` scan holes in Multiplayer/LAN by aligning Surface scan radius with Cave mode, switching to center-out radial seeding with deferred FIFO handling, raising fullscreen scan budgets, and gating chunk completion on successful publication.
+- **`< 1.21.11` Anvil NBT Palette Decoding & Auto Self-Healing**: Fixed `ListTag.getString()` returning raw SNBT (`{Name:"minecraft:air"}` at `Y=319`) on `1.20.1` and `1.21.1`, which caused `.mca`-backfilled surface regions to render solid black, and added automatic `.smdat` self-healing from `.mca` on world load.
+- **Fabric `1.20.1` HUD Mixin**: Restored HUD minimap rendering on Fabric `1.20.1`.
 - **Multiplayer & Unsaved World Cave Scanning**: Fixed fullscreen Cave Mode stalling at a single `16×16` chunk per region when no local `.mca` file exists on disk (all Multiplayer servers and newly created Singleplayer worlds or freshly entered dimensions before first save).
 - **Add Waypoint Narrow-Window Layout**: Clamped the map interaction hint and simplified the Group input placeholder in `AddWaypointScreen` so text no longer clips on narrow windows.
 - **Far-Coordinate Precision & Idle Map Stability**: Eliminated float32 map jitter near world borders (`±29,000,000`) and prevented visible `64×64` map tiles from disappearing while standing idle.
