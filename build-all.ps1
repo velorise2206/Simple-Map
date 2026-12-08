@@ -25,7 +25,7 @@ function Resolve-Jdk25 {
 $jdk25 = Resolve-Jdk25
 if (-not $jdk25) { throw 'Missing JDK 25. Set JAVA25_HOME or install JDK 25.' }
 
-Write-Host "=== Building all 13 Simple Map Stonecutter ports with $jdk25 ===" -ForegroundColor Cyan
+Write-Host "=== Building all 14 Simple Map Stonecutter ports with $jdk25 ===" -ForegroundColor Cyan
 Push-Location $Root
 try {
     $env:JAVA_HOME = $jdk25
@@ -49,7 +49,8 @@ $targets = @(
     @{ Label = 'NeoForge 26.2';    Dir = '26.2-neoforge' },
     @{ Label = 'Fabric 26.3';      Dir = '26.3' },
     @{ Label = 'NeoForge 26.3';    Dir = '26.3-neoforge' },
-    @{ Label = 'Fabric 26.4';      Dir = '26.4' }
+    @{ Label = 'Fabric 26.4';      Dir = '26.4' },
+    @{ Label = 'NeoForge 26.4';    Dir = '26.4-neoforge' }
 )
 
 $buildResults = [System.Collections.Generic.List[PSCustomObject]]::new()
@@ -73,5 +74,5 @@ foreach ($t in $targets) {
     })
 }
 
-Write-Host "`nAll 13 Simple Map builds completed! Output: $OutDir" -ForegroundColor Green
+Write-Host "`nAll 14 Simple Map builds completed! Output: $OutDir" -ForegroundColor Green
 $buildResults | Format-Table -AutoSize

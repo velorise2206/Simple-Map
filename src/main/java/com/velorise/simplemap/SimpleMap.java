@@ -910,11 +910,19 @@ public class SimpleMap {
         //? if >=1.21.11 {
         @SubscribeEvent
         public static void onRegisterGuiLayers(RegisterGuiLayersEvent event) {
+            //? if >=26.4 {
+            //event.registerAbove(
+            //        VanillaGuiLayers.CAMERA_OVERLAYS,
+            //        net.minecraft.resources.Identifier.fromNamespaceAndPath(MODID, "minimap"),
+            //        guiGraphics -> ClientGameEvents.renderHudLayer(
+            //                guiGraphics, guiGraphics.partialTicks()));
+            //?} else {
             event.registerAbove(
                     VanillaGuiLayers.CAMERA_OVERLAYS,
                     net.minecraft.resources.Identifier.fromNamespaceAndPath(MODID, "minimap"),
                     (guiGraphics, deltaTracker) -> ClientGameEvents.renderHudLayer(
                             guiGraphics, deltaTracker.getGameTimeDeltaPartialTick(true)));
+            //?}
         }
         //?}
 
@@ -1381,8 +1389,13 @@ public class SimpleMap {
                         SimpleMap.isMapUnlocked(mc.player));
             }
             if (MinimapRenderer.isAllowedScreenForMinimap(event.getScreen())) {
+                //? if >=26.4 {
+                //MinimapRenderer.getInstance().renderHUD(
+                //        event.getGuiGraphics(), event.getGuiGraphics().partialTicks(), true);
+                //?} else {
                 MinimapRenderer.getInstance().renderHUD(
                         event.getGuiGraphics(), event.getPartialTick(), true);
+                //?}
             }
             if (mc.level != null && mc.player != null) {
                 long frameId = ++mapRenderFrameId;
@@ -1494,7 +1507,11 @@ public class SimpleMap {
             net.minecraft.network.chat.MutableComponent root = Component.empty();
             boolean[] changed = { false };
 
+            //? if >=26.4 {
+            //message.visitUnbounded((style, segment) -> {
+            //?} else {
             message.visit((style, segment) -> {
+            //?}
                 if (segment == null || segment.isEmpty()) {
                     return java.util.Optional.empty();
                 }
@@ -2181,8 +2198,13 @@ public class SimpleMap {
                         SimpleMap.isMapUnlocked(mc.player));
             }
             if (MinimapRenderer.isAllowedScreenForMinimap(event.getScreen())) {
+                //? if >=26.4 {
+                //MinimapRenderer.getInstance().renderHUD(
+                //        event.getGuiGraphics(), event.getGuiGraphics().partialTicks(), true);
+                //?} else {
                 MinimapRenderer.getInstance().renderHUD(
                         event.getGuiGraphics(), event.getPartialTick(), true);
+                //?}
             }
             if (mc.level != null && mc.player != null) {
                 long frameId = ++mapRenderFrameId;
@@ -2285,7 +2307,11 @@ public class SimpleMap {
             net.minecraft.network.chat.MutableComponent root = Component.empty();
             boolean[] changed = { false };
 
+            //? if >=26.4 {
+            //message.visitUnbounded((style, segment) -> {
+            //?} else {
             message.visit((style, segment) -> {
+            //?}
                 if (segment == null || segment.isEmpty()) {
                     return java.util.Optional.empty();
                 }

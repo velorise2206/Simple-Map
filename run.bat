@@ -24,6 +24,7 @@ echo     10) NeoForge 1.21.1 (Minecraft 1.21.1)
 echo     11) Forge 1.20.1    (Minecraft 1.20.1)
 echo     12) Fabric 1.20.1   (Minecraft 1.20.1)
 echo     25) Fabric 26.4     (Minecraft 26.4)
+echo     27) NeoForge 26.4   (Minecraft 26.4)
 echo.
 echo   [DEBUG ^& TELEMETRY CLIENT RUN]
 echo     13) Fabric 26.3     (Debug)
@@ -39,10 +40,11 @@ echo     22) NeoForge 1.21.1 (Debug)
 echo     23) Forge 1.20.1    (Debug)
 echo     24) Fabric 1.20.1   (Debug)
 echo     26) Fabric 26.4     (Debug)
+echo     28) NeoForge 26.4   (Debug)
 echo.
 echo      0) Exit
 echo ---------------------------------------------------------------------
-set /p "CHOICE=Select an option [1-26]: "
+set /p "CHOICE=Select an option [1-28]: "
 
 :HANDLE_CHOICE
 set "TARGET_PROJ="
@@ -61,6 +63,7 @@ if "%CHOICE%"=="10" set "TARGET_PROJ=1.21.1-neoforge"
 if "%CHOICE%"=="11" set "TARGET_PROJ=1.20.1-forge"
 if "%CHOICE%"=="12" set "TARGET_PROJ=1.20.1"
 if "%CHOICE%"=="25" set "TARGET_PROJ=26.4"
+if "%CHOICE%"=="27" set "TARGET_PROJ=26.4-neoforge"
 
 if "%CHOICE%"=="13" ( set "TARGET_PROJ=26.3" & set "DEBUG_MODE=1" )
 if "%CHOICE%"=="14" ( set "TARGET_PROJ=26.3-neoforge" & set "DEBUG_MODE=1" )
@@ -75,6 +78,7 @@ if "%CHOICE%"=="22" ( set "TARGET_PROJ=1.21.1-neoforge" & set "DEBUG_MODE=1" )
 if "%CHOICE%"=="23" ( set "TARGET_PROJ=1.20.1-forge" & set "DEBUG_MODE=1" )
 if "%CHOICE%"=="24" ( set "TARGET_PROJ=1.20.1" & set "DEBUG_MODE=1" )
 if "%CHOICE%"=="26" ( set "TARGET_PROJ=26.4" & set "DEBUG_MODE=1" )
+if "%CHOICE%"=="28" ( set "TARGET_PROJ=26.4-neoforge" & set "DEBUG_MODE=1" )
 
 if "%CHOICE%"=="0" exit /b 0
 

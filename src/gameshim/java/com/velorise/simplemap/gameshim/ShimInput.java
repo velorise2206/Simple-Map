@@ -180,7 +180,9 @@ final class ShimInput implements TestInput {
 	@Override
 	public void moveCursor(double deltaX, double deltaY) {
 		ShimThreading.checkOnTestThread("moveCursor");
-		context.runOnClient(minecraft -> moveTo(minecraft, minecraft.mouseHandler.xpos() + deltaX, minecraft.mouseHandler.ypos() + deltaY));
+		context.runOnClient(minecraft -> moveTo(minecraft,
+			mouse(minecraft).simplemap$getXpos() + deltaX,
+			mouse(minecraft).simplemap$getYpos() + deltaY));
 	}
 
 	@Override
@@ -218,7 +220,11 @@ final class ShimInput implements TestInput {
 	}
 
 	private static void key(Minecraft minecraft, InputConstants.Key key, int action) {
-		//? if >=26.3 {
+		//? if >=26.4 {
+		/*// Keys are scancodes, with the key code they make on this keyboard layout.
+		KeyEvent event = new KeyEvent(key.getValue(), SDLKeyboard.SDL_GetKeyFromScancode(key.getValue(), (short) 0, false), 0, false);
+		((KeyboardHandlerAccessor) minecraft.keyboardHandler).simplemap$keyPress(window(minecraft), action, event);
+		*///?} else if >=26.3 {
 		// Keys are scancodes, with the key code they make on this keyboard layout.
 		KeyEvent event = new KeyEvent(key.getValue(), SDLKeyboard.SDL_GetKeyFromScancode(key.getValue(), (short) 0, false), 0);
 		((KeyboardHandlerAccessor) minecraft.keyboardHandler).simplemap$keyPress(window(minecraft), action, event);
@@ -246,7 +252,9 @@ final class ShimInput implements TestInput {
 
 	private static void moveTo(Minecraft minecraft, double x, double y) {
 		//? if >=26.3 {
-		mouse(minecraft).simplemap$onMove(window(minecraft), x, y, x - minecraft.mouseHandler.xpos(), y - minecraft.mouseHandler.ypos());
+		mouse(minecraft).simplemap$onMove(window(minecraft), x, y,
+			x - mouse(minecraft).simplemap$getXpos(),
+			y - mouse(minecraft).simplemap$getYpos());
 		//?} else {
 		/*mouse(minecraft).simplemap$onMove(window(minecraft), x, y);
 		*///?}
