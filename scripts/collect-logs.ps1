@@ -14,7 +14,9 @@ $Targets = @(
     @{ Name = '26.2-fabric';      RunDir = (Join-Path $Root 'versions\26.2\run') },
     @{ Name = '26.2-neoforge';    RunDir = (Join-Path $Root 'versions\26.2-neoforge\run') },
     @{ Name = '26.3-fabric';      RunDir = (Join-Path $Root 'versions\26.3\run') },
-    @{ Name = '26.3-neoforge';    RunDir = (Join-Path $Root 'versions\26.3-neoforge\run') }
+    @{ Name = '26.3-neoforge';    RunDir = (Join-Path $Root 'versions\26.3-neoforge\run') },
+    @{ Name = '26.4-fabric';      RunDir = (Join-Path $Root 'versions\26.4\run') },
+    @{ Name = '26.4-neoforge';    RunDir = (Join-Path $Root 'versions\26.4-neoforge\run') }
 )
 
 New-Item -ItemType Directory -Force -Path $DestRoot | Out-Null

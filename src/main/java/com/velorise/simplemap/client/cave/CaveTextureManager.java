@@ -3946,7 +3946,7 @@ public final class CaveTextureManager {
                     int nameOff = pos + 2;
                     pos = nameOff + nl;
                     if (pos > limit) return false;
-                    if (t == 8 && eqAscii(b, nameOff, nl, "Status")) {
+                    if (t == 8 && (eqAscii(b, nameOff, nl, "Status") || eqAscii(b, nameOff, nl, "status"))) {
                         if (pos + 2 > limit) return false;
                         int sl = readU16(b, pos);
                         if (pos + 2 + sl > limit) return false;
@@ -4004,7 +4004,7 @@ public final class CaveTextureManager {
                     int nameOff = pos + 2;
                     pos = nameOff + nl;
                     if (pos > limit) return null;
-                    if (t == 8 && eqAscii(b, nameOff, nl, "Status")) {
+                    if (t == 8 && (eqAscii(b, nameOff, nl, "Status") || eqAscii(b, nameOff, nl, "status"))) {
                         if (pos + 2 > limit) return null;
                         int sl = readU16(b, pos);
                         if (pos + 2 + sl > limit) return null;
@@ -4585,7 +4585,15 @@ public final class CaveTextureManager {
                 }
 
                 if (!hasAnyChunk) {
-                    region.markExactSnapshotLoaded();
+                    region.lock();
+                    try {
+                        region.setSlicedMcaStamp(observedMcaMod, observedMcaLen);
+                        region.setAnvilSliced(true);
+                        region.setWrittenAnvilLayerY(layerY);
+                        region.markExactSnapshotLoaded();
+                    } finally {
+                        region.unlock();
+                    }
                     return;
                 }
 
@@ -5508,13 +5516,15 @@ public final class CaveTextureManager {
             final int biomesPerLong;
             final long biomeMask;
             final boolean singleBiome;
+            final boolean perBlockBiomes;
 
             private DecodedSection(String[] paletteBlockNames, int[] paletteUntintedArgb, byte[] paletteTintKinds,
                     byte[] paletteKinds, byte[] paletteEmissions,
                     byte[] blockLight, byte[] skyLight,
                     long[] data, int bitsPerEntry, int valuesPerLong, long mask, boolean singleBlock,
                     String[] biomeNames, int[] biomeGrassTints, int[] biomeFoliageTints, int[] biomeWaterTints,
-                    long[] biomeData, int biomeBits, int biomesPerLong, long biomeMask, boolean singleBiome) {
+                    long[] biomeData, int biomeBits, int biomesPerLong, long biomeMask, boolean singleBiome,
+                    boolean perBlockBiomes) {
                 this.paletteBlockNames = paletteBlockNames;
                 this.paletteUntintedArgb = paletteUntintedArgb;
                 this.paletteTintKinds = paletteTintKinds;
@@ -5536,6 +5546,7 @@ public final class CaveTextureManager {
                 this.biomesPerLong = biomesPerLong;
                 this.biomeMask = biomeMask;
                 this.singleBiome = singleBiome;
+                this.perBlockBiomes = perBlockBiomes;
             }
 
             private static String readPaletteBlockName(ListTag pal, int index, String fallback) {
@@ -5619,6 +5630,7 @@ public final class CaveTextureManager {
                 int bPerLong = 1;
                 long bMask = 0L;
                 boolean singleBio = true;
+                boolean perBlockBio = false;
                 if (raw.biomePalette != null && raw.biomePalette.length > 0) {
                     int bSize = raw.biomePalette.length;
                     bNames = new String[bSize];
@@ -5645,6 +5657,7 @@ public final class CaveTextureManager {
                         bPerLong = 64 / bBits;
                         bMask = (1L << bBits) - 1L;
                         singleBio = false;
+                        perBlockBio = rawBio.length > ((64 + bPerLong - 1) / bPerLong);
                     }
                 }
                 if (bGrass == null) {
@@ -5655,7 +5668,7 @@ public final class CaveTextureManager {
 
                 if (size == 1) {
                     return new DecodedSection(blockNames, untintedArgb, tintKinds, kinds, emissions, blockLight, skyLight,
-                            null, 0, 0, 0L, true, bNames, bGrass, bFoliage, bWater, bData, bBits, bPerLong, bMask, singleBio);
+                            null, 0, 0, 0L, true, bNames, bGrass, bFoliage, bWater, bData, bBits, bPerLong, bMask, singleBio, perBlockBio);
                 }
 
                 long[] data = raw.blockData;
@@ -5664,7 +5677,7 @@ public final class CaveTextureManager {
                 int valuesPerLong = 64 / bits;
                 long mask = (1L << bits) - 1L;
                 return new DecodedSection(blockNames, untintedArgb, tintKinds, kinds, emissions, blockLight, skyLight,
-                        data, bits, valuesPerLong, mask, false, bNames, bGrass, bFoliage, bWater, bData, bBits, bPerLong, bMask, singleBio);
+                        data, bits, valuesPerLong, mask, false, bNames, bGrass, bFoliage, bWater, bData, bBits, bPerLong, bMask, singleBio, perBlockBio);
             }
 
             static DecodedSection decode(CompoundTag secTag, Level level) {
@@ -5758,6 +5771,7 @@ public final class CaveTextureManager {
                 int bPerLong = 1;
                 long bMask = 0L;
                 boolean singleBio = true;
+                boolean perBlockBio = false;
                 //? if >=1.21.11 {
                 CompoundTag bioTag = secTag.getCompound("biomes").orElse(null);
                 if (bioTag != null) {
@@ -5789,6 +5803,7 @@ public final class CaveTextureManager {
                                     bPerLong = 64 / bBits;
                                     bMask = (1L << bBits) - 1L;
                                     singleBio = false;
+                                    perBlockBio = rawBio.length > ((64 + bPerLong - 1) / bPerLong);
                                 }
                             }
                         }
@@ -5839,7 +5854,7 @@ public final class CaveTextureManager {
 
                 if (size == 1) {
                     return new DecodedSection(blockNames, untintedArgb, tintKinds, kinds, emissions, blockLight, skyLight,
-                            null, 0, 0, 0L, true, bNames, bGrass, bFoliage, bWater, bData, bBits, bPerLong, bMask, singleBio);
+                            null, 0, 0, 0L, true, bNames, bGrass, bFoliage, bWater, bData, bBits, bPerLong, bMask, singleBio, perBlockBio);
                 }
 
                 //? if >=1.21.11 {
@@ -5852,7 +5867,7 @@ public final class CaveTextureManager {
                 int valuesPerLong = 64 / bits;
                 long mask = (1L << bits) - 1L;
                 return new DecodedSection(blockNames, untintedArgb, tintKinds, kinds, emissions, blockLight, skyLight,
-                        data, bits, valuesPerLong, mask, false, bNames, bGrass, bFoliage, bWater, bData, bBits, bPerLong, bMask, singleBio);
+                        data, bits, valuesPerLong, mask, false, bNames, bGrass, bFoliage, bWater, bData, bBits, bPerLong, bMask, singleBio, perBlockBio);
             }
 
             private static byte classifyBlockNameKind(String name) {
@@ -5935,10 +5950,12 @@ public final class CaveTextureManager {
 
             int getBiomePaletteIndex(int lx, int ly, int lz) {
                 if (singleBiome || biomeData == null) return 0;
-                int quartIdx = ((ly >> 2) << 4) | ((lz >> 2) << 2) | (lx >> 2);
-                int longIdx = quartIdx / biomesPerLong;
+                int bioIdx = perBlockBiomes
+                        ? ((ly << 8) | (lz << 4) | lx)
+                        : (((ly >> 2) << 4) | ((lz >> 2) << 2) | (lx >> 2));
+                int longIdx = bioIdx / biomesPerLong;
                 if (longIdx < 0 || longIdx >= biomeData.length) return 0;
-                int bitOff = (quartIdx % biomesPerLong) * biomeBits;
+                int bitOff = (bioIdx % biomesPerLong) * biomeBits;
                 int idx = (int) ((biomeData[longIdx] >>> bitOff) & biomeMask);
                 int maxLen = biomeNames != null ? biomeNames.length : biomeGrassTints.length;
                 return (idx >= 0 && idx < maxLen) ? idx : 0;

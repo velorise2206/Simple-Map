@@ -2222,6 +2222,9 @@ public class MapManager {
         if (status == null || status.isEmpty()) {
             status = tag.getString("Status").orElse("");
             if (status.isEmpty()) {
+                status = tag.getString("status").orElse("");
+            }
+            if (status.isEmpty()) {
                 net.minecraft.nbt.CompoundTag levelTag = tag.getCompound("Level").orElse(null);
                 if (levelTag != null) {
                     status = levelTag.getString("Status").orElse("");
@@ -3010,11 +3013,12 @@ public class MapManager {
         final int biomesPerLong;
         final long biomeMask;
         final boolean singleBiome;
+        final boolean perBlockBiomes;
 
         private AnvilRoofSection(String[] blockNames, long[] data, int bits,
                 int valuesPerLong, long mask, boolean singleBlock, byte[] blockLight,
                 String[] biomeNames, long[] biomeData, int biomeBits,
-                int biomesPerLong, long biomeMask, boolean singleBiome) {
+                int biomesPerLong, long biomeMask, boolean singleBiome, boolean perBlockBiomes) {
             this.blockNames = blockNames;
             this.data = data;
             this.bits = bits;
@@ -3028,6 +3032,7 @@ public class MapManager {
             this.biomesPerLong = biomesPerLong;
             this.biomeMask = biomeMask;
             this.singleBiome = singleBiome;
+            this.perBlockBiomes = perBlockBiomes;
         }
 
         static AnvilRoofSection decode(net.minecraft.nbt.CompoundTag secTag) {
@@ -3050,6 +3055,7 @@ public class MapManager {
             int bPerLong = 1;
             long bMask = 0L;
             boolean singleBio = true;
+            boolean perBlockBio = false;
             net.minecraft.nbt.CompoundTag bio = secTag.getCompound("biomes").orElse(null);
             if (bio != null) {
                 net.minecraft.nbt.ListTag bPal = bio.getList("palette").orElse(null);
@@ -3066,6 +3072,7 @@ public class MapManager {
                                 bPerLong = 64 / bBits;
                                 bMask = (1L << bBits) - 1L;
                                 singleBio = false;
+                                perBlockBio = rawBio.length > ((64 + bPerLong - 1) / bPerLong);
                             }
                         }
                     }
@@ -3073,7 +3080,7 @@ public class MapManager {
             }
             if (size == 1) {
                 return new AnvilRoofSection(names, null, 0, 1, 0L, true, bl,
-                        bNames, bData, bBits, bPerLong, bMask, singleBio);
+                        bNames, bData, bBits, bPerLong, bMask, singleBio, perBlockBio);
             }
             long[] data = bs.getLongArray("data").orElse(new long[0]);
             //?} else {
@@ -3098,6 +3105,7 @@ public class MapManager {
             int bPerLong = 1;
             long bMask = 0L;
             boolean singleBio = true;
+            boolean perBlockBio = false;
             if (secTag.contains("biomes", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
                 net.minecraft.nbt.CompoundTag bio = secTag.getCompound("biomes");
                 if (bio.contains("palette", net.minecraft.nbt.Tag.TAG_LIST)) {
@@ -3114,6 +3122,7 @@ public class MapManager {
                                 bPerLong = 64 / bBits;
                                 bMask = (1L << bBits) - 1L;
                                 singleBio = false;
+                                perBlockBio = rawBio.length > ((64 + bPerLong - 1) / bPerLong);
                             }
                         }
                     }
@@ -3121,7 +3130,7 @@ public class MapManager {
             }
             if (size == 1) {
                 return new AnvilRoofSection(names, null, 0, 1, 0L, true, bl,
-                        bNames, bData, bBits, bPerLong, bMask, singleBio);
+                        bNames, bData, bBits, bPerLong, bMask, singleBio, perBlockBio);
             }
             long[] data = bs.getLongArray("data");*/
             //?}
@@ -3130,7 +3139,7 @@ public class MapManager {
             int valuesPerLong = 64 / bits;
             long mask = (1L << bits) - 1L;
             return new AnvilRoofSection(names, data, bits, valuesPerLong, mask, false, bl,
-                    bNames, bData, bBits, bPerLong, bMask, singleBio);
+                    bNames, bData, bBits, bPerLong, bMask, singleBio, perBlockBio);
         }
 
         String getBlockName(int lx, int ly, int lz) {
@@ -3146,10 +3155,12 @@ public class MapManager {
         String getBiomeName(int lx, int ly, int lz) {
             if (biomeNames == null || biomeNames.length == 0) return null;
             if (singleBiome || biomeData == null) return biomeNames[0];
-            int quartIdx = ((ly >> 2) << 4) | ((lz >> 2) << 2) | (lx >> 2);
-            int longIdx = quartIdx / biomesPerLong;
+            int bioIdx = perBlockBiomes
+                    ? ((ly << 8) | (lz << 4) | lx)
+                    : (((ly >> 2) << 4) | ((lz >> 2) << 2) | (lx >> 2));
+            int longIdx = bioIdx / biomesPerLong;
             if (longIdx < 0 || longIdx >= biomeData.length) return biomeNames[0];
-            int bitOff = (quartIdx % biomesPerLong) * biomeBits;
+            int bitOff = (bioIdx % biomesPerLong) * biomeBits;
             int idx = (int) ((biomeData[longIdx] >>> bitOff) & biomeMask);
             return (idx >= 0 && idx < biomeNames.length) ? biomeNames[idx] : biomeNames[0];
         }
