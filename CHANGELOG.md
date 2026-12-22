@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.3.1] - 2026-12-22
 
-> **Note:** This hotfix targets Minecraft `26.4` / `26.4.1` (Fabric). Earlier Minecraft versions (`1.20.1`–`26.3`) remain on `2.3.0`.
+> **Note:** This hotfix targets Minecraft `26.4` / `26.4.1` (Fabric & NeoForge). Earlier Minecraft versions (`1.20.1`–`26.3`) remain on `2.3.0`.
 
 ### Fixed
 - **Minecraft `26.4.x` Anvil `.mca` Chunk Status Parsing**: Updated both `FastAnvilNbtReader` (Cave Mode) and `MapManager` (Surface `.mca` backfill) to read Minecraft `26.4`'s renamed lowercase root `"status"` NBT key alongside legacy `"Status"`. Fixes Cave Mode getting stuck on infinite loading spinners, prevents `26.4` saves from overwriting existing `512×512` cave regions to black around the player on upgraded worlds, and eliminates the continuous `.mca` re-slice memory allocation spike.
