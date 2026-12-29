@@ -94,6 +94,57 @@ final class WaypointUiSuiteTest {
 			MapConfig.customTeleportCommand = "";
 		});
 
+		// Verify chat coordinate dimension inference & clickable link enhancement
+		h.ctx().runOnClient(mc -> {
+			String owSample = "<Velorise> Location at [119, 99, -1065] in Overworld";
+			TestHarness.check("minecraft:overworld".equals(
+					com.velorise.simplemap.SimpleMapCommon.inferDimensionFromChatMessage(owSample)),
+					"Expected Overworld dimension from share message");
+			TestHarness.check("minecraft:the_nether".equals(
+					com.velorise.simplemap.SimpleMapCommon.inferDimensionFromChatMessage("Waypoint at [10, 64, -20] in The Nether")),
+					"Expected Nether dimension from share message");
+			TestHarness.check("minecraft:the_end".equals(
+					com.velorise.simplemap.SimpleMapCommon.inferDimensionFromChatMessage("Vị trí tại [10, 64, -20] ở Kết Thúc")),
+					"Expected End dimension from Vietnamese share message");
+			TestHarness.check("".equals(
+					com.velorise.simplemap.SimpleMapCommon.inferDimensionFromChatMessage("Location at [10, 64, -20] in ending")),
+					"Expected empty dimension for partial word 'ending'");
+
+			//? if fabric {
+			net.minecraft.network.chat.Component rawMsg = net.minecraft.network.chat.Component.literal(owSample);
+			net.minecraft.network.chat.Component enhanced = com.velorise.simplemap.SimpleMap.ClientGameEvents.enhanceIncomingChatMessage(rawMsg);
+			TestHarness.check(enhanced != null, "Expected enhanced chat message");
+			String[] foundCmd = { "" };
+			//? if >=26.4 {
+			/*enhanced.visitUnbounded((style, segment) -> {
+			*///?} else {
+			enhanced.visit((style, segment) -> {
+			//?}
+				net.minecraft.network.chat.ClickEvent click = style.getClickEvent();
+				if (click != null) {
+					//? if >=1.21.11 {
+					if (click instanceof net.minecraft.network.chat.ClickEvent.RunCommand rc) {
+						foundCmd[0] = rc.command();
+					}
+					//?} else {
+					/*if (click.getAction() == net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND) {
+						foundCmd[0] = click.getValue();
+					}
+					*///?}
+				}
+				return java.util.Optional.empty();
+			}, net.minecraft.network.chat.Style.EMPTY);
+			TestHarness.check("/simplemap_view 119 99 -1065 minecraft:overworld".equals(foundCmd[0]),
+					"Expected RUN_COMMAND '/simplemap_view 119 99 -1065 minecraft:overworld', got '" + foundCmd[0] + "'");
+			// Smoke-test ChatComponent mixin execution path
+			//? if >=26.2 {
+			mc.gui.hud.getChat().addClientSystemMessage(rawMsg);
+			//?} else {
+			/*mc.gui.getChat().addMessage(rawMsg);
+			*///?}
+			//?}
+		});
+
 		// 2. Waypoint Manager screen (framed map panel + large coords row)
 		h.ctx().setScreen(() -> new WaypointListScreen(null));
 		h.ctx().waitTicks(25);

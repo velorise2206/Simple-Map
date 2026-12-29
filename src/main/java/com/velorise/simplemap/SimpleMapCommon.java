@@ -70,35 +70,58 @@ public final class SimpleMapCommon {
         }
     }
 
+    private static final String[] DIMENSION_SHARE_PREPOSITIONS = {
+            " in ", " ở ", " dans ", " en ", " bei ", " на "
+    };
+
+    private static boolean matchesDimensionLabel(String lower, String label) {
+        if (label == null || label.isEmpty()) return false;
+        if (lower.contains("(" + label + ")")) return true;
+        for (String prep : DIMENSION_SHARE_PREPOSITIONS) {
+            String needle = prep + label;
+            int from = 0;
+            while (true) {
+                int idx = lower.indexOf(needle, from);
+                if (idx < 0) break;
+                int end = idx + needle.length();
+                if (end >= lower.length() || !Character.isLetterOrDigit(lower.charAt(end))) {
+                    return true;
+                }
+                from = idx + 1;
+            }
+        }
+        return false;
+    }
+
     public static String inferDimensionFromChatMessage(String fullText) {
         if (fullText == null || fullText.isEmpty()) return "";
         String lower = fullText.toLowerCase(java.util.Locale.ROOT);
         if (lower.contains("minecraft:the_nether")
-                || lower.contains("(the nether)")
-                || lower.contains("(nether)")
-                || lower.contains("(địa ngục)")
-                || lower.contains("(下界)")
-                || lower.contains("(地獄)")
-                || lower.contains("(ネザー)")
-                || lower.contains("(네더)")) {
+                || matchesDimensionLabel(lower, "the nether")
+                || matchesDimensionLabel(lower, "nether")
+                || matchesDimensionLabel(lower, "địa ngục")
+                || matchesDimensionLabel(lower, "下界")
+                || matchesDimensionLabel(lower, "地獄")
+                || matchesDimensionLabel(lower, "ネザー")
+                || matchesDimensionLabel(lower, "네더")) {
             return "minecraft:the_nether";
         }
         if (lower.contains("minecraft:the_end")
-                || lower.contains("(the end)")
-                || lower.contains("(end)")
-                || lower.contains("(kết thúc)")
-                || lower.contains("(末地)")
-                || lower.contains("(終界)")
-                || lower.contains("(ジ・エンド)")
-                || lower.contains("(엔드)")) {
+                || matchesDimensionLabel(lower, "the end")
+                || matchesDimensionLabel(lower, "end")
+                || matchesDimensionLabel(lower, "kết thúc")
+                || matchesDimensionLabel(lower, "末地")
+                || matchesDimensionLabel(lower, "終界")
+                || matchesDimensionLabel(lower, "ジ・エンド")
+                || matchesDimensionLabel(lower, "엔드")) {
             return "minecraft:the_end";
         }
         if (lower.contains("minecraft:overworld")
-                || lower.contains("(overworld)")
-                || lower.contains("(thế giới thực)")
-                || lower.contains("(主世界)")
-                || lower.contains("(オーバーワールド)")
-                || lower.contains("(오버월드)")) {
+                || matchesDimensionLabel(lower, "overworld")
+                || matchesDimensionLabel(lower, "thế giới thực")
+                || matchesDimensionLabel(lower, "主世界")
+                || matchesDimensionLabel(lower, "オーバーワールド")
+                || matchesDimensionLabel(lower, "오버월드")) {
             return "minecraft:overworld";
         }
         String overworldLocal = MapManager.displayDimensionName("minecraft:overworld")
@@ -107,13 +130,13 @@ public final class SimpleMapCommon {
                 .toLowerCase(java.util.Locale.ROOT);
         String endLocal = MapManager.displayDimensionName("minecraft:the_end")
                 .toLowerCase(java.util.Locale.ROOT);
-        if (!netherLocal.isEmpty() && lower.contains("(" + netherLocal + ")")) {
+        if (matchesDimensionLabel(lower, netherLocal)) {
             return "minecraft:the_nether";
         }
-        if (!endLocal.isEmpty() && lower.contains("(" + endLocal + ")")) {
+        if (matchesDimensionLabel(lower, endLocal)) {
             return "minecraft:the_end";
         }
-        if (!overworldLocal.isEmpty() && lower.contains("(" + overworldLocal + ")")) {
+        if (matchesDimensionLabel(lower, overworldLocal)) {
             return "minecraft:overworld";
         }
         return "";
