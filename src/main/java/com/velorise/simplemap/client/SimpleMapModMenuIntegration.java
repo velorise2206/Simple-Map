@@ -1,5 +1,4 @@
-//? if fabric && <26.1 {
-/*
+//? if fabric {
 package com.velorise.simplemap.client;
 
 import com.terraformersmc.modmenu.api.ConfigScreenFactory;
@@ -13,4 +12,4 @@ public final class SimpleMapModMenuIntegration implements ModMenuApi {
         return MapConfigScreen::new;
     }
 }
-*///?}
+//?}

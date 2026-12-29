@@ -21,6 +21,9 @@
     ],
     "client": [
       "com.velorise.simplemap.client.SimpleMapClientMod"
+    ],
+    "modmenu": [
+      "com.velorise.simplemap.client.SimpleMapModMenuIntegration"
     ]
   },
   "mixins": [
@@ -32,5 +35,8 @@
     "minecraft": "${minecraft_dep}",
     "java": ">=${java_version}",
     "fabric-api": "*"
+  },
+  "suggests": {
+    "modmenu": "*"
   }
 }

@@ -4987,7 +4987,16 @@ public class MapManager {
         }
 
         private static boolean queryForceBrightLightmap(Level level) {
+            //? if >=26.1 {
             try {
+                var dimensionType = level.dimensionType();
+                return dimensionType.skybox() == net.minecraft.world.level.dimension.DimensionType.Skybox.END
+                        || dimensionType.ambientLight() >= 0.95f;
+            } catch (RuntimeException ignored) {
+                return level.dimension() == Level.END;
+            }
+            //?} else {
+            /*try {
                 Object effects = level.getClass().getMethod("effects").invoke(level);
                 if (effects == null) return false;
                 Object result = effects.getClass().getMethod("forceBrightLightmap").invoke(effects);
@@ -4995,6 +5004,7 @@ public class MapManager {
             } catch (ReflectiveOperationException | RuntimeException ignored) {
                 return level.dimension() == Level.END;
             }
+            *///?}
         }
 
         private static int parseInt(String value, int fallback) {

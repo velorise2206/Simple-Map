@@ -790,7 +790,10 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
-//? if >=1.21.11 {
+//? if >=26.4 {
+//import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
+//import net.neoforged.neoforge.client.gui.VanillaHudLayers;
+//?} elif >=1.21.11 {
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 //?} else {
@@ -907,22 +910,23 @@ public class SimpleMap {
             event.enqueueWork(MapConfig::init);
         }
 
-        //? if >=1.21.11 {
+        //? if >=26.4 {
+        //@SubscribeEvent
+        //public static void onRegisterHudLayers(RegisterHudLayersEvent event) {
+        //    event.registerAbove(
+        //            VanillaHudLayers.CAMERA_OVERLAYS,
+        //            net.minecraft.resources.Identifier.fromNamespaceAndPath(MODID, "minimap"),
+        //            guiGraphics -> ClientGameEvents.renderHudLayer(
+        //                    guiGraphics, guiGraphics.partialTicks()));
+        //}
+        //?} elif >=1.21.11 {
         @SubscribeEvent
         public static void onRegisterGuiLayers(RegisterGuiLayersEvent event) {
-            //? if >=26.4 {
-            //event.registerAbove(
-            //        VanillaGuiLayers.CAMERA_OVERLAYS,
-            //        net.minecraft.resources.Identifier.fromNamespaceAndPath(MODID, "minimap"),
-            //        guiGraphics -> ClientGameEvents.renderHudLayer(
-            //                guiGraphics, guiGraphics.partialTicks()));
-            //?} else {
             event.registerAbove(
                     VanillaGuiLayers.CAMERA_OVERLAYS,
                     net.minecraft.resources.Identifier.fromNamespaceAndPath(MODID, "minimap"),
                     (guiGraphics, deltaTracker) -> ClientGameEvents.renderHudLayer(
                             guiGraphics, deltaTracker.getGameTimeDeltaPartialTick(true)));
-            //?}
         }
         //?}
 

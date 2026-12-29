@@ -139,7 +139,9 @@ final class WaypointUiSuiteTest {
 			// Smoke-test ChatComponent mixin execution path
 			//? if >=26.2 {
 			mc.gui.hud.getChat().addClientSystemMessage(rawMsg);
-			//?} else {
+			//?} elif >=26.1 {
+			/*mc.gui.getChat().addClientSystemMessage(rawMsg);
+			*///?} else {
 			/*mc.gui.getChat().addMessage(rawMsg);
 			*///?}
 			//?}

@@ -70,26 +70,6 @@ tasks.named<ProcessResources>("processResources") {
 			else line
 		}
 	}
-	doLast {
-		val fabricModJson = destinationDir.resolve("fabric.mod.json")
-		if (fabricModJson.isFile) {
-			var text = fabricModJson.readText(Charsets.UTF_8)
-			if (!text.contains("\"modmenu\"")) {
-				text = text.replace(
-					"\"com.velorise.simplemap.client.SimpleMapClientMod\"\n    ]",
-					"\"com.velorise.simplemap.client.SimpleMapClientMod\"\n    ],\n    \"modmenu\": [\n      \"com.velorise.simplemap.client.SimpleMapModMenuIntegration\"\n    ]"
-				).replace(
-					"\"com.velorise.simplemap.client.SimpleMapClientMod\"\r\n    ]",
-					"\"com.velorise.simplemap.client.SimpleMapClientMod\"\r\n    ],\r\n    \"modmenu\": [\r\n      \"com.velorise.simplemap.client.SimpleMapModMenuIntegration\"\r\n    ]"
-				)
-				text = text.replaceFirst(
-					Regex("\"fabric-api\":\\s*\"\\*\"\\s*\\}\\s*\\}\\s*$"),
-					"\"fabric-api\": \"*\"\n  },\n  \"suggests\": {\n    \"modmenu\": \"*\"\n  }\n}"
-				)
-				fabricModJson.writeText(text, Charsets.UTF_8)
-			}
-		}
-	}
 }
 
 sourceSets.configureEach {

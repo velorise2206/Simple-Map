@@ -68,7 +68,7 @@ public final class ModRecipes {
 package com.velorise.simplemap.recipe;
 
 import com.velorise.simplemap.SimpleMap;
-import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 //? if >=26.1 {
 import net.minecraft.world.item.crafting.RecipeSerializer;
 //?} else {
@@ -79,7 +79,7 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 public class ModRecipes {
-    public static final DeferredRegister<RecipeSerializer<?>> SERIALIZERS = DeferredRegister.create(BuiltInRegistries.RECIPE_SERIALIZER, SimpleMap.MODID);
+    public static final DeferredRegister<RecipeSerializer<?>> SERIALIZERS = DeferredRegister.create(Registries.RECIPE_SERIALIZER, SimpleMap.MODID);
 
     //? if >=26.1 {
     public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<CopyMapBookRecipe>> COPY_RECIPE = SERIALIZERS.register("copy_book_map",

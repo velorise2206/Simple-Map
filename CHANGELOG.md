@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.3.2] - 2026-12-29
+
+> **Note:** This maintenance release targets Minecraft `26.1`–`26.4.1` (Fabric & NeoForge). Earlier Minecraft versions (`1.20.1`–`1.21.11`) remain on `2.3.0`.
+
+### Added
+- **Mod Menu Config Integration (`26.1`–`26.4` Fabric)**: Re-enabled optional Mod Menu integration (`SimpleMapModMenuIntegration`) and `fabric.mod.json` entrypoint/suggestion across all unobfuscated Fabric editions (`26.1`–`26.4.1`), restoring the in-game Mods-list Settings button when Mod Menu is installed.
+
+### Fixed
+- **NeoForge `26.4` / `26.4.1` Startup Crash (`RegisterHudLayersEvent`)**: Updated the NeoForge `26.4` edition to target `26.4.1.7-beta` (range `[26.4.0.34-beta,26.5)`), migrating HUD layer registration from the removed `RegisterGuiLayersEvent` / `VanillaGuiLayers` to `RegisterHudLayersEvent` / `VanillaHudLayers` and updating `ModRecipes` to `DeferredRegister.create(Registries.RECIPE_SERIALIZER, ...)`.
+- **Fabric `26.1`–`26.4` Clickable Chat Coordinates**: Fixed `SimpleMapChatComponentMixin` failing to inject on Minecraft `26.1`–`26.4` (where `ChatComponent.addMessageToQueue` changed signature), restoring client-side clickable chat coordinates in Multiplayer/LAN, and expanded localized dimension inference (`in` / `ở` / `dans` / `en` / `bei` / `на` with word-boundary matching).
+- **Packet Mixin Hardening & Unload Deduplication**: Removed silent `require = 0` from `handleBlockEntityData` and moved `handleForgetLevelChunk` (`26.3`–`26.4`) after `PacketUtils.ensureRunningOnSameThread(...)` so chunk unload events no longer fire twice (Netty IO + client thread).
+- **Modded Fullbright Dimension Detection (`26.1`+)**: Replaced the removed `ClientLevel.effects().forceBrightLightmap()` reflection on `26.1`+ with direct `DimensionType.skybox() == Skybox.END || ambientLight() >= 0.95f` checks.
+
+---
+
 ## [2.3.1] - 2026-12-22
 
 > **Note:** This hotfix targets Minecraft `26.4` / `26.4.1` (Fabric & NeoForge). Earlier Minecraft versions (`1.20.1`–`26.3`) remain on `2.3.0`.

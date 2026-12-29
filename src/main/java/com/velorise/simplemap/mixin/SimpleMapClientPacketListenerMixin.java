@@ -38,7 +38,7 @@ public abstract class SimpleMapClientPacketListenerMixin {
         MapMutationBus.getInstance().onBlockUpdate(packet.getPos());
     }
 
-    @Inject(method = "handleBlockEntityData", at = @At("TAIL"), require = 0)
+    @Inject(method = "handleBlockEntityData", at = @At("TAIL"))
     private void simplemap$onBlockEntityData(ClientboundBlockEntityDataPacket packet,
             CallbackInfo callback) {
         MapMutationBus.getInstance().onBlockEntityUpdate(packet.getPos());
@@ -74,7 +74,9 @@ public abstract class SimpleMapClientPacketListenerMixin {
         MapMutationBus.getInstance().onLightUpdate(packet.x(), packet.z());
     }
 
-    @Inject(method = "handleForgetLevelChunk", at = @At("HEAD"))
+    @Inject(method = "handleForgetLevelChunk",
+            at = @At(value = "INVOKE", target = ENSURE_CLIENT_THREAD,
+                    shift = At.Shift.AFTER))
     private void simplemap$onChunkUnload(ClientboundForgetLevelChunkPacket packet,
             CallbackInfo callback) {
         MapMutationBus.getInstance().onChunkUnload(

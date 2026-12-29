@@ -6,6 +6,10 @@ version = "${property("mod_version")}+fabric-${sc.current.version}"
 group = property("mod_group") as String
 base.archivesName = "simplemap"
 
+repositories {
+	maven("https://maven.terraformersmc.com/releases/") { name = "TerraformersMC" }
+}
+
 val debugClientEnabled =
 	"true".equals(System.getProperty("simplemap.debug"), ignoreCase = true) ||
 		"true".equals(System.getenv("SIMPLEMAP_DEBUG"), ignoreCase = true) ||
@@ -47,6 +51,9 @@ dependencies {
 	minecraft("com.mojang:minecraft:${property("minecraft_version")}")
 	implementation("net.fabricmc:fabric-loader:${property("loader_version")}")
 	implementation("net.fabricmc.fabric-api:fabric-api:${property("fabric_api_version")}")
+	compileOnly("com.terraformersmc:modmenu:${property("modmenu_version")}") {
+		isTransitive = false
+	}
 }
 
 apply(from = rootProject.file("gradle/common.gradle.kts"))
