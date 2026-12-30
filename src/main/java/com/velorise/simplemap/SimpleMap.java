@@ -575,15 +575,9 @@ public class SimpleMap implements ModInitializer {
             wasPlayerDead = false;
         }
 
-        private static final java.util.regex.Pattern CHAT_COORDINATE_PATTERN =
-                java.util.regex.Pattern.compile(
-                        "(\\[\\s*(?:[xX]\\s*[:=]\\s*)?(-?\\d{1,8})\\s*(?:,\\s*|\\s+)(?:(?:[yY]\\s*[:=]\\s*)?(-?\\d{1,4}|\\?|~)\\s*(?:,\\s*|\\s+))?(?:[zZ]\\s*[:=]\\s*)?(-?\\d{1,8})\\s*\\])"
-                        + "|(?i:\\b[xX]\\s*[:=]\\s*(-?\\d{1,8})\\s*(?:,\\s*|\\s+)(?:[yY]\\s*[:=]\\s*(-?\\d{1,4}|\\?|~)\\s*(?:,\\s*|\\s+))?[zZ]\\s*[:=]\\s*(-?\\d{1,8})\\b)"
-                        + "|(?<![\\d.,-])((-?\\d{1,8})\\s*,\\s*(-?\\d{1,4}|\\?)\\s*,\\s*(-?\\d{1,8}))(?![\\d.,-])");
-
         public static Component enhanceIncomingChatMessage(Component original) {
             if (original == null) return null;
-            Component enhanced = enhanceChatCoordinates(original);
+            Component enhanced = SimpleMapCommon.enhanceChatCoordinates(original);
             return enhanced != null ? enhanced : original;
         }
 
@@ -634,101 +628,7 @@ public class SimpleMap implements ModInitializer {
         }
 
         private static Component enhanceChatCoordinates(Component message) {
-            String fullPlain = message.getString();
-            if (fullPlain == null || fullPlain.isEmpty()) return null;
-            if (!CHAT_COORDINATE_PATTERN.matcher(fullPlain).find()) return null;
-
-            String inferredDim = inferDimensionFromChatMessage(fullPlain);
-            net.minecraft.network.chat.MutableComponent root = Component.empty();
-            boolean[] changed = { false };
-
-            //? if >=26.4 {
-            /*message.visitUnbounded((style, segment) -> {
-            *///?} else {
-            message.visit((style, segment) -> {
-            //?}
-                if (segment == null || segment.isEmpty()) {
-                    return java.util.Optional.empty();
-                }
-                if (style.getClickEvent() != null) {
-                    root.append(Component.literal(segment).withStyle(style));
-                    return java.util.Optional.empty();
-                }
-                java.util.regex.Matcher matcher = CHAT_COORDINATE_PATTERN.matcher(segment);
-                int lastEnd = 0;
-                boolean foundInSegment = false;
-                while (matcher.find()) {
-                    String xStr;
-                    String yStr;
-                    String zStr;
-                    if (matcher.group(1) != null) {
-                        xStr = matcher.group(2);
-                        yStr = matcher.group(3);
-                        zStr = matcher.group(4);
-                    } else if (matcher.group(5) != null) {
-                        xStr = matcher.group(5);
-                        yStr = matcher.group(6);
-                        zStr = matcher.group(7);
-                    } else {
-                        xStr = matcher.group(9);
-                        yStr = matcher.group(10);
-                        zStr = matcher.group(11);
-                    }
-                    int xVal;
-                    int zVal;
-                    int yVal = 64;
-                    try {
-                        xVal = Integer.parseInt(xStr);
-                        zVal = Integer.parseInt(zStr);
-                        if (Math.abs(xVal) > 30_000_000 || Math.abs(zVal) > 30_000_000) {
-                            continue;
-                        }
-                        if (yStr != null && !yStr.equals("?") && !yStr.equals("~")) {
-                            yVal = Integer.parseInt(yStr);
-                            if (yVal < -2048 || yVal > 2048) continue;
-                        }
-                    } catch (NumberFormatException ex) {
-                        continue;
-                    }
-                    foundInSegment = true;
-                    changed[0] = true;
-                    if (matcher.start() > lastEnd) {
-                        root.append(Component.literal(
-                                segment.substring(lastEnd, matcher.start())).withStyle(style));
-                    }
-                    String matchedText = matcher.group(0);
-                    String cmd = "/simplemap_view " + xVal + " " + yVal + " " + zVal
-                            + (inferredDim.isEmpty() ? "" : (" " + inferredDim));
-                    Component hoverTooltip = Component.translatable(
-                            "gui.simplemap.chat.click_to_open_map", xVal, zVal)
-                            .withStyle(net.minecraft.ChatFormatting.AQUA);
-                    //? if >=1.21.11 {
-                    net.minecraft.network.chat.Style linkStyle = style
-                            .withColor(net.minecraft.ChatFormatting.AQUA)
-                            .withUnderlined(true)
-                            .withClickEvent(new net.minecraft.network.chat.ClickEvent.RunCommand(cmd))
-                            .withHoverEvent(new net.minecraft.network.chat.HoverEvent.ShowText(hoverTooltip));
-                    //?} else {
-                    /*net.minecraft.network.chat.Style linkStyle = style
-                            .withColor(net.minecraft.ChatFormatting.AQUA)
-                            .withUnderlined(true)
-                            .withClickEvent(new net.minecraft.network.chat.ClickEvent(
-                                    net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND, cmd))
-                            .withHoverEvent(new net.minecraft.network.chat.HoverEvent(
-                                    net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT, hoverTooltip));
-                    *///?}
-                    root.append(Component.literal(matchedText).withStyle(linkStyle));
-                    lastEnd = matcher.end();
-                }
-                if (!foundInSegment) {
-                    root.append(Component.literal(segment).withStyle(style));
-                } else if (lastEnd < segment.length()) {
-                    root.append(Component.literal(segment.substring(lastEnd)).withStyle(style));
-                }
-                return java.util.Optional.empty();
-            }, net.minecraft.network.chat.Style.EMPTY);
-
-            return changed[0] ? root : null;
+            return SimpleMapCommon.enhanceChatCoordinates(message);
         }
     }
 
@@ -1436,17 +1336,11 @@ public class SimpleMap {
             wasPlayerDead = false;
         }
 
-        private static final java.util.regex.Pattern CHAT_COORDINATE_PATTERN =
-                java.util.regex.Pattern.compile(
-                        "(\\[\\s*(?:[xX]\\s*[:=]\\s*)?(-?\\d{1,8})\\s*(?:,\\s*|\\s+)(?:(?:[yY]\\s*[:=]\\s*)?(-?\\d{1,4}|\\?|~)\\s*(?:,\\s*|\\s+))?(?:[zZ]\\s*[:=]\\s*)?(-?\\d{1,8})\\s*\\])"
-                        + "|(?i:\\b[xX]\\s*[:=]\\s*(-?\\d{1,8})\\s*(?:,\\s*|\\s+)(?:[yY]\\s*[:=]\\s*(-?\\d{1,4}|\\?|~)\\s*(?:,\\s*|\\s+))?[zZ]\\s*[:=]\\s*(-?\\d{1,8})\\b)"
-                        + "|(?<![\\d.,-])((-?\\d{1,8})\\s*,\\s*(-?\\d{1,4}|\\?)\\s*,\\s*(-?\\d{1,8}))(?![\\d.,-])");
-
         @SubscribeEvent
         public static void onClientChatReceived(ClientChatReceivedEvent event) {
             Component original = event.getMessage();
             if (original == null) return;
-            Component enhanced = enhanceChatCoordinates(original);
+            Component enhanced = SimpleMapCommon.enhanceChatCoordinates(original);
             if (enhanced != null) {
                 event.setMessage(enhanced);
             }
@@ -1503,101 +1397,7 @@ public class SimpleMap {
         }
 
         private static Component enhanceChatCoordinates(Component message) {
-            String fullPlain = message.getString();
-            if (fullPlain == null || fullPlain.isEmpty()) return null;
-            if (!CHAT_COORDINATE_PATTERN.matcher(fullPlain).find()) return null;
-
-            String inferredDim = inferDimensionFromChatMessage(fullPlain);
-            net.minecraft.network.chat.MutableComponent root = Component.empty();
-            boolean[] changed = { false };
-
-            //? if >=26.4 {
-            //message.visitUnbounded((style, segment) -> {
-            //?} else {
-            message.visit((style, segment) -> {
-            //?}
-                if (segment == null || segment.isEmpty()) {
-                    return java.util.Optional.empty();
-                }
-                if (style.getClickEvent() != null) {
-                    root.append(Component.literal(segment).withStyle(style));
-                    return java.util.Optional.empty();
-                }
-                java.util.regex.Matcher matcher = CHAT_COORDINATE_PATTERN.matcher(segment);
-                int lastEnd = 0;
-                boolean foundInSegment = false;
-                while (matcher.find()) {
-                    String xStr;
-                    String yStr;
-                    String zStr;
-                    if (matcher.group(1) != null) {
-                        xStr = matcher.group(2);
-                        yStr = matcher.group(3);
-                        zStr = matcher.group(4);
-                    } else if (matcher.group(5) != null) {
-                        xStr = matcher.group(5);
-                        yStr = matcher.group(6);
-                        zStr = matcher.group(7);
-                    } else {
-                        xStr = matcher.group(9);
-                        yStr = matcher.group(10);
-                        zStr = matcher.group(11);
-                    }
-                    int xVal;
-                    int zVal;
-                    int yVal = 64;
-                    try {
-                        xVal = Integer.parseInt(xStr);
-                        zVal = Integer.parseInt(zStr);
-                        if (Math.abs(xVal) > 30_000_000 || Math.abs(zVal) > 30_000_000) {
-                            continue;
-                        }
-                        if (yStr != null && !yStr.equals("?") && !yStr.equals("~")) {
-                            yVal = Integer.parseInt(yStr);
-                            if (yVal < -2048 || yVal > 2048) continue;
-                        }
-                    } catch (NumberFormatException ex) {
-                        continue;
-                    }
-                    foundInSegment = true;
-                    changed[0] = true;
-                    if (matcher.start() > lastEnd) {
-                        root.append(Component.literal(
-                                segment.substring(lastEnd, matcher.start())).withStyle(style));
-                    }
-                    String matchedText = matcher.group(0);
-                    String cmd = "/simplemap_view " + xVal + " " + yVal + " " + zVal
-                            + (inferredDim.isEmpty() ? "" : (" " + inferredDim));
-                    Component hoverTooltip = Component.translatable(
-                            "gui.simplemap.chat.click_to_open_map", xVal, zVal)
-                            .withStyle(net.minecraft.ChatFormatting.AQUA);
-                    //? if >=1.21.11 {
-                    net.minecraft.network.chat.Style linkStyle = style
-                            .withColor(net.minecraft.ChatFormatting.AQUA)
-                            .withUnderlined(true)
-                            .withClickEvent(new net.minecraft.network.chat.ClickEvent.RunCommand(cmd))
-                            .withHoverEvent(new net.minecraft.network.chat.HoverEvent.ShowText(hoverTooltip));
-                    //?} else {
-                    //net.minecraft.network.chat.Style linkStyle = style
-                    //        .withColor(net.minecraft.ChatFormatting.AQUA)
-                    //        .withUnderlined(true)
-                    //        .withClickEvent(new net.minecraft.network.chat.ClickEvent(
-                    //                net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND, cmd))
-                    //        .withHoverEvent(new net.minecraft.network.chat.HoverEvent(
-                    //                net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT, hoverTooltip));
-                    //?}
-                    root.append(Component.literal(matchedText).withStyle(linkStyle));
-                    lastEnd = matcher.end();
-                }
-                if (!foundInSegment) {
-                    root.append(Component.literal(segment).withStyle(style));
-                } else if (lastEnd < segment.length()) {
-                    root.append(Component.literal(segment.substring(lastEnd)).withStyle(style));
-                }
-                return java.util.Optional.empty();
-            }, net.minecraft.network.chat.Style.EMPTY);
-
-            return changed[0] ? root : null;
+            return SimpleMapCommon.enhanceChatCoordinates(message);
         }
     }
 
@@ -2245,17 +2045,11 @@ public class SimpleMap {
             wasPlayerDead = false;
         }
 
-        private static final java.util.regex.Pattern CHAT_COORDINATE_PATTERN =
-                java.util.regex.Pattern.compile(
-                        "(\\[\\s*(?:[xX]\\s*[:=]\\s*)?(-?\\d{1,8})\\s*(?:,\\s*|\\s+)(?:(?:[yY]\\s*[:=]\\s*)?(-?\\d{1,4}|\\?|~)\\s*(?:,\\s*|\\s+))?(?:[zZ]\\s*[:=]\\s*)?(-?\\d{1,8})\\s*\\])"
-                        + "|(?i:\\b[xX]\\s*[:=]\\s*(-?\\d{1,8})\\s*(?:,\\s*|\\s+)(?:[yY]\\s*[:=]\\s*(-?\\d{1,4}|\\?|~)\\s*(?:,\\s*|\\s+))?[zZ]\\s*[:=]\\s*(-?\\d{1,8})\\b)"
-                        + "|(?<![\\d.,-])((-?\\d{1,8})\\s*,\\s*(-?\\d{1,4}|\\?)\\s*,\\s*(-?\\d{1,8}))(?![\\d.,-])");
-
         @SubscribeEvent
         public static void onClientChatReceived(ClientChatReceivedEvent event) {
             Component original = event.getMessage();
             if (original == null) return;
-            Component enhanced = enhanceChatCoordinates(original);
+            Component enhanced = SimpleMapCommon.enhanceChatCoordinates(original);
             if (enhanced != null) {
                 event.setMessage(enhanced);
             }
@@ -2303,93 +2097,7 @@ public class SimpleMap {
         }
 
         private static Component enhanceChatCoordinates(Component message) {
-            String fullPlain = message.getString();
-            if (fullPlain == null || fullPlain.isEmpty()) return null;
-            if (!CHAT_COORDINATE_PATTERN.matcher(fullPlain).find()) return null;
-
-            String inferredDim = inferDimensionFromChatMessage(fullPlain);
-            net.minecraft.network.chat.MutableComponent root = Component.empty();
-            boolean[] changed = { false };
-
-            //? if >=26.4 {
-            //message.visitUnbounded((style, segment) -> {
-            //?} else {
-            message.visit((style, segment) -> {
-            //?}
-                if (segment == null || segment.isEmpty()) {
-                    return java.util.Optional.empty();
-                }
-                if (style.getClickEvent() != null) {
-                    root.append(Component.literal(segment).withStyle(style));
-                    return java.util.Optional.empty();
-                }
-                java.util.regex.Matcher matcher = CHAT_COORDINATE_PATTERN.matcher(segment);
-                int lastEnd = 0;
-                boolean foundInSegment = false;
-                while (matcher.find()) {
-                    String xStr;
-                    String yStr;
-                    String zStr;
-                    if (matcher.group(1) != null) {
-                        xStr = matcher.group(2);
-                        yStr = matcher.group(3);
-                        zStr = matcher.group(4);
-                    } else if (matcher.group(5) != null) {
-                        xStr = matcher.group(5);
-                        yStr = matcher.group(6);
-                        zStr = matcher.group(7);
-                    } else {
-                        xStr = matcher.group(9);
-                        yStr = matcher.group(10);
-                        zStr = matcher.group(11);
-                    }
-                    int xVal;
-                    int zVal;
-                    int yVal = 64;
-                    try {
-                        xVal = Integer.parseInt(xStr);
-                        zVal = Integer.parseInt(zStr);
-                        if (Math.abs(xVal) > 30_000_000 || Math.abs(zVal) > 30_000_000) {
-                            continue;
-                        }
-                        if (yStr != null && !yStr.equals("?") && !yStr.equals("~")) {
-                            yVal = Integer.parseInt(yStr);
-                            if (yVal < -2048 || yVal > 2048) continue;
-                        }
-                    } catch (NumberFormatException ex) {
-                        continue;
-                    }
-                    foundInSegment = true;
-                    changed[0] = true;
-                    if (matcher.start() > lastEnd) {
-                        root.append(Component.literal(
-                                segment.substring(lastEnd, matcher.start())).withStyle(style));
-                    }
-                    String matchedText = matcher.group(0);
-                    String cmd = "/simplemap_view " + xVal + " " + yVal + " " + zVal
-                            + (inferredDim.isEmpty() ? "" : (" " + inferredDim));
-                    Component hoverTooltip = Component.translatable(
-                            "gui.simplemap.chat.click_to_open_map", xVal, zVal)
-                            .withStyle(net.minecraft.ChatFormatting.AQUA);
-                    net.minecraft.network.chat.Style linkStyle = style
-                            .withColor(net.minecraft.ChatFormatting.AQUA)
-                            .withUnderlined(true)
-                            .withClickEvent(new net.minecraft.network.chat.ClickEvent(
-                                    net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND, cmd))
-                            .withHoverEvent(new net.minecraft.network.chat.HoverEvent(
-                                    net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT, hoverTooltip));
-                    root.append(Component.literal(matchedText).withStyle(linkStyle));
-                    lastEnd = matcher.end();
-                }
-                if (!foundInSegment) {
-                    root.append(Component.literal(segment).withStyle(style));
-                } else if (lastEnd < segment.length()) {
-                    root.append(Component.literal(segment.substring(lastEnd)).withStyle(style));
-                }
-                return java.util.Optional.empty();
-            }, net.minecraft.network.chat.Style.EMPTY);
-
-            return changed[0] ? root : null;
+            return SimpleMapCommon.enhanceChatCoordinates(message);
         }
     }
 

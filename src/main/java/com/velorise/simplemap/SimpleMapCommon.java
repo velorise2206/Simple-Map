@@ -93,6 +93,144 @@ public final class SimpleMapCommon {
         return false;
     }
 
+    public static final java.util.regex.Pattern CHAT_COORDINATE_PATTERN =
+            java.util.regex.Pattern.compile(
+                    "(\\[\\s*(?:[xX]\\s*[:=]\\s*)?(-?\\d{1,8}(?:\\.\\d+)?)\\s*(?:,\\s*|\\s+)(?:(?:[yY]\\s*[:=]\\s*)?(-?\\d{1,4}(?:\\.\\d+)?|\\?|~)\\s*(?:,\\s*|\\s+))?(?:[zZ]\\s*[:=]\\s*)?(-?\\d{1,8}(?:\\.\\d+)?)\\s*\\])"
+                    + "|(?i:\\b[xX]\\s*[:=]\\s*(-?\\d{1,8}(?:\\.\\d+)?)\\s*(?:,\\s*|\\s+)(?:[yY]\\s*[:=]\\s*(-?\\d{1,4}(?:\\.\\d+)?|\\?|~)\\s*(?:,\\s*|\\s+))?[zZ]\\s*[:=]\\s*(-?\\d{1,8}(?:\\.\\d+)?)\\b)"
+                    + "|(?<![\\d.,-])((-?\\d{1,8}(?:\\.\\d+)?)\\s*,\\s*(-?\\d{1,4}(?:\\.\\d+)?|\\?)\\s*,\\s*(-?\\d{1,8}(?:\\.\\d+)?))(?![\\d.,-])");
+
+    private record ChatRun(net.minecraft.network.chat.Style style, String text, int start, int end) {}
+    private record CoordMatch(int start, int end, int x, int y, int z) {}
+
+    public static Component enhanceChatCoordinates(Component message) {
+        if (message == null) return null;
+        java.util.List<ChatRun> runs = new java.util.ArrayList<>();
+        StringBuilder fullBuilder = new StringBuilder();
+        //? if >=26.4 {
+        /*message.visitUnbounded((style, segment) -> {
+        *///?} else {
+        message.visit((style, segment) -> {
+        //?}
+            if (segment != null && !segment.isEmpty()) {
+                int start = fullBuilder.length();
+                fullBuilder.append(segment);
+                runs.add(new ChatRun(style, segment, start, fullBuilder.length()));
+            }
+            return java.util.Optional.empty();
+        }, net.minecraft.network.chat.Style.EMPTY);
+
+        if (runs.isEmpty()) return null;
+        String fullPlain = fullBuilder.toString();
+        java.util.regex.Matcher matcher = CHAT_COORDINATE_PATTERN.matcher(fullPlain);
+        java.util.List<CoordMatch> matches = new java.util.ArrayList<>();
+        while (matcher.find()) {
+            int mStart = matcher.start();
+            int mEnd = matcher.end();
+            boolean overlapsClickEvent = false;
+            for (ChatRun run : runs) {
+                if (run.end <= mStart) continue;
+                if (run.start >= mEnd) break;
+                if (run.style.getClickEvent() != null) {
+                    overlapsClickEvent = true;
+                    break;
+                }
+            }
+            if (overlapsClickEvent) continue;
+
+            String xStr;
+            String yStr;
+            String zStr;
+            if (matcher.group(1) != null) {
+                xStr = matcher.group(2);
+                yStr = matcher.group(3);
+                zStr = matcher.group(4);
+            } else if (matcher.group(5) != null) {
+                xStr = matcher.group(5);
+                yStr = matcher.group(6);
+                zStr = matcher.group(7);
+            } else {
+                xStr = matcher.group(9);
+                yStr = matcher.group(10);
+                zStr = matcher.group(11);
+            }
+            int xVal;
+            int zVal;
+            int yVal = 64;
+            try {
+                double xDouble = Double.parseDouble(xStr);
+                double zDouble = Double.parseDouble(zStr);
+                if (!Double.isFinite(xDouble) || !Double.isFinite(zDouble)) continue;
+                if (Math.abs(xDouble) > 30_000_000.0 || Math.abs(zDouble) > 30_000_000.0) continue;
+                xVal = (int) Math.floor(xDouble);
+                zVal = (int) Math.floor(zDouble);
+                if (yStr != null && !yStr.equals("?") && !yStr.equals("~")) {
+                    double yDouble = Double.parseDouble(yStr);
+                    if (!Double.isFinite(yDouble) || yDouble < -2048.0 || yDouble > 2048.0) continue;
+                    yVal = (int) Math.floor(yDouble);
+                }
+            } catch (NumberFormatException ex) {
+                continue;
+            }
+            matches.add(new CoordMatch(mStart, mEnd, xVal, yVal, zVal));
+        }
+
+        if (matches.isEmpty()) return null;
+
+        String inferredDim = inferDimensionFromChatMessage(fullPlain);
+        net.minecraft.network.chat.MutableComponent root = Component.empty();
+        int matchIdx = 0;
+
+        for (ChatRun run : runs) {
+            int pos = run.start;
+            while (matchIdx < matches.size() && matches.get(matchIdx).end <= pos) {
+                matchIdx++;
+            }
+            int scanIdx = matchIdx;
+            while (pos < run.end) {
+                if (scanIdx >= matches.size() || matches.get(scanIdx).start >= run.end) {
+                    String slice = run.text.substring(pos - run.start);
+                    root.append(Component.literal(slice).withStyle(run.style));
+                    break;
+                }
+                CoordMatch match = matches.get(scanIdx);
+                if (match.start > pos) {
+                    String slice = run.text.substring(pos - run.start, match.start - run.start);
+                    root.append(Component.literal(slice).withStyle(run.style));
+                    pos = match.start;
+                }
+                int segEnd = Math.min(run.end, match.end);
+                String slice = run.text.substring(pos - run.start, segEnd - run.start);
+                String cmd = "/simplemap_view " + match.x + " " + match.y + " " + match.z
+                        + (inferredDim.isEmpty() ? "" : (" " + inferredDim));
+                Component hoverTooltip = Component.translatable(
+                        "gui.simplemap.chat.click_to_open_map", match.x, match.z)
+                        .withStyle(net.minecraft.ChatFormatting.AQUA);
+                //? if >=1.21.11 {
+                net.minecraft.network.chat.Style linkStyle = run.style
+                        .withColor(net.minecraft.ChatFormatting.AQUA)
+                        .withUnderlined(true)
+                        .withClickEvent(new net.minecraft.network.chat.ClickEvent.RunCommand(cmd))
+                        .withHoverEvent(new net.minecraft.network.chat.HoverEvent.ShowText(hoverTooltip));
+                //?} else {
+                /*net.minecraft.network.chat.Style linkStyle = run.style
+                        .withColor(net.minecraft.ChatFormatting.AQUA)
+                        .withUnderlined(true)
+                        .withClickEvent(new net.minecraft.network.chat.ClickEvent(
+                                net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND, cmd))
+                        .withHoverEvent(new net.minecraft.network.chat.HoverEvent(
+                                net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT, hoverTooltip));
+                *///?}
+                root.append(Component.literal(slice).withStyle(linkStyle));
+                pos = segEnd;
+                if (pos >= match.end) {
+                    scanIdx++;
+                }
+            }
+            matchIdx = scanIdx;
+        }
+        return root;
+    }
+
     public static String inferDimensionFromChatMessage(String fullText) {
         if (fullText == null || fullText.isEmpty()) return "";
         String lower = fullText.toLowerCase(java.util.Locale.ROOT);
