@@ -601,14 +601,6 @@ public final class SurfaceRegionSourceDatabase {
         }
         resetCaptureAllowance();
         pageWarmRetryAfterNanos.clear();
-        RevisionStamp stamp = MapSessionManager.getInstance().activeStamp();
-        if (stamp != null && stamp.isCurrent()) {
-            for (long packed : MapManager.getInstance().loadedRegionCoordinates()) {
-                int rx = (int) (packed >> 32);
-                int rz = (int) packed;
-                warmLoadedRegion(stamp, rx, rz, MapRequestLane.FULLSCREEN);
-            }
-        }
     }
 
     public void clear() {

@@ -645,7 +645,7 @@ protected void init() {
                 MapConfig.blockColourMode = (MapConfig.blockColourMode + 1) % 2;
                 button.setMessage(getBlockColourModeMessage());
                 MapConfig.save();
-                MapManager.getInstance().onVisualStyleChanged(false, true);
+                MapManager.getInstance().onVisualStyleChanged(false, false);
             }).bounds(col2X, r5Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.block_colors")))
             .build();

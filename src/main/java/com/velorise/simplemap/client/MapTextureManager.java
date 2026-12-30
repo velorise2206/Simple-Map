@@ -4528,9 +4528,11 @@ public class MapTextureManager {
                         pageRevisions.merge(leafKey, 1L, Long::sum);
                         dirtyPageSubtileMasks.put(leafKey,
                                 MapPageLayout.FULL_SUBTILE_MASK);
-                        firstDirtyPageNanos.putIfAbsent(leafKey, now);
-                        lastDirtyPageNanos.put(leafKey, now);
-                        enqueueDirtyPageLocked(leafKey);
+                        if (isCurrentDimensionKey(leafKey) && pageDemands.containsKey(leafKey)) {
+                            firstDirtyPageNanos.putIfAbsent(leafKey, now);
+                            lastDirtyPageNanos.put(leafKey, now);
+                            enqueueDirtyPageLocked(leafKey);
+                        }
                     }
                 }
             }

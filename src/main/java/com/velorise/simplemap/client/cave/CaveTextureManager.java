@@ -2142,7 +2142,9 @@ public final class CaveTextureManager {
                 CaveVerticalRunArchive.clearRamCache();
                 clearColorCache();
             }
-            List<CaveRegion> toReslice = new ArrayList<>();
+            Minecraft mc = Minecraft.getInstance();
+            boolean caveActive = mc != null && CaveMode.isActive(mc);
+            List<CaveRegion> toReslice = caveActive ? new ArrayList<>() : null;
             int currentLayer = activeLayerY;
             String dimId = currentDimensionId();
             synchronized (regions) {
@@ -2150,19 +2152,21 @@ public final class CaveTextureManager {
                     CaveRegion reg = holder.region;
                     if (reg != null && !reg.isClosed()) {
                         reg.resetForStyleRefresh();
-                        if (dimId.equals(reg.dimensionResourceId)) {
+                        if (toReslice != null && dimId.equals(reg.dimensionResourceId)) {
                             toReslice.add(reg);
                         }
                     }
                 }
             }
-            for (CaveRegion reg : toReslice) {
-                int targetLayer = reg.band == Integer.MIN_VALUE
-                        ? Integer.MIN_VALUE
-                        : (currentLayer != Integer.MIN_VALUE
-                                && CaveLayerBand.key(CaveView.LAYERED, currentLayer) == reg.band
-                                ? currentLayer : reg.band);
-                materialize(targetLayer, reg.rx, reg.rz, false, true);
+            if (toReslice != null) {
+                for (CaveRegion reg : toReslice) {
+                    int targetLayer = reg.band == Integer.MIN_VALUE
+                            ? Integer.MIN_VALUE
+                            : (currentLayer != Integer.MIN_VALUE
+                                    && CaveLayerBand.key(CaveView.LAYERED, currentLayer) == reg.band
+                                    ? currentLayer : reg.band);
+                    materialize(targetLayer, reg.rx, reg.rz, false, true);
+                }
             }
         }
 

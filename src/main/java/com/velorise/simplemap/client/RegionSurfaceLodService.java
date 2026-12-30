@@ -1087,11 +1087,13 @@ public final class RegionSurfaceLodService {
                             key.level())) {
                 return false;
             }
+            boolean staleStyle = snapshot != null && snapshot.stamp() != null
+                    && record.uploadedStyleGeneration != snapshot.stamp().styleGeneration();
             long delay = record.directProbeMisses > 0
                     ? DIRECT_NULL_RETRY_NANOS
-                    : record.unchangedSourceAttempts >= 2
-                            ? DIRECT_UNCHANGED_RETRY_NANOS
-                            : DIRECT_BASE_RETRY_NANOS;
+                    : (staleStyle || record.unchangedSourceAttempts < 2)
+                            ? DIRECT_BASE_RETRY_NANOS
+                            : DIRECT_UNCHANGED_RETRY_NANOS;
             return now - record.lastDirectAttemptNanos >= delay;
         }
     }
