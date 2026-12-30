@@ -1,6 +1,10 @@
 package com.velorise.simplemap.paper;
 
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
@@ -13,7 +17,10 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRegisterChannelEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.plugin.messaging.PluginMessageListener;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -27,9 +34,12 @@ import java.util.Map;
  * {@code caveMapMode} (including separate Nether/ceiling-dimension and per-world policies)
  * without installing the client/server mod.
  */
-public final class SimpleMapPaperPlugin extends JavaPlugin implements Listener {
+public final class SimpleMapPaperPlugin extends JavaPlugin implements Listener, PluginMessageListener {
     public static final String SYNC_CONFIG_CHANNEL = "simplemap:sync_config";
+    public static final String SAFE_TELEPORT_CHANNEL = "simplemap:safe_teleport_request";
     private static final String BYPASS_PERMISSION = "simplemap.cave.bypass";
+    private static final String TELEPORT_PERMISSION = "simplemap.teleport";
+    private static final int MAX_COORD = 30_000_000;
 
     private static final int MODE_INHERIT = -1;
     private static final int MODE_OFF = 0;
@@ -46,6 +56,7 @@ public final class SimpleMapPaperPlugin extends JavaPlugin implements Listener {
         loadPolicyFromConfig();
 
         getServer().getMessenger().registerOutgoingPluginChannel(this, SYNC_CONFIG_CHANNEL);
+        getServer().getMessenger().registerIncomingPluginChannel(this, SAFE_TELEPORT_CHANNEL, this);
         getServer().getPluginManager().registerEvents(this, this);
 
         PluginCommand cmd = getCommand("simplemap");
@@ -62,6 +73,147 @@ public final class SimpleMapPaperPlugin extends JavaPlugin implements Listener {
     @Override
     public void onDisable() {
         getServer().getMessenger().unregisterOutgoingPluginChannel(this, SYNC_CONFIG_CHANNEL);
+        getServer().getMessenger().unregisterIncomingPluginChannel(this, SAFE_TELEPORT_CHANNEL, this);
+    }
+
+    @Override
+    public void onPluginMessageReceived(String channel, Player player, byte[] message) {
+        if (!SAFE_TELEPORT_CHANNEL.equals(channel) || player == null || message == null) {
+            return;
+        }
+        if (!player.isOp() && !player.hasPermission(TELEPORT_PERMISSION)) {
+            player.sendMessage("§c[SimpleMap] Teleport requires operator or simplemap.teleport permission.");
+            return;
+        }
+        try {
+            ByteBuffer buf = ByteBuffer.wrap(message);
+            int strLen = readVarInt(buf);
+            if (strLen < 0 || strLen > 128 || buf.remaining() < strLen + 8) {
+                return;
+            }
+            byte[] strBytes = new byte[strLen];
+            buf.get(strBytes);
+            String dimStr = new String(strBytes, StandardCharsets.UTF_8);
+            int x = Math.max(-MAX_COORD, Math.min(MAX_COORD, buf.getInt()));
+            int z = Math.max(-MAX_COORD, Math.min(MAX_COORD, buf.getInt()));
+
+            World targetWorld = resolveWorld(player, dimStr);
+            if (targetWorld == null) {
+                player.sendMessage("§c[SimpleMap] Invalid target dimension: " + dimStr);
+                return;
+            }
+
+            targetWorld.getChunkAt(x >> 4, z >> 4);
+            Location safe = findSafeLocation(targetWorld, x, z, player.getLocation().getYaw(), player.getLocation().getPitch());
+            if (safe == null) {
+                player.sendMessage("§c[SimpleMap] Could not find a safe landing spot near " + x + ", " + z + ".");
+                return;
+            }
+            player.setFallDistance(0.0f);
+            player.teleport(safe);
+        } catch (Exception ex) {
+            getLogger().warning("Failed to handle safe teleport request for " + player.getName() + ": " + ex.getMessage());
+        }
+    }
+
+    private static int readVarInt(ByteBuffer buf) {
+        int numRead = 0;
+        int result = 0;
+        byte read;
+        do {
+            if (!buf.hasRemaining()) throw new IllegalArgumentException("Truncated VarInt");
+            read = buf.get();
+            int value = (read & 0x7F);
+            result |= (value << (7 * numRead));
+            numRead++;
+            if (numRead > 5) throw new IllegalArgumentException("VarInt too big");
+        } while ((read & 0x80) != 0);
+        return result;
+    }
+
+    private static World resolveWorld(Player player, String dimStr) {
+        if (dimStr == null || dimStr.isBlank()) return player.getWorld();
+        String norm = dimStr.trim().toLowerCase(Locale.ROOT);
+        for (World w : Bukkit.getWorlds()) {
+            try {
+                if (w.getKey().toString().equalsIgnoreCase(norm)) return w;
+            } catch (NoSuchMethodError ignored) {
+            }
+            if (w.getName().equalsIgnoreCase(norm)) return w;
+        }
+        if ("minecraft:overworld".equals(norm)) {
+            for (World w : Bukkit.getWorlds()) {
+                if (w.getEnvironment() == World.Environment.NORMAL) return w;
+            }
+        } else if ("minecraft:the_nether".equals(norm)) {
+            for (World w : Bukkit.getWorlds()) {
+                if (w.getEnvironment() == World.Environment.NETHER) return w;
+            }
+        } else if ("minecraft:the_end".equals(norm)) {
+            for (World w : Bukkit.getWorlds()) {
+                if (w.getEnvironment() == World.Environment.THE_END) return w;
+            }
+        }
+        return null;
+    }
+
+    private static Location findSafeLocation(World world, int centerX, int centerZ, float yaw, float pitch) {
+        boolean nether = world.getEnvironment() == World.Environment.NETHER || isCeilingDimension(world);
+        int minY = world.getMinHeight();
+        int maxY = world.getMaxHeight() - 2;
+        int startY = nether ? Math.min(124, maxY) : maxY;
+        int endY = nether ? Math.max(32, minY + 1) : minY + 1;
+        Location waterFallback = null;
+
+        for (int r = 0; r <= 8; r++) {
+            for (int dz = -r; dz <= r; dz++) {
+                for (int dx = -r; dx <= r; dx++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
+                    int x = centerX + dx;
+                    int z = centerZ + dz;
+                    world.getChunkAt(x >> 4, z >> 4);
+                    for (int y = startY; y >= endY; y--) {
+                        Block below = world.getBlockAt(x, y - 1, z);
+                        Material belowType = below.getType();
+                        if (belowType == Material.WATER) {
+                            if (waterFallback == null) {
+                                Block a1 = world.getBlockAt(x, y, z);
+                                Block a2 = world.getBlockAt(x, y + 1, z);
+                                if (isSafePassable(a1.getType()) && isSafePassable(a2.getType())) {
+                                    waterFallback = new Location(world, x + 0.5, y, z + 0.5, yaw, pitch);
+                                }
+                            }
+                            continue;
+                        }
+                        if (!belowType.isSolid() || isHazard(belowType)) continue;
+                        Block feet = world.getBlockAt(x, y, z);
+                        Block head = world.getBlockAt(x, y + 1, z);
+                        if (!isSafePassable(feet.getType()) || !isSafePassable(head.getType())) continue;
+                        return new Location(world, x + 0.5, y, z + 0.5, yaw, pitch);
+                    }
+                }
+            }
+        }
+        if (waterFallback != null) return waterFallback;
+        int fallbackY = nether ? 65 : (world.getEnvironment() == World.Environment.THE_END ? 80 : 100);
+        return new Location(world, centerX + 0.5, fallbackY, centerZ + 0.5, yaw, pitch);
+    }
+
+    private static boolean isSafePassable(Material mat) {
+        return !mat.isSolid() && mat != Material.LAVA && mat != Material.WATER && !isHazard(mat);
+    }
+
+    private static boolean isHazard(Material mat) {
+        return mat == Material.LAVA
+                || mat == Material.FIRE
+                || mat == Material.SOUL_FIRE
+                || mat == Material.MAGMA_BLOCK
+                || mat == Material.CAMPFIRE
+                || mat == Material.SOUL_CAMPFIRE
+                || mat == Material.CACTUS
+                || mat == Material.SWEET_BERRY_BUSH
+                || mat == Material.WITHER_ROSE
+                || mat == Material.POWDER_SNOW;
     }
 
     @EventHandler

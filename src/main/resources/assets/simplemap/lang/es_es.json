@@ -337,5 +337,9 @@
   "gui.simplemap.hud_waypoints.off": "Desactivado",
   "gui.simplemap.hud_waypoints.locator": "Barra localizadora",
   "gui.simplemap.hud_waypoints.world": "En el mundo",
-  "gui.simplemap.tooltip.hud_waypoints": "Muestra puntos de referencia fuera del minimapa en la barra de XP/localizadora o directamente en el mundo (funciona incluso con el minimapa oculto)."
+  "gui.simplemap.tooltip.hud_waypoints": "Muestra puntos de referencia fuera del minimapa en la barra de XP/localizadora o directamente en el mundo (funciona incluso con el minimapa oculto).",
+  "gui.simplemap.option.safe_teleport": "Safe Teleport: %s",
+  "gui.simplemap.tooltip.safe_teleport": "Find safe ground when teleporting to unexplored coordinates (3-tier: server plugin/mod, /spreadplayers, or slow-falling probe).",
+  "gui.simplemap.msg.safe_teleport_resolving": "Finding a safe landing spot near %d, %d...",
+  "gui.simplemap.msg.safe_teleport_failed": "Could not find a safe landing spot near %d, %d."
 }

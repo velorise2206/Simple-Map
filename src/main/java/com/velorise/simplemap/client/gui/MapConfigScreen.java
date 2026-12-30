@@ -109,6 +109,7 @@ private Button cursorBlockButton;
 private Button minimapBiomeButton;
 private Button minimapTimeButton;
 private Button tpCommandButton;
+private Button safeTeleportButton;
 
 // Shared color editor: one input and a small reusable saved-color palette.
 private static final String[] COLOR_TARGET_NAMES = { "Arrow", "Ring", "Compass", "Coords" };
@@ -700,10 +701,21 @@ protected void init() {
             .build();
     this.addRenderableWidget(tpCommandButton);
 
+    safeTeleportButton = Button.builder(
+            getSafeTeleportMessage(),
+            button -> {
+                MapConfig.safeTeleport = !MapConfig.safeTeleport;
+                MapConfig.save();
+                button.setMessage(getSafeTeleportMessage());
+            }).bounds(col2X, r3Y, colW, 20)
+            .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.safe_teleport")))
+            .build();
+    this.addRenderableWidget(safeTeleportButton);
+
     resetToDefaultButton = Button.builder(
             Component.translatable("gui.simplemap.restore_defaults"),
             button -> openResetConfirmation())
-            .bounds(col2X, r3Y, colW, 20)
+            .bounds(col1X, r4Y, colW, 20)
             .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.restore_defaults")))
             .build();
     this.addRenderableWidget(resetToDefaultButton);
@@ -848,6 +860,10 @@ private void updateWidgetVisibility() {
         tpCommandButton.visible = showSystem;
         tpCommandButton.setMessage(getTpCommandMessage());
     }
+    if (safeTeleportButton != null) {
+        safeTeleportButton.visible = showSystem;
+        safeTeleportButton.setMessage(getSafeTeleportMessage());
+    }
     if (resetToDefaultButton != null)
         resetToDefaultButton.visible = showSystem;
     if (scanSlider != null)
@@ -887,6 +903,11 @@ private Component getTpCommandMessage() {
     boolean isCustom = MapConfig.customTeleportCommand != null && !MapConfig.customTeleportCommand.isBlank();
     return Component.translatable("gui.simplemap.option.tp_command",
             Component.translatable(isCustom ? "gui.simplemap.value.custom" : "gui.simplemap.value.default"));
+}
+
+private Component getSafeTeleportMessage() {
+    return Component.translatable("gui.simplemap.option.safe_teleport",
+            onOffComponent(MapConfig.safeTeleport));
 }
 
 private void openTpCommandEditor() {

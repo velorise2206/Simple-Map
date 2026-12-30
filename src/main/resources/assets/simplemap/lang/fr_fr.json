@@ -337,5 +337,9 @@
   "gui.simplemap.hud_waypoints.off": "Désactivé",
   "gui.simplemap.hud_waypoints.locator": "Barre de repérage",
   "gui.simplemap.hud_waypoints.world": "Dans le monde",
-  "gui.simplemap.tooltip.hud_waypoints": "Affiche les repères hors de la minicarte sur la barre d'XP/repérage ou directement dans le monde (fonctionne même si la minicarte est masquée)."
+  "gui.simplemap.tooltip.hud_waypoints": "Affiche les repères hors de la minicarte sur la barre d'XP/repérage ou directement dans le monde (fonctionne même si la minicarte est masquée).",
+  "gui.simplemap.option.safe_teleport": "Safe Teleport: %s",
+  "gui.simplemap.tooltip.safe_teleport": "Find safe ground when teleporting to unexplored coordinates (3-tier: server plugin/mod, /spreadplayers, or slow-falling probe).",
+  "gui.simplemap.msg.safe_teleport_resolving": "Finding a safe landing spot near %d, %d...",
+  "gui.simplemap.msg.safe_teleport_failed": "Could not find a safe landing spot near %d, %d."
 }

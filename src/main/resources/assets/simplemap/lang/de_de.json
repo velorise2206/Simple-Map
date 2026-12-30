@@ -337,5 +337,9 @@
   "gui.simplemap.hud_waypoints.off": "Aus",
   "gui.simplemap.hud_waypoints.locator": "Positionsleiste",
   "gui.simplemap.hud_waypoints.world": "In der Welt",
-  "gui.simplemap.tooltip.hud_waypoints": "Zeigt Wegpunkte außerhalb der Minimap auf der XP-/Positionsleiste oder direkt in der Welt an (auch wenn die Minimap ausgeblendet ist)."
+  "gui.simplemap.tooltip.hud_waypoints": "Zeigt Wegpunkte außerhalb der Minimap auf der XP-/Positionsleiste oder direkt in der Welt an (auch wenn die Minimap ausgeblendet ist).",
+  "gui.simplemap.option.safe_teleport": "Safe Teleport: %s",
+  "gui.simplemap.tooltip.safe_teleport": "Find safe ground when teleporting to unexplored coordinates (3-tier: server plugin/mod, /spreadplayers, or slow-falling probe).",
+  "gui.simplemap.msg.safe_teleport_resolving": "Finding a safe landing spot near %d, %d...",
+  "gui.simplemap.msg.safe_teleport_failed": "Could not find a safe landing spot near %d, %d."
 }

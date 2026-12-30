@@ -138,6 +138,7 @@ public class MapConfig {
     public static boolean minimapShowBiome = false;
     public static int minimapTimeMode = 0; // 0 = OFF, 1 = 24h, 2 = 12h, 3 = Day + 24h
     public static String customTeleportCommand = "";
+    public static boolean safeTeleport = true;
     public static java.util.Set<String> hiddenWaypointGroups = new java.util.LinkedHashSet<>();
 
     public static synchronized boolean isWaypointGroupHidden(String group) {
@@ -388,6 +389,7 @@ public class MapConfig {
             customTeleportCommand = data.customTeleportCommand == null
                     ? ""
                     : data.customTeleportCommand.trim();
+            safeTeleport = data.safeTeleport == null || data.safeTeleport;
             hiddenWaypointGroups = new java.util.LinkedHashSet<>();
             if (data.hiddenWaypointGroups != null) {
                 for (String g : data.hiddenWaypointGroups) {
@@ -568,6 +570,7 @@ public class MapConfig {
         data.minimapShowBiome = minimapShowBiome;
         data.minimapTimeMode = minimapTimeMode;
         data.customTeleportCommand = customTeleportCommand == null ? "" : customTeleportCommand.trim();
+        data.safeTeleport = safeTeleport;
         data.hiddenWaypointGroups = new java.util.ArrayList<>(
                 hiddenWaypointGroups == null ? java.util.List.of() : hiddenWaypointGroups);
 
@@ -694,6 +697,7 @@ public class MapConfig {
         minimapShowBiome = false;
         minimapTimeMode = 0;
         customTeleportCommand = "";
+        safeTeleport = true;
     }
 
     private static class ConfigData {
@@ -749,6 +753,7 @@ public class MapConfig {
         Boolean minimapShowBiome = false;
         Integer minimapTimeMode = 0;
         String customTeleportCommand = "";
+        Boolean safeTeleport = true;
         java.util.List<String> hiddenWaypointGroups = new java.util.ArrayList<>();
 
         boolean alwaysRescanExplored = false;

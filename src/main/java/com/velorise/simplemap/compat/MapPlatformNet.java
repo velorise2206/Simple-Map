@@ -21,4 +21,5 @@ public interface MapPlatformNet {
                            int currentIdx, int totalCount, boolean mainHand);
     boolean sendRequestLearnBook(String bookId);
     boolean sendAckLearnRegion(String bookId, int nextIdx, boolean accepted);
+    boolean sendSafeTeleportRequest(String dimension, int x, int z);
 }

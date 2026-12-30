@@ -380,5 +380,9 @@
   "gui.simplemap.waypoint_group.label": "Nhóm: %s",
   "gui.simplemap.waypoint_group.hidden": "Nhóm: %s (Ẩn)",
   "gui.simplemap.waypoint_group.hint": "Nhóm (Default)",
-  "gui.simplemap.tooltip.waypoint_group": "Lọc waypoint theo nhóm. Giữ Shift + click để ẩn/hiện cả nhóm trên bản đồ."
+  "gui.simplemap.tooltip.waypoint_group": "Lọc waypoint theo nhóm. Giữ Shift + click để ẩn/hiện cả nhóm trên bản đồ.",
+  "gui.simplemap.option.safe_teleport": "Dịch Chuyển An Toàn: %s",
+  "gui.simplemap.tooltip.safe_teleport": "Tự tìm chỗ đứng an toàn khi dịch chuyển tới vùng tối chưa khám phá (3 tầng: server/plugin, /spreadplayers, hoặc rơi chậm dò địa hình).",
+  "gui.simplemap.msg.safe_teleport_resolving": "Đang tìm vị trí an toàn gần %d, %d...",
+  "gui.simplemap.msg.safe_teleport_failed": "Không tìm được vị trí an toàn gần %d, %d."
 }

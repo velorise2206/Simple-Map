@@ -8,6 +8,7 @@ import com.velorise.simplemap.network.payload.InitSaveBookPayload;
 import com.velorise.simplemap.network.payload.LearnBookCompletePayload;
 import com.velorise.simplemap.network.payload.RequestLearnBookPayload;
 import com.velorise.simplemap.network.payload.RequestRegionFilePayload;
+import com.velorise.simplemap.network.payload.SafeTeleportRequestPayload;
 import com.velorise.simplemap.network.payload.SaveBookCompletePayload;
 import com.velorise.simplemap.network.payload.SendLearnRegionPayload;
 import com.velorise.simplemap.network.payload.SendRegionFilePayload;
@@ -81,6 +82,7 @@ public final class NetworkHandler {
         PayloadTypeRegistry.serverboundPlay().register(SendRegionFilePayload.TYPE, SendRegionFilePayload.STREAM_CODEC);
         PayloadTypeRegistry.serverboundPlay().register(RequestLearnBookPayload.TYPE, RequestLearnBookPayload.STREAM_CODEC);
         PayloadTypeRegistry.serverboundPlay().register(AckLearnRegionPayload.TYPE, AckLearnRegionPayload.STREAM_CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(SafeTeleportRequestPayload.TYPE, SafeTeleportRequestPayload.STREAM_CODEC);
 
         // Register server-side C2S handlers
         ServerPlayNetworking.registerGlobalReceiver(InitSaveBookPayload.TYPE,
@@ -91,6 +93,13 @@ public final class NetworkHandler {
                 NetworkHandler::handleRequestLearnBookOnServer);
         ServerPlayNetworking.registerGlobalReceiver(AckLearnRegionPayload.TYPE,
                 NetworkHandler::handleAckLearnRegionOnServer);
+        ServerPlayNetworking.registerGlobalReceiver(SafeTeleportRequestPayload.TYPE,
+                (payload, context) -> {
+                    ServerPlayer player = context.player();
+                    if (player == null) return;
+                    context.server().execute(() -> SafeTeleportHelper.handleSafeTeleport(
+                            player, payload.dimension(), payload.x(), payload.z()));
+                });
     }
 
     // Server-side counterpart; silently skips clients without the optional channel. 
@@ -649,6 +658,7 @@ import com.velorise.simplemap.network.payload.InitSaveBookPayload;
 import com.velorise.simplemap.network.payload.LearnBookCompletePayload;
 import com.velorise.simplemap.network.payload.RequestLearnBookPayload;
 import com.velorise.simplemap.network.payload.RequestRegionFilePayload;
+import com.velorise.simplemap.network.payload.SafeTeleportRequestPayload;
 import com.velorise.simplemap.network.payload.SaveBookCompletePayload;
 import com.velorise.simplemap.network.payload.SendLearnRegionPayload;
 import com.velorise.simplemap.network.payload.SendRegionFilePayload;
@@ -728,6 +738,12 @@ public final class NetworkHandler {
                 (server, player, handler, buf, responseSender) -> {
                     AckLearnRegionPayload payload = AckLearnRegionPayload.read(buf);
                     handleAckLearnRegionOnServer(payload, player);
+                });
+        ServerPlayNetworking.registerGlobalReceiver(SafeTeleportRequestPayload.ID,
+                (server, player, handler, buf, responseSender) -> {
+                    SafeTeleportRequestPayload payload = SafeTeleportRequestPayload.read(buf);
+                    server.execute(() -> SafeTeleportHelper.handleSafeTeleport(
+                            player, payload.dimension(), payload.x(), payload.z()));
                 });
     }
 
@@ -1277,6 +1293,7 @@ import com.velorise.simplemap.network.payload.InitSaveBookPayload;
 import com.velorise.simplemap.network.payload.LearnBookCompletePayload;
 import com.velorise.simplemap.network.payload.RequestLearnBookPayload;
 import com.velorise.simplemap.network.payload.RequestRegionFilePayload;
+import com.velorise.simplemap.network.payload.SafeTeleportRequestPayload;
 import com.velorise.simplemap.network.payload.SaveBookCompletePayload;
 import com.velorise.simplemap.network.payload.SendLearnRegionPayload;
 import com.velorise.simplemap.network.payload.SendRegionFilePayload;
@@ -1358,6 +1375,12 @@ public final class NetworkHandler {
                 NetworkHandler::handleLearnBookCompleteOnClient);
         registrar.playToServer(AckLearnRegionPayload.TYPE, AckLearnRegionPayload.STREAM_CODEC,
                 NetworkHandler::handleAckLearnRegionOnServer);
+        registrar.playToServer(SafeTeleportRequestPayload.TYPE, SafeTeleportRequestPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (!(context.player() instanceof ServerPlayer player)) return;
+                    context.enqueueWork(() -> SafeTeleportHelper.handleSafeTeleport(
+                            player, payload.dimension(), payload.x(), payload.z()));
+                });
     }
 
     // Server-side counterpart; silently skips clients without the optional channel.
@@ -1940,6 +1963,7 @@ import com.velorise.simplemap.network.payload.InitSaveBookPayload;
 import com.velorise.simplemap.network.payload.LearnBookCompletePayload;
 import com.velorise.simplemap.network.payload.RequestLearnBookPayload;
 import com.velorise.simplemap.network.payload.RequestRegionFilePayload;
+import com.velorise.simplemap.network.payload.SafeTeleportRequestPayload;
 import com.velorise.simplemap.network.payload.SaveBookCompletePayload;
 import com.velorise.simplemap.network.payload.SendLearnRegionPayload;
 import com.velorise.simplemap.network.payload.SendRegionFilePayload;
@@ -2061,6 +2085,16 @@ public final class NetworkHandler {
                 (payload, ctxSupplier) -> {
                     var ctx = ctxSupplier.get();
                     ctx.enqueueWork(() -> handleRequestLearnBookOnServer(payload, ctx.getSender()));
+                    ctx.setPacketHandled(true);
+                },
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+
+        CHANNEL.registerMessage(id++, SafeTeleportRequestPayload.class,
+                SafeTeleportRequestPayload::write, SafeTeleportRequestPayload::read,
+                (payload, ctxSupplier) -> {
+                    var ctx = ctxSupplier.get();
+                    ctx.enqueueWork(() -> SafeTeleportHelper.handleSafeTeleport(
+                            ctx.getSender(), payload.dimension(), payload.x(), payload.z()));
                     ctx.setPacketHandled(true);
                 },
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));

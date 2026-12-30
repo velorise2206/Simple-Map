@@ -19,3 +19,6 @@ permissions:
   simplemap.cave.bypass:
     description: Allows keeping full cave map enabled regardless of server cave-map-mode.
     default: false
+  simplemap.teleport:
+    description: Allows using Simple Map server-side safe teleport.
+    default: op

@@ -337,5 +337,9 @@
   "gui.simplemap.hud_waypoints.off": "Выкл",
   "gui.simplemap.hud_waypoints.locator": "Полоса локатора",
   "gui.simplemap.hud_waypoints.world": "В мире",
-  "gui.simplemap.tooltip.hud_waypoints": "Отображает метки вне миникарты на полосе опыта/локатора или прямо в мире сквозь блоки (работает даже при скрытой миникарте)."
+  "gui.simplemap.tooltip.hud_waypoints": "Отображает метки вне миникарты на полосе опыта/локатора или прямо в мире сквозь блоки (работает даже при скрытой миникарте).",
+  "gui.simplemap.option.safe_teleport": "Safe Teleport: %s",
+  "gui.simplemap.tooltip.safe_teleport": "Find safe ground when teleporting to unexplored coordinates (3-tier: server plugin/mod, /spreadplayers, or slow-falling probe).",
+  "gui.simplemap.msg.safe_teleport_resolving": "Finding a safe landing spot near %d, %d...",
+  "gui.simplemap.msg.safe_teleport_failed": "Could not find a safe landing spot near %d, %d."
 }

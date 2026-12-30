@@ -5,6 +5,7 @@ import com.velorise.simplemap.network.ClientNetworkHandler;
 import com.velorise.simplemap.network.payload.AckLearnRegionPayload;
 import com.velorise.simplemap.network.payload.InitSaveBookPayload;
 import com.velorise.simplemap.network.payload.RequestLearnBookPayload;
+import com.velorise.simplemap.network.payload.SafeTeleportRequestPayload;
 import com.velorise.simplemap.network.payload.SendRegionFilePayload;
 import net.minecraft.world.level.biome.Biome;
 
@@ -60,5 +61,10 @@ public final class LegacyPlatformNetBridge implements MapPlatformNet {
     @Override
     public boolean sendAckLearnRegion(String bookId, int nextIdx, boolean accepted) {
         return ClientNetworkHandler.sendToServer(new AckLearnRegionPayload(bookId, nextIdx, accepted));
+    }
+
+    @Override
+    public boolean sendSafeTeleportRequest(String dimension, int x, int z) {
+        return ClientNetworkHandler.sendToServer(new SafeTeleportRequestPayload(dimension, x, z));
     }
 }

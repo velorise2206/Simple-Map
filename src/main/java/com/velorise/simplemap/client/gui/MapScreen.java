@@ -3360,9 +3360,10 @@ public class MapScreen extends Screen {
                             int tpZ = (int) Math.floor(popupWorldZ);
                             String targetDimension = MapManager.getInstance()
                                     .getCurrentDimensionResourceId();
+                            boolean heightKnown = hasKnownSurfaceHeight(tpX, tpZ);
                             int targetY = resolveTeleportTargetY(tpX, tpZ, targetDimension);
                             if (MapTeleportController.teleport(this.minecraft, targetDimension,
-                                    tpX, targetY, tpZ)) {
+                                    tpX, targetY, tpZ, heightKnown)) {
                                 this.onClose();
                             }
                         }
@@ -3484,6 +3485,22 @@ public class MapScreen extends Screen {
 
         clampPopupPosition(mouseX, mouseY);
         isPopupMenuOpen = true;
+    }
+
+    private boolean hasKnownSurfaceHeight(int blockX, int blockZ) {
+        MapManager manager = MapManager.getInstance();
+        int minimumY = this.minecraft != null && this.minecraft.level != null
+                ? this.minecraft.level.getMinY() : -64;
+        if (manager.isViewingLiveDimension() && this.minecraft != null
+                && this.minecraft.level != null) {
+            net.minecraft.world.level.Level level = this.minecraft.level;
+            if (level.hasChunk(blockX >> 4, blockZ >> 4)) {
+                BlockInfo live = getBlockInfoAt(level, blockX, blockZ);
+                if (live != null && live.y > level.getMinY()) return true;
+            }
+        }
+        BlockInfo cached = getCachedBlockInfoAt(blockX, blockZ);
+        return cached != null && cached.y > minimumY;
     }
 
     private int resolveTeleportTargetY(int blockX, int blockZ, String targetDimension) {

@@ -337,5 +337,9 @@
   "gui.simplemap.hud_waypoints.off": "关闭",
   "gui.simplemap.hud_waypoints.locator": "定位栏",
   "gui.simplemap.hud_waypoints.world": "世界内",
-  "gui.simplemap.tooltip.hud_waypoints": "在小地图外显示路径点：显示在经验/定位栏上或直接透视显示在世界中（隐藏小地图时也生效）。"
+  "gui.simplemap.tooltip.hud_waypoints": "在小地图外显示路径点：显示在经验/定位栏上或直接透视显示在世界中（隐藏小地图时也生效）。",
+  "gui.simplemap.option.safe_teleport": "Safe Teleport: %s",
+  "gui.simplemap.tooltip.safe_teleport": "Find safe ground when teleporting to unexplored coordinates (3-tier: server plugin/mod, /spreadplayers, or slow-falling probe).",
+  "gui.simplemap.msg.safe_teleport_resolving": "Finding a safe landing spot near %d, %d...",
+  "gui.simplemap.msg.safe_teleport_failed": "Could not find a safe landing spot near %d, %d."
 }

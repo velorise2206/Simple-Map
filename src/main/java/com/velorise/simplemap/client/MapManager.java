@@ -5090,8 +5090,55 @@ public class MapManager {
             return 100;
         }
 
+        private static boolean hasCommand(Minecraft minecraft, String rootCmd) {
+            if (minecraft == null || minecraft.player == null || minecraft.player.connection == null
+                    || rootCmd == null || rootCmd.isEmpty()) {
+                return false;
+            }
+            //? if >=26.4 {
+            /*var box = minecraft.player.connection.commandSuggestions();
+            var provider = minecraft.player.connection.getSuggestionsProvider();
+            if (box == null || provider == null) return false;
+            return !box.parse(rootCmd, provider).parseResults().getContext().getNodes().isEmpty();
+            *///?} else {
+            var commands = minecraft.player.connection.getCommands();
+            return commands != null && commands.getRoot() != null
+                    && commands.getRoot().getChild(rootCmd) != null;
+            //?}
+        }
+
+        private static boolean isCeilingDimensionId(String dimension) {
+            String normalized = MapManager.normalizeDimensionResourceId(dimension)
+                    .toLowerCase(java.util.Locale.ROOT);
+            return normalized.equals("minecraft:the_nether")
+                    || normalized.endsWith(":the_nether")
+                    || normalized.endsWith(":nether");
+        }
+
+        private static boolean isEndDimensionId(String dimension) {
+            String normalized = MapManager.normalizeDimensionResourceId(dimension)
+                    .toLowerCase(java.util.Locale.ROOT);
+            return normalized.equals("minecraft:the_end")
+                    || normalized.endsWith(":the_end")
+                    || normalized.endsWith(":end");
+        }
+
+        private record PendingSafeTeleport(String targetDimension, int x, int z,
+                long startedNanos, long timeoutNanos) {}
+
+        private static volatile PendingSafeTeleport pendingSafeTeleport;
+        private static volatile String pendingSafeTeleportDim;
+        private static volatile int pendingSafeTeleportX;
+        private static volatile int pendingSafeTeleportZ;
+        private static volatile boolean pendingSafeTeleportPayload;
+
         public static boolean teleport(Minecraft minecraft, String dimension,
                 int x, int y, int z) {
+            return teleport(minecraft, dimension, x, y, z, true);
+        }
+
+        public static boolean teleport(Minecraft minecraft, String dimension,
+                int x, int y, int z, boolean heightKnown) {
             if (minecraft == null || minecraft.player == null
                     || minecraft.player.connection == null) {
                 return false;
@@ -5122,12 +5169,13 @@ public class MapManager {
             boolean crossDimension = !targetId.toString().equals(liveDimension);
             String customTemplate = MapConfig.customTeleportCommand == null
                     ? "" : MapConfig.customTeleportCommand.trim();
-            String command;
+            boolean useSafe = MapConfig.safeTeleport && customTemplate.isEmpty();
+
             if (!customTemplate.isEmpty()) {
                 String raw = customTemplate.startsWith("/")
                         ? customTemplate.substring(1).trim() : customTemplate;
                 String playerName = minecraft.player.getScoreboardName();
-                command = raw
+                String command = raw
                         .replace("{x}", Integer.toString(x))
                         .replace("{y}", Integer.toString(y))
                         .replace("{z}", Integer.toString(z))
@@ -5137,18 +5185,80 @@ public class MapManager {
                     startTransition(targetId.toString(), command);
                     return true;
                 }
-            } else if (crossDimension) {
-                command = String.format(java.util.Locale.ROOT,
-                        "execute in %s run teleport @s %d %d %d",
-                        targetId, x, y, z);
-                startTransition(targetId.toString(), command);
+                minecraft.player.connection.sendCommand(command);
                 return true;
-            } else {
-                command = String.format(java.util.Locale.ROOT,
-                        "teleport %d %d %d", x, y, z);
             }
 
-            minecraft.player.connection.sendCommand(command);
+            // Tier 1: Server extension (mod or Paper plugin or Singleplayer) handles safe teleport
+            if (useSafe && com.velorise.simplemap.network.ClientNetworkHandler.isServerExtensionAvailable()) {
+                if (crossDimension) {
+                    startSafePayloadTransition(targetId.toString(), x, z);
+                    return true;
+                }
+                if (com.velorise.simplemap.network.ClientNetworkHandler.sendToServer(
+                        new com.velorise.simplemap.network.payload.SafeTeleportRequestPayload(
+                                targetId.toString(), x, z))) {
+                    return true;
+                }
+            }
+
+            // Tier 2: Known surface/waypoint height -> direct single teleport
+            if (!useSafe || heightKnown) {
+                String command = crossDimension
+                        ? String.format(java.util.Locale.ROOT,
+                                "execute in %s run teleport @s %d %d %d",
+                                targetId, x, y, z)
+                        : String.format(java.util.Locale.ROOT,
+                                "teleport %d %d %d", x, y, z);
+                if (crossDimension) {
+                    startTransition(targetId.toString(), command);
+                } else {
+                    minecraft.player.connection.sendCommand(command);
+                }
+                return true;
+            }
+
+            // Tier 3: Client-only unexplored dark region
+            boolean isSurvivalOrAdv = !minecraft.player.getAbilities().instabuild
+                    && !minecraft.player.isSpectator();
+            boolean canSpread = hasCommand(minecraft, "spreadplayers")
+                    && (!crossDimension || hasCommand(minecraft, "execute"));
+            if (isSurvivalOrAdv && canSpread) {
+                String baseCmd = isCeilingDimensionId(targetId.toString())
+                        ? String.format(java.util.Locale.ROOT,
+                                "spreadplayers %d %d 0 1 under 125 false @s", x, z)
+                        : String.format(java.util.Locale.ROOT,
+                                "spreadplayers %d %d 0 1 false @s", x, z);
+                String command = crossDimension
+                        ? "execute in " + targetId + " run " + baseCmd
+                        : baseCmd;
+                if (crossDimension) {
+                    startTransition(targetId.toString(), command);
+                } else {
+                    minecraft.player.connection.sendCommand(command);
+                }
+                return true;
+            }
+
+            // Tier 3 Fallback: Two-step /tp with slow_falling (if Survival & /effect available)
+            if (isSurvivalOrAdv && hasCommand(minecraft, "effect")) {
+                minecraft.player.connection.sendCommand("effect give @s minecraft:slow_falling 8 0 true");
+            }
+            int probeY = isCeilingDimensionId(targetId.toString())
+                    ? 100 : (isEndDimensionId(targetId.toString()) ? 120 : 319);
+            String probeCmd = crossDimension
+                    ? String.format(java.util.Locale.ROOT,
+                            "execute in %s run teleport @s %d %d %d",
+                            targetId, x, probeY, z)
+                    : String.format(java.util.Locale.ROOT,
+                            "teleport %d %d %d", x, probeY, z);
+            pendingSafeTeleport = new PendingSafeTeleport(
+                    targetId.toString(), x, z, System.nanoTime(), 4_000_000_000L);
+            if (crossDimension) {
+                startTransition(targetId.toString(), probeCmd);
+            } else {
+                minecraft.player.connection.sendCommand(probeCmd);
+            }
             return true;
         }
 
@@ -5158,27 +5268,142 @@ public class MapManager {
         private static volatile int tintRgb = 0x6D3AA8;
         private static volatile String pendingCommand;
 
-        public static void startTransition(String targetDimension, String command) {
+        private static void startSafePayloadTransition(String targetDimension, int x, int z) {
+            setTransitionTint(targetDimension);
+            pendingCommand = null;
+            pendingSafeTeleportDim = targetDimension;
+            pendingSafeTeleportX = x;
+            pendingSafeTeleportZ = z;
+            pendingSafeTeleportPayload = true;
+            startedAtNanos = System.nanoTime();
+        }
+
+        private static void setTransitionTint(String targetDimension) {
             String id = targetDimension == null ? "" : targetDimension.toLowerCase(java.util.Locale.ROOT);
             if (id.contains("nether")) tintRgb = 0x7B245E;
             else if (id.contains("end")) tintRgb = 0xD8D29B;
             else tintRgb = 0x397A9A;
+        }
+
+        public static void startTransition(String targetDimension, String command) {
+            setTransitionTint(targetDimension);
+            pendingSafeTeleportPayload = false;
             pendingCommand = command;
             startedAtNanos = System.nanoTime();
         }
 
         public static void tickTransition() {
-            String command = pendingCommand;
-            long start = startedAtNanos;
-            if (command == null || start == 0L
-                    || System.nanoTime() - start < COMMAND_DELAY_NANOS) {
-                return;
-            }
-            pendingCommand = null;
             Minecraft minecraft = Minecraft.getInstance();
-            if (minecraft.player != null && minecraft.player.connection != null) {
-                minecraft.player.connection.sendCommand(command);
+            long start = startedAtNanos;
+            if (start != 0L && System.nanoTime() - start >= COMMAND_DELAY_NANOS) {
+                if (pendingSafeTeleportPayload) {
+                    pendingSafeTeleportPayload = false;
+                    String targetDim = pendingSafeTeleportDim;
+                    int tx = pendingSafeTeleportX;
+                    int tz = pendingSafeTeleportZ;
+                    if (minecraft.player != null && minecraft.player.connection != null) {
+                        if (!com.velorise.simplemap.network.ClientNetworkHandler.sendToServer(
+                                new com.velorise.simplemap.network.payload.SafeTeleportRequestPayload(
+                                        targetDim, tx, tz))) {
+                            int fallbackY = defaultTargetY(targetDim);
+                            minecraft.player.connection.sendCommand(String.format(java.util.Locale.ROOT,
+                                    "execute in %s run teleport @s %d %d %d", targetDim, tx, fallbackY, tz));
+                        }
+                    }
+                } else {
+                    String command = pendingCommand;
+                    if (command != null) {
+                        pendingCommand = null;
+                        if (minecraft.player != null && minecraft.player.connection != null) {
+                            minecraft.player.connection.sendCommand(command);
+                        }
+                    }
+                }
             }
+
+            // Tier 3 two-step client-side safe ground probe completion
+            PendingSafeTeleport pending = pendingSafeTeleport;
+            if (pending != null) {
+                if (minecraft.player == null || minecraft.level == null
+                        || minecraft.player.connection == null
+                        || System.nanoTime() - pending.startedNanos > pending.timeoutNanos) {
+                    pendingSafeTeleport = null;
+                    return;
+                }
+                String liveDim = MapManager.normalizeDimensionResourceId(
+                        MapManager.getInstance().getLiveDimensionResourceId());
+                if (pending.targetDimension.equals(liveDim)
+                        && minecraft.level.hasChunk(pending.x >> 4, pending.z >> 4)) {
+                    int[] safe = findSafeClientSpot(minecraft.level, pending.targetDimension,
+                            pending.x, pending.z);
+                    pendingSafeTeleport = null;
+                    if (safe != null) {
+                        minecraft.player.connection.sendCommand(String.format(java.util.Locale.ROOT,
+                                "teleport %d %d %d", safe[0], safe[1], safe[2]));
+                    }
+                }
+            }
+        }
+
+        private static int[] findSafeClientSpot(net.minecraft.world.level.Level level,
+                String targetDim, int centerX, int centerZ) {
+            boolean ceiling = isCeilingDimensionId(targetDim);
+            int minY = level.getMinY();
+            int maxY = minY + level.getHeight() - 2;
+            int startY = ceiling ? Math.min(124, maxY) : maxY;
+            int endY = ceiling ? Math.max(32, minY + 1) : minY + 1;
+            int[] waterFallback = null;
+            net.minecraft.core.BlockPos.MutableBlockPos pos = new net.minecraft.core.BlockPos.MutableBlockPos();
+            for (int r = 0; r <= 2; r++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    for (int dx = -r; dx <= r; dx++) {
+                        if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
+                        int x = centerX + dx;
+                        int z = centerZ + dz;
+                        if (!level.hasChunk(x >> 4, z >> 4)) continue;
+                        for (int y = startY; y >= endY; y--) {
+                            pos.set(x, y - 1, z);
+                            var below = level.getBlockState(pos);
+                            if (below.isAir() || !below.getFluidState().isEmpty()) {
+                                if (waterFallback == null && below.getFluidState().is(
+                                        net.minecraft.world.level.material.Fluids.WATER)) {
+                                    pos.set(x, y, z);
+                                    var a1 = level.getBlockState(pos);
+                                    pos.set(x, y + 1, z);
+                                    var a2 = level.getBlockState(pos);
+                                    if (a1.isAir() && a2.isAir()) {
+                                        waterFallback = new int[] { x, y, z };
+                                    }
+                                }
+                                continue;
+                            }
+                            if (isClientHazard(below) || below.getCollisionShape(level, pos).isEmpty()) continue;
+                            pos.set(x, y, z);
+                            var feet = level.getBlockState(pos);
+                            if (!feet.getFluidState().isEmpty() || isClientHazard(feet) || !feet.getCollisionShape(level, pos).isEmpty()) continue;
+                            pos.set(x, y + 1, z);
+                            var head = level.getBlockState(pos);
+                            if (!head.getFluidState().isEmpty() || isClientHazard(head) || !head.getCollisionShape(level, pos).isEmpty()) continue;
+                            return new int[] { x, y, z };
+                        }
+                    }
+                }
+            }
+            return waterFallback;
+        }
+
+        private static boolean isClientHazard(net.minecraft.world.level.block.state.BlockState state) {
+            return state.is(net.minecraft.world.level.block.Blocks.LAVA)
+                    || state.is(net.minecraft.world.level.block.Blocks.FIRE)
+                    || state.is(net.minecraft.world.level.block.Blocks.SOUL_FIRE)
+                    || state.is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK)
+                    || state.is(net.minecraft.world.level.block.Blocks.CAMPFIRE)
+                    || state.is(net.minecraft.world.level.block.Blocks.SOUL_CAMPFIRE)
+                    || state.is(net.minecraft.world.level.block.Blocks.CACTUS)
+                    || state.is(net.minecraft.world.level.block.Blocks.SWEET_BERRY_BUSH)
+                    || state.is(net.minecraft.world.level.block.Blocks.WITHER_ROSE)
+                    || state.is(net.minecraft.world.level.block.Blocks.POWDER_SNOW)
+                    || state.getFluidState().is(net.minecraft.tags.FluidTags.LAVA);
         }
 
         public static void renderTransition(GuiGraphicsExtractor graphics) {
