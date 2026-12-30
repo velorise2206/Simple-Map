@@ -1073,7 +1073,7 @@ public class MapRenderer {
             float playerYaw = net.minecraft.util.Mth.rotLerp(partialTick, mc.player.yRotO, mc.player.getYRot())
                     + 180.0f;
 
-            drawPlayerMarker(guiGraphics, playerX - anchorX, playerZ - anchorZ, playerYaw, scale, fixedOverlayScale);
+            drawPlayerMarker(guiGraphics, playerX - anchorX, playerZ - anchorZ, playerYaw, scale, fixedOverlayScale, !viewingLiveDim);
         }
 
     }
@@ -3814,7 +3814,7 @@ public class MapRenderer {
      * Draws the player marker at the specified world coordinates.
      */
     private void drawPlayerMarker(GuiGraphicsExtractor guiGraphics, double worldX, double worldZ, float yaw,
-            float mapScale, float fixedOverlayScale) {
+            float mapScale, float fixedOverlayScale, boolean projectedCrossDim) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null)
             return;
@@ -3837,11 +3837,11 @@ public class MapRenderer {
 
         if (MapConfig.playerMarkerMode == 1) {
             // Mode 1: ARROW_ONLY (Only show triangle/chevron pointer pointing UP/forward)
-            drawDirectionalPointer(guiGraphics, pointerColor, 1.0f);
+            drawDirectionalPointer(guiGraphics, pointerColor, projectedCrossDim ? 0.72f : 1.0f);
         } else {
             // Mode 0: DEFAULT (Player skin head only, no pointer)
-            // 1. Draw black background border for player head
-            guiGraphics.fill(-5, -5, 5, 5, 0xFF121212);
+            // 1. Draw border for player head (cyan-tinted translucent when projected cross-dimension)
+            guiGraphics.fill(-5, -5, 5, 5, projectedCrossDim ? 0xC038BDF8 : 0xFF121212);
 
             // 2. Draw Player Head Skin (Face + Hat Layer)
             var skin = mc.player.getSkin();
@@ -3862,9 +3862,12 @@ public class MapRenderer {
         poseStack.mulPose(Axis.ZP.rotationDegrees(yaw));
         int pointerColor = getActualPointerColor(MapConfig.playerPointerColor);
         if (MapConfig.playerMarkerMode == 1) {
-            drawDirectionalPointer(poseStack, pointerColor, 1.0f);
+            int drawColor = projectedCrossDim
+                    ? ((0xB8 << 24) | (pointerColor & 0x00FFFFFF))
+                    : pointerColor;
+            drawDirectionalPointer(poseStack, drawColor, 1.0f);
         } else {
-            guiGraphics.fill(-5, -5, 5, 5, 0xFF121212);
+            guiGraphics.fill(-5, -5, 5, 5, projectedCrossDim ? 0xC038BDF8 : 0xFF121212);
             //? if >=1.21.1 {
             net.minecraft.client.resources.PlayerSkin skin = mc.player.getSkin();
             Identifier skinLocation = skin.texture();
@@ -3873,9 +3876,10 @@ public class MapRenderer {
             //?}
             com.mojang.blaze3d.systems.RenderSystem.enableBlend();
             com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
-            com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+            com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, projectedCrossDim ? 0.75F : 1.0F);
             guiGraphics.blit(skinLocation, -4, -4, 8, 8, 8.0f, 8.0f, 8, 8, 64, 64);
             guiGraphics.blit(skinLocation, -4, -4, 8, 8, 40.0f, 8.0f, 8, 8, 64, 64);
+            com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         }
         poseStack.popPose();*/
         //?}
@@ -4122,12 +4126,12 @@ public class MapRenderer {
         float oBrX = 5.5f * sizeScale;
         float oBrY = 5.5f * sizeScale;
 
-        buffer.addVertex(matrix, 0.0f, oTipY, 0.0f).setColor(0.07f, 0.07f, 0.07f, 1.0f);
-        buffer.addVertex(matrix, oBlX, oBlY, 0.0f).setColor(0.07f, 0.07f, 0.07f, 1.0f);
-        buffer.addVertex(matrix, 0.0f, oIndY, 0.0f).setColor(0.07f, 0.07f, 0.07f, 1.0f);
-        buffer.addVertex(matrix, 0.0f, oTipY, 0.0f).setColor(0.07f, 0.07f, 0.07f, 1.0f);
-        buffer.addVertex(matrix, 0.0f, oIndY, 0.0f).setColor(0.07f, 0.07f, 0.07f, 1.0f);
-        buffer.addVertex(matrix, oBrX, oBrY, 0.0f).setColor(0.07f, 0.07f, 0.07f, 1.0f);
+        buffer.addVertex(matrix, 0.0f, oTipY, 0.0f).setColor(0.07f, 0.07f, 0.07f, a);
+        buffer.addVertex(matrix, oBlX, oBlY, 0.0f).setColor(0.07f, 0.07f, 0.07f, a);
+        buffer.addVertex(matrix, 0.0f, oIndY, 0.0f).setColor(0.07f, 0.07f, 0.07f, a);
+        buffer.addVertex(matrix, 0.0f, oTipY, 0.0f).setColor(0.07f, 0.07f, 0.07f, a);
+        buffer.addVertex(matrix, 0.0f, oIndY, 0.0f).setColor(0.07f, 0.07f, 0.07f, a);
+        buffer.addVertex(matrix, oBrX, oBrY, 0.0f).setColor(0.07f, 0.07f, 0.07f, a);
 
         buffer.addVertex(matrix, 0.0f, tipY, 0.1f).setColor(r, g, b, a);
         buffer.addVertex(matrix, blX, blY, 0.1f).setColor(r, g, b, a);
@@ -4172,12 +4176,12 @@ public class MapRenderer {
         float oBrX = 5.5f * sizeScale;
         float oBrY = 5.5f * sizeScale;
 
-        buffer.vertex(matrix, 0.0f, oTipY, 0.0f).color(0.07f, 0.07f, 0.07f, 1.0f).endVertex();
-        buffer.vertex(matrix, oBlX, oBlY, 0.0f).color(0.07f, 0.07f, 0.07f, 1.0f).endVertex();
-        buffer.vertex(matrix, 0.0f, oIndY, 0.0f).color(0.07f, 0.07f, 0.07f, 1.0f).endVertex();
-        buffer.vertex(matrix, 0.0f, oTipY, 0.0f).color(0.07f, 0.07f, 0.07f, 1.0f).endVertex();
-        buffer.vertex(matrix, 0.0f, oIndY, 0.0f).color(0.07f, 0.07f, 0.07f, 1.0f).endVertex();
-        buffer.vertex(matrix, oBrX, oBrY, 0.0f).color(0.07f, 0.07f, 0.07f, 1.0f).endVertex();
+        buffer.vertex(matrix, 0.0f, oTipY, 0.0f).color(0.07f, 0.07f, 0.07f, a).endVertex();
+        buffer.vertex(matrix, oBlX, oBlY, 0.0f).color(0.07f, 0.07f, 0.07f, a).endVertex();
+        buffer.vertex(matrix, 0.0f, oIndY, 0.0f).color(0.07f, 0.07f, 0.07f, a).endVertex();
+        buffer.vertex(matrix, 0.0f, oTipY, 0.0f).color(0.07f, 0.07f, 0.07f, a).endVertex();
+        buffer.vertex(matrix, 0.0f, oIndY, 0.0f).color(0.07f, 0.07f, 0.07f, a).endVertex();
+        buffer.vertex(matrix, oBrX, oBrY, 0.0f).color(0.07f, 0.07f, 0.07f, a).endVertex();
 
         buffer.vertex(matrix, 0.0f, tipY, 0.1f).color(r, g, b, a).endVertex();
         buffer.vertex(matrix, blX, blY, 0.1f).color(r, g, b, a).endVertex();

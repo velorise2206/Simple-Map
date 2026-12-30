@@ -1533,12 +1533,12 @@ public class MapScreen extends Screen {
         }
 
         // Draw map fullscreen directly to the main framebuffer, North-up, no rotation.
-        boolean drawPlayerInCurrentDimension = MapManager.getInstance().isViewingLiveDimension();
+        boolean drawPlayerMarker = this.minecraft != null && this.minecraft.player != null;
         MapRenderer.getInstance().drawMap(
             guiGraphics,
             vx, vy, vw, vh,
             centerX, centerZ, currentRenderScale,
-            drawPlayerInCurrentDimension,
+            drawPlayerMarker,
             false,
             false, mouseWorldX, mouseWorldZ,
             partialTick, false
