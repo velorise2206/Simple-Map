@@ -94,8 +94,8 @@ public class MinimapRenderer {
     }
 
     public static boolean isDebugOverlayActive(Minecraft mc) {
-        //? if >=26.2 {
-        return mc != null && mc.gui != null && mc.gui.hud != null && mc.gui.hud.getDebugOverlay() != null && mc.gui.hud.getDebugOverlay().showDebugScreen();
+        //? if >=1.21.11 {
+        return mc != null && mc.debugEntries != null && mc.debugEntries.isOverlayVisible();
         //?} elif >=1.21.1 {
         /*return mc != null && mc.getDebugOverlay() != null && mc.getDebugOverlay().showDebugScreen();
         *///?} else {
