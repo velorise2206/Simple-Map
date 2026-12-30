@@ -758,14 +758,14 @@ public class MapRenderer {
                     }
                     if (useFallbackPlan) {
                         drawPlanBaseDeferred(guiGraphics, fallbackPlan.plan(), baseTint, anchorX, anchorZ);
-                        if (!isMinimap) guiGraphics.nextStratum();
+                        guiGraphics.nextStratum();
                     }
                     drawPlanBaseDeferred(guiGraphics, cachedPlan.plan(), baseTint, anchorX, anchorZ);
 
                     if (!caveMode && baseBrightness < 0.995f) {
                         int darkAlpha = Math.max(0, Math.min(220, Math.round((1.0f - baseBrightness) * 255.0f)));
                         if (darkAlpha > 0) {
-                            if (!isMinimap) guiGraphics.nextStratum();
+                            guiGraphics.nextStratum();
                             guiGraphics.fill(minRegionX * 512 - anchorX, minRegionZ * 512 - anchorZ,
                                     (maxRegionX + 1) * 512 - anchorX, (maxRegionZ + 1) * 512 - anchorZ,
                                     darkAlpha << 24);
@@ -775,7 +775,7 @@ public class MapRenderer {
                     if (glowStrength > 0.005f) {
                         int glowAlpha = Math.max(1, Math.min(255, Math.round(glowStrength * 255.0f)));
                         int glowTint = (glowAlpha << 24) | 0x00FFFFFF;
-                        if (!isMinimap) guiGraphics.nextStratum();
+                        guiGraphics.nextStratum();
                         if (useFallbackPlan && cachedPlan.plan().quadCount() == 0) {
                             drawPlanGlowDeferred(guiGraphics, fallbackPlan.plan(), glowTint, anchorX, anchorZ);
                         }
@@ -786,7 +786,7 @@ public class MapRenderer {
                 
                 
             }
-            if (!isMinimap) guiGraphics.nextStratum();
+            guiGraphics.nextStratum();
             //?} else {
             /*RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();

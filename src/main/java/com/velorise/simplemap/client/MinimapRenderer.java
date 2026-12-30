@@ -156,11 +156,11 @@ public class MinimapRenderer {
         int rightCornerX = outerX + outerSize - corner;
         int bottomCornerY = outerY + outerSize - corner;
 
-        // Fill outer 2px parchment rim (#D6BE96) then opaque dark interior (#080A0C)
-        // so parchment never bleeds through semi-transparent terrain edges on the minimap.
+        // Fill outer 2px parchment rim (#D6BE96) behind the 9-slice edges & corners,
+        // then move to a new stratum on >=1.21.11 before filling the opaque dark
+        // interior (#080A0C) so the 3px inner frame overlap can never bleed over terrain.
         guiGraphics.fill(x - 2, y - 2, x + size + 2, y + size + 2,
                 VANILLA_PARCHMENT_BED_COLOR);
-        guiGraphics.fill(x, y, x + size, y + size, 0xFF080A0C);
 
         // 1:1 Tiled Horizontal Edges (Top & Bottom, U = 8..56, V = 0 and V = 56)
         int edgeStartX = outerX + corner;
@@ -186,8 +186,11 @@ public class MinimapRenderer {
         guiGraphics.blit(RenderPipelines.GUI_TEXTURED, texture, rightCornerX, outerY, 56.0f, 0.0f, corner, corner, corner, corner, 64, 64);
         guiGraphics.blit(RenderPipelines.GUI_TEXTURED, texture, outerX, bottomCornerY, 0.0f, 56.0f, corner, corner, corner, corner, 64, 64);
         guiGraphics.blit(RenderPipelines.GUI_TEXTURED, texture, rightCornerX, bottomCornerY, 56.0f, 56.0f, corner, corner, corner, corner, 64, 64);
+        guiGraphics.nextStratum();
+        guiGraphics.fill(x, y, x + size, y + size, 0xFF080A0C);
         //?} else {
-        /*for (int drawX = edgeStartX; drawX < edgeEndX; drawX += VANILLA_EDGE_SPAN) {
+        /*guiGraphics.fill(x, y, x + size, y + size, 0xFF080A0C);
+        for (int drawX = edgeStartX; drawX < edgeEndX; drawX += VANILLA_EDGE_SPAN) {
             int segW = Math.min(VANILLA_EDGE_SPAN, edgeEndX - drawX);
             guiGraphics.blit(texture, drawX, outerY, segW, corner,
                     8.0f, 0.0f, segW, corner, 64, 64);
@@ -343,12 +346,18 @@ public class MinimapRenderer {
             } else if (MapConfig.minimapFrameStyle == 0) {
                 guiGraphics.outline(x - 1, y - 1, size + 2, size + 2, MapConfig.minimapRingColor);
             }
+            //? if >=1.21.11 {
+            guiGraphics.nextStratum();
+            //?}
 
             // Draw map through the fixed-resolution minimap target. If the GPU or
             // another renderer rejects the FBO path, direct rendering remains a
             // session-safe fallback.
             renderMapContent(guiGraphics, x, y, size, interpX, interpZ,
                     effectiveZoom, partialTick);
+            //? if >=1.21.11 {
+            guiGraphics.nextStratum();
+            //?}
             // The player marker is a HUD overlay, not map-texture content. Keeping it
             // outside the FBO makes it survive empty/cold pages and framebuffer fallback.
             MapRenderer.getInstance().drawMinimapPlayerOverlay(
@@ -361,6 +370,9 @@ public class MinimapRenderer {
             float radius = size / 2.0f;
             drawCompassDirections(guiGraphics, mc, cx, cy, radius, borderThickness, player, false, partialTick);
         }
+        //? if >=1.21.11 {
+        guiGraphics.nextStratum();
+        //?}
 
         // 3. Draw coordinate overlay text (+ optional biome & game time) with dynamic scale and position
         if (MapConfig.coordsEnabled || MapConfig.minimapShowBiome || MapConfig.minimapTimeMode > 0) {
@@ -561,6 +573,7 @@ public class MinimapRenderer {
         //? if >=1.21.11 {
         // Draw dark circular backdrop first so cold/unexplored areas are cleanly masked
         drawSolidCircle(guiGraphics, cx, cy, radius - 0.5f, CIRCLE_SEGMENTS, 0xFF080A0C);
+        guiGraphics.nextStratum();
         // Retained FBO draws a 64-segment circular mesh directly from its texture,
         // avoiding fragile GL_STENCIL_TEST state interactions across FBO switches.
         boolean renderedViaFbo = USE_RETAINED_FRAMEBUFFER
@@ -572,6 +585,7 @@ public class MinimapRenderer {
                     guiGraphics, x, y, size, size, interpX, interpZ, effectiveZoom,
                     false, MapConfig.minimapRotate, true, 0, 0, partialTick);
         }
+        guiGraphics.nextStratum();
 
         MapRenderer.getInstance().drawMinimapPlayerOverlay(
                 guiGraphics, cx, cy, MapConfig.minimapRotate, partialTick);
