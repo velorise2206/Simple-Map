@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.4.0] - 2026-12-31
+
+### Added
+- **3-Tier Safe Teleport (Client + Server + Paper)**: Added safe teleportation for unexplored map coordinates with a `safeTeleport` toggle in Settings, client-side slow-fall / safe-height landing fallback, server-side mod safe-Y resolution, and Paper companion plugin support.
+- **Multiplayer World Identity & World Profile Linker/Merger**: Added 3-layer multiplayer world matching — server-sent world UUID (`simplemap:world_identity` in mod & Paper plugin), automatic `hashedSeed` detection (`<26.4`) when connecting via different addresses (e.g., LAN IP vs tunnel domain), an interactive seed-match banner on the Fullscreen Map, and a **World Profiles** screen to link or merge saved map folders cleanly across all 10 localizations.
+- **Cross-Dimension Player Marker**: Rendered the player marker on the Fullscreen Map when viewing another dimension (e.g., Overworld ↔ Nether) using scaled coordinates.
+- **Paper Companion Plugin (`simple-map-paper-2.4.0.jar`)**: Added `simplemap:world_identity` server UUID handshake and server-side Safe Teleport handling.
+
+### Performance & Rendering
+- **Large-Map FPS Stability & Atlas/Residency Overhaul**: Fixed a render-thread eviction spin-loop in `MapResidencyManager.enforceBudget()`, eliminated `SurfaceLeafAtlas` full-atlas quarantine stalls with proactive headroom release, raised the balanced VRAM residency ceiling, added fullscreen GPU/source/region cache teardown on map close (`trimForGameplay`), protected the player's minimap neighborhood during wide panning, throttled background worker concurrency, stopped offscreen branch GPU reservation spam, and disabled write-only `.smr2` container writes by default.
+- **Block Colors Mode Switch Optimization**: Eliminated CPU spikes and far-region loading stalls when switching Block Colors styles (`Accurate` / `Vanilla`).
+
+### Fixed
+- **Waypoint Icon Sub-Pixel Jitter**: Switched waypoint icons on the Fullscreen Map, Minimap, and HUD to sub-pixel float pose translation instead of integer rounding at `1.0x` scale, matching the smooth movement of the Red-X pin.
+- **Clickable Chat Coordinates**: Supported decimal coordinates and cross-segment `Component` text matching (such as `/tp` feedback messages).
+- **`1.21.11`–`26.4` Minimap Visibility & Layering**: Checked `debugEntries.isOverlayVisible()` so `F3+B` / `F3+G` no longer hides the minimap, and separated square minimap frame, backdrop, terrain, and HUD render strata via `nextStratum()`.
+
+---
+
 ## [2.3.2] - 2026-12-29
 
 > **Note:** This maintenance release targets Minecraft `26.1`–`26.4.1` (Fabric & NeoForge). Earlier Minecraft versions (`1.20.1`–`1.21.11`) remain on `2.3.0`.
