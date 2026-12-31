@@ -870,8 +870,15 @@ public final class RegionSurfaceLodService {
                 continue;
             }
             long bytes = 66L * 66L * Integer.BYTES;
-            MapRequestLane lane = isVisible(record.key, view)
-                    ? view.lane : MapRequestLane.BACKGROUND;
+            boolean visible = isVisible(record.key, view);
+            if (!visible && (!focused
+                    || MapPerformanceGovernor.getInstance().underPressure())) {
+                // bestPreparedRecord() orders visible records before offscreen ones;
+                // once the top candidate is offscreen, stop so we do not spam denied
+                // BACKGROUND branch reservations every frame.
+                break;
+            }
+            MapRequestLane lane = visible ? view.lane : MapRequestLane.BACKGROUND;
             if (!MapGpuBudgetController.getInstance().tryReserve(
                     MapGpuBudgetController.UploadKind.BRANCH,
                     lane, focused, bytes)) break;

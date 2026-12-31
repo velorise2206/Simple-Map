@@ -1772,6 +1772,7 @@ public class MapTextureManager {
         pruneVisibility(now);
         prunePageDemands(now);
         MapRequestLane effectiveLane = requestedLane;
+        ensureSurfaceAtlasHeadroom(effectiveLane == MapRequestLane.FULLSCREEN ? 64 : 24);
         boolean minimapHot = effectiveLane == MapRequestLane.MINIMAP
                 || (effectiveLane == null && hasFreshMinimapDemand(now));
         // Publication is render-frame driven. Cadence only suppresses duplicate
@@ -2300,10 +2301,28 @@ public class MapTextureManager {
         }
     }
 
+    private boolean isPlayerMinimapNeighborhood(String pageKey) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft == null || minecraft.player == null) return false;
+        PageAddress address = parsePageKey(pageKey);
+        if (address == null) return false;
+        int playerPageX = Math.floorDiv((int) Math.floor(minecraft.player.getX()),
+                MapPageLayout.PAGE_SIZE);
+        int playerPageZ = Math.floorDiv((int) Math.floor(minecraft.player.getZ()),
+                MapPageLayout.PAGE_SIZE);
+        int globalPageX = address.regionX() * MapPageLayout.PAGES_PER_REGION
+                + address.pageX();
+        int globalPageZ = address.regionZ() * MapPageLayout.PAGES_PER_REGION
+                + address.pageZ();
+        return Math.abs(globalPageX - playerPageX) <= 3
+                && Math.abs(globalPageZ - playerPageZ) <= 3;
+    }
+
     private boolean isSurfaceResidencyProtected(PageTextureInfo page,
             long nowNanos, long nowMs) {
         return page != null && (isRecentlyRenderVisible(page)
                 || hasActiveForegroundDemand(page.key, nowMs)
+                || isPlayerMinimapNeighborhood(page.key)
                 || (page.lastGpuPublicationNanos > 0L
                 && nowNanos - page.lastGpuPublicationNanos
                         < SURFACE_RESIDENCY_MIN_HOLD_NANOS));
@@ -4174,43 +4193,81 @@ public class MapTextureManager {
         }
     }
 
+    private void ensureSurfaceAtlasHeadroom(int desiredFreeSlots) {
+        int available = leafAtlas.freeSlotCount() + leafAtlas.quarantinedSlotCount();
+        if (available >= desiredFreeSlots) return;
+        int toRelease = Math.min(32, desiredFreeSlots - available);
+        if (toRelease <= 0) return;
+        releaseColdSurfaceAtlasVictims(null, toRelease, "atlas_headroom_offscreen");
+    }
+
+    private int releaseColdSurfaceAtlasVictims(String protectedKey, int maxVictims,
+            String reason) {
+        if (maxVictims <= 0) return 0;
+        long nowNanos = System.nanoTime();
+        long nowMs = System.currentTimeMillis();
+        PageTextureInfo[] victims = new PageTextureInfo[maxVictims];
+        long[] scores = new long[maxVictims];
+        int count = 0;
+        int released = 0;
+        MapResidencyManager residency = MapResidencyManager.getInstance();
+        synchronized (pageCache) {
+            for (var entry : pageCache.entrySet()) {
+                PageTextureInfo candidate = entry.getValue();
+                if (candidate.pending != null || candidate.atlasSlot < 0
+                        || (protectedKey != null && entry.getKey().equals(protectedKey))
+                        || isSurfaceResidencyProtected(candidate, nowNanos, nowMs)) {
+                    continue;
+                }
+                long score = residency.evictionScore("surface:" + entry.getKey());
+                if (count == maxVictims && score >= scores[count - 1]) continue;
+                int insert = count < maxVictims ? count++ : count - 1;
+                while (insert > 0 && score < scores[insert - 1]) {
+                    victims[insert] = victims[insert - 1];
+                    scores[insert] = scores[insert - 1];
+                    insert--;
+                }
+                victims[insert] = candidate;
+                scores[insert] = score;
+            }
+            for (int i = 0; i < count; i++) {
+                PageTextureInfo victim = victims[i];
+                if (victim != null && victim.atlasSlot >= 0) {
+                    releaseSurfaceAtlasResidency(victim, reason);
+                    released++;
+                }
+            }
+        }
+        return released;
+    }
+
     private int acquireSurfaceAtlasSlot(String protectedKey) {
         int slot = leafAtlas.acquireSlot();
         if (slot >= 0) return slot;
-        if (leafAtlas.quarantinedSlotCount() >= FOCUSED_PAGE_WORK_BUDGET) {
+        if (leafAtlas.quarantinedSlotCount() >= 32) {
             return -1;
         }
-        java.util.List<String> candidates = new java.util.ArrayList<>();
-        java.util.Map<String, PageTextureInfo> byKey = new java.util.HashMap<>();
-        long nowNanos = System.nanoTime();
-        long nowMs = System.currentTimeMillis();
-        for (var entry : pageCache.entrySet()) {
-            PageTextureInfo candidate = entry.getValue();
-            if (candidate.pending != null || candidate.atlasSlot < 0
-                    || entry.getKey().equals(protectedKey)
-                    || isSurfaceResidencyProtected(candidate, nowNanos, nowMs)) continue;
-            String residencyKey = "surface:" + entry.getKey();
-            candidates.add(residencyKey);
-            byKey.put(residencyKey, candidate);
+        if (releaseColdSurfaceAtlasVictims(protectedKey, 8,
+                "atlas_reuse_offscreen") == 0) {
+            return -1;
         }
-        String victimKey = MapResidencyManager.getInstance().chooseVictim(
-                candidates, "surface:" + protectedKey);
-        PageTextureInfo victim = byKey.get(victimKey);
-        if (victim == null) return -1;
-        releaseSurfaceAtlasResidency(victim, "atlas_reuse_offscreen");
         return leafAtlas.acquireSlot();
     }
 
     private PageTextureInfo oldestColdSurfacePage(String protectedKey) {
         long nowNanos = System.nanoTime();
         long nowMs = System.currentTimeMillis();
+        PageTextureInfo fallbackWithReplacement = null;
         for (var entry : pageCache.entrySet()) {
             PageTextureInfo candidate = entry.getValue();
             if (entry.getKey().equals(protectedKey) || candidate.pending != null
                     || isSurfaceResidencyProtected(candidate, nowNanos, nowMs)) continue;
-            if (candidate.atlasSlot < 0 || hasReplacementCoverage(candidate)) return candidate;
+            if (candidate.atlasSlot < 0) return candidate;
+            if (fallbackWithReplacement == null && hasReplacementCoverage(candidate)) {
+                fallbackWithReplacement = candidate;
+            }
         }
-        return null;
+        return fallbackWithReplacement;
     }
 
     private boolean restoreSurfacePageResidency(PageTextureInfo page,
@@ -4830,6 +4887,88 @@ public class MapTextureManager {
                     "page=" + leafKey + " lane=" + lane
                             + " partial=" + anyData
                             + " teleport_recovery=" + teleportForegroundRecovery);
+        }
+    }
+
+    public void trimForGameplay(int centerRx, int centerRz) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft != null && !minecraft.isSameThread()) {
+            minecraft.execute(() -> trimForGameplay(centerRx, centerRz));
+            return;
+        }
+        long nowMs = System.currentTimeMillis();
+        int released = 0;
+        List<PageTextureInfo> retired = new ArrayList<>();
+        synchronized (pageCache) {
+            var iterator = pageCache.entrySet().iterator();
+            while (iterator.hasNext()) {
+                PageTextureInfo page = iterator.next().getValue();
+                if (page == null) continue;
+                PageAddress address = parsePageKey(page.key);
+                if (address == null) continue;
+                int dist = Math.max(Math.abs(address.regionX() - centerRx),
+                        Math.abs(address.regionZ() - centerRz));
+                if (dist <= 2) continue;
+                if (hasActiveMinimapDemand(page.key, nowMs)
+                        || isPlayerMinimapNeighborhood(page.key)) {
+                    continue;
+                }
+                if (page.atlasSlot >= 0 && page.pending == null) {
+                    releaseSurfaceAtlasResidency(page, "fullscreen_close_trim");
+                    released++;
+                }
+                if (dist > 3 && pageCache.size() > 512 && page.pending == null) {
+                    iterator.remove();
+                    retired.add(page);
+                }
+            }
+        }
+        for (PageTextureInfo info : retired) {
+            retire(info);
+        }
+
+        // Prune stale non-minimap completed publications left behind by fullscreen.
+        List<String> staleCompleted = new ArrayList<>();
+        synchronized (completedPagePublications) {
+            for (String leafKey : completedPagePublications) {
+                if (!hasActiveMinimapDemand(leafKey, nowMs)
+                        && !isPlayerMinimapNeighborhood(leafKey)) {
+                    staleCompleted.add(leafKey);
+                }
+            }
+        }
+        for (String leafKey : staleCompleted) {
+            forgetCompletedPagePublication(leafKey);
+            PageTextureInfo page;
+            synchronized (pageCache) {
+                page = pageCache.get(leafKey);
+                if (page != null && page.pending != null && page.pending.isDone()
+                        && !hasActiveMinimapDemand(leafKey, nowMs)
+                        && !isPlayerMinimapNeighborhood(leafKey)) {
+                    page.pending = null;
+                    page.pendingLane = null;
+                    page.pendingCompletionRecorded = false;
+                }
+            }
+        }
+
+        // Prune stale non-minimap residency restore entries.
+        List<String> staleRestores = new ArrayList<>();
+        synchronized (residencyRestoreQueue) {
+            for (String leafKey : residencyRestoreQueue) {
+                if (!hasActiveMinimapDemand(leafKey, nowMs)
+                        && !isPlayerMinimapNeighborhood(leafKey)) {
+                    staleRestores.add(leafKey);
+                }
+            }
+        }
+        for (String leafKey : staleRestores) {
+            forgetResidencyRestore(leafKey);
+        }
+
+        if (released > 0) {
+            MapResidencyManager.getInstance().markCoverageChanged(
+                    MapResidencyManager.Kind.SURFACE_EXACT);
         }
     }
 

@@ -3467,6 +3467,7 @@ public class MapManager {
         trimLoadedRegionsForGameplay(centerRx, centerRz, GAMEPLAY_RETAINED_REGIONS);
         SurfaceRegionSourceDatabase.getInstance()
                 .trimForGameplay(centerRx, centerRz, GAMEPLAY_RETAINED_REGIONS);
+        MapTextureManager.getInstance().trimForGameplay(centerRx, centerRz);
     }
 
     private void trimLoadedRegionsForGameplay(int centerRx, int centerRz, int maxRetained) {

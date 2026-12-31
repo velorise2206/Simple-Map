@@ -81,6 +81,11 @@ public final class SurfaceLeafAtlas {
         return quarantined.size();
     }
 
+    public int freeSlotCount() {
+        drainQuarantinedSlots(System.nanoTime());
+        return free.size();
+    }
+
     private void drainQuarantinedSlots(long nowNanos) {
         while (!quarantined.isEmpty()) {
             QuarantinedSlot head = quarantined.peekFirst();

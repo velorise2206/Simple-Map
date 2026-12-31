@@ -182,8 +182,7 @@ public final class MapMemoryBudgetPolicy {
 
     private static long residentBudgetForAvailableBytes(long availableBytes) {
         long configured = (long) CONFIGURED_BUDGET_MIB << 20;
-        long fixed = plannedAtlasBytes();
-        long desired = Math.max(64L << 20, configured - Math.min(configured / 4L, fixed / 4L));
+        long desired = Math.max(64L << 20, configured);
         if (availableBytes <= 0L) return desired;
         // Never reserve more than one quarter of currently available dedicated
         // VRAM for warm map content. Fixed atlas storage is accounted separately.
@@ -735,6 +734,8 @@ public static final class MapResidencyManager {
                 if (entry.createdNanos == 0L) entry.createdNanos = now;
                 entry.lastResidentNanos = now;
                 if (entry.lastTouchNanos == 0L) entry.lastTouchNanos = now;
+                entry.failedEvictions = 0;
+                entry.blockedUntilNanos = 0L;
             }
 
             long delta = effectiveBytes - oldBytes;
@@ -862,7 +863,10 @@ public static final class MapResidencyManager {
     public long evictionScore(String key) {
         Entry entry = key == null ? null : entries.get(key);
         if (entry == null) return Long.MIN_VALUE / 4;
-        long now = System.nanoTime();
+        return evictionScore(entry, System.nanoTime());
+    }
+
+    private static long evictionScore(Entry entry, long now) {
         long laneAge = now - entry.lastLaneNanos;
         int laneRank = laneAge > 3_000_000_000L ? 0 : entry.strongestLaneRank;
         long recentBucket = Math.max(0L,
@@ -880,7 +884,10 @@ public static final class MapResidencyManager {
     public boolean isPinned(String key) {
         Entry entry = key == null ? null : entries.get(key);
         if (entry == null) return false;
-        long now = System.nanoTime();
+        return isPinned(entry, System.nanoTime());
+    }
+
+    private static boolean isPinned(Entry entry, long now) {
         long age = now - entry.lastLaneNanos;
         if (entry.strongestLaneRank >= MapRequestLane.MINIMAP.rank()) {
             return age <= MINIMAP_PIN_NANOS;
@@ -893,12 +900,14 @@ public static final class MapResidencyManager {
 
     public String chooseVictim(Collection<String> candidates, String protectedKey) {
         if (candidates == null || candidates.isEmpty()) return null;
+        long now = System.nanoTime();
         String best = null;
         long bestScore = Long.MAX_VALUE;
         for (String candidate : candidates) {
-            if (candidate == null || candidate.equals(protectedKey)
-                    || isPinned(candidate)) continue;
-            long score = evictionScore(candidate);
+            if (candidate == null || candidate.equals(protectedKey)) continue;
+            Entry entry = entries.get(candidate);
+            if (entry != null && isPinned(entry, now)) continue;
+            long score = entry == null ? Long.MIN_VALUE / 4 : evictionScore(entry, now);
             if (best == null || score < bestScore) {
                 best = candidate;
                 bestScore = score;
@@ -909,7 +918,8 @@ public static final class MapResidencyManager {
         // entry is pinned, pick the least-important non-protected fallback.
         for (String candidate : candidates) {
             if (candidate == null || candidate.equals(protectedKey)) continue;
-            long score = evictionScore(candidate);
+            Entry entry = entries.get(candidate);
+            long score = entry == null ? Long.MIN_VALUE / 4 : evictionScore(entry, now);
             if (best == null || score < bestScore) {
                 best = candidate;
                 bestScore = score;
@@ -926,18 +936,30 @@ public static final class MapResidencyManager {
      */
     public boolean enforceBudget(String protectedKey, MapRequestLane requesterLane) {
         long budget = MapMemoryBudgetPolicy.residentContentBudgetBytes();
-        if (budget <= 0L) return true;
-        int guard = 0;
-        while (residentBytes.get() > budget && guard++ < 128) {
-            long current = residentBytes.get();
-            boolean emergency = current > budget + budget / 10L;
-            EntryCandidate victim = chooseGlobalVictim(protectedKey, emergency);
-            if (victim == null) {
-                budgetFailures.incrementAndGet();
-                return false;
+        long current = residentBytes.get();
+        if (budget <= 0L || current <= budget) return true;
+        long deadlineNanos = System.nanoTime() + 350_000L;
+        int maxEvictions = 16;
+        int maxFailedAttempts = 8;
+        boolean emergency = current > budget + budget / 10L;
+        EntryCandidate[] candidates = collectGlobalVictims(
+                protectedKey, emergency, maxEvictions + maxFailedAttempts);
+        if (candidates.length == 0) {
+            budgetFailures.incrementAndGet();
+            return false;
+        }
+        int evictions = 0;
+        int failedAttempts = 0;
+        for (EntryCandidate victim : candidates) {
+            if (residentBytes.get() <= budget
+                    || evictions >= maxEvictions
+                    || failedAttempts >= maxFailedAttempts
+                    || System.nanoTime() >= deadlineNanos) {
+                break;
             }
             Entry entry = entries.get(victim.key);
-            EvictionHandler handler = entry == null ? null : entry.evictionHandler;
+            if (entry == null) continue;
+            EvictionHandler handler = entry.evictionHandler;
             boolean evicted = false;
             try {
                 evicted = handler != null && handler.evict();
@@ -947,48 +969,53 @@ public static final class MapResidencyManager {
             if (evicted) {
                 // Handlers normally call remove() themselves. If one does not,
                 // retire it here exactly once and keep byte accounting coherent.
-                if (entry != null) {
-                    synchronized (entry) {
-                        if (entries.remove(victim.key, entry)) {
-                            residentBytes.addAndGet(-Math.max(0L, entry.estimatedBytes));
-                            contentRevision.incrementAndGet();
-                            incrementFamilyRevision(entry.kind);
-                        }
+                synchronized (entry) {
+                    if (entries.remove(victim.key, entry)) {
+                        residentBytes.addAndGet(-Math.max(0L, entry.estimatedBytes));
+                        contentRevision.incrementAndGet();
+                        incrementFamilyRevision(entry.kind);
                     }
                 }
+                entry.failedEvictions = 0;
                 globalEvictions.incrementAndGet();
-            } else if (entry != null) {
-                // Do not spin forever on a manager that cannot evict during an
-                // active render batch. Mark it unavailable for this enforcement.
-                entry.blockedUntilNanos = System.nanoTime() + 100_000_000L;
+                evictions++;
+            } else {
+                int failures = Math.min(4, entry.failedEvictions + 1);
+                entry.failedEvictions = failures;
+                entry.blockedUntilNanos = System.nanoTime()
+                        + (500_000_000L << Math.min(3, failures - 1));
+                failedAttempts++;
             }
         }
         return residentBytes.get() <= budget;
     }
 
-    private EntryCandidate chooseGlobalVictim(String protectedKey,
-            boolean emergency) {
+    private EntryCandidate[] collectGlobalVictims(String protectedKey,
+            boolean emergency, int maxCandidates) {
+        if (maxCandidates <= 0) return new EntryCandidate[0];
         long now = System.nanoTime();
-        String bestKey = null;
-        long bestScore = Long.MAX_VALUE;
+        EntryCandidate[] top = new EntryCandidate[maxCandidates];
+        int count = 0;
         for (Map.Entry<String, Entry> mapEntry : entries.entrySet()) {
             String key = mapEntry.getKey();
             Entry entry = mapEntry.getValue();
             if (key == null || key.equals(protectedKey)
                     || entry.evictionHandler == null
                     || entry.blockedUntilNanos > now) continue;
-            boolean pinned = isPinned(key);
-            if (pinned) {
+            if (isPinned(entry, now)) {
                 if (entry.strongestLaneRank >= MapRequestLane.MINIMAP.rank()) continue;
                 if (!emergency) continue;
             }
-            long score = evictionScore(key);
-            if (bestKey == null || score < bestScore) {
-                bestKey = key;
-                bestScore = score;
+            long score = evictionScore(entry, now);
+            if (count == maxCandidates && score >= top[count - 1].score) continue;
+            int insert = count < maxCandidates ? count++ : count - 1;
+            while (insert > 0 && score < top[insert - 1].score) {
+                top[insert] = top[insert - 1];
+                insert--;
             }
+            top[insert] = new EntryCandidate(key, score);
         }
-        return bestKey == null ? null : new EntryCandidate(bestKey, bestScore);
+        return count == maxCandidates ? top : java.util.Arrays.copyOf(top, count);
     }
 
     private long estimatedResidentBytes() {
@@ -996,9 +1023,10 @@ public static final class MapResidencyManager {
     }
 
     public Snapshot snapshot() {
+        long now = System.nanoTime();
         int pinned = 0;
         for (Map.Entry<String, Entry> mapEntry : entries.entrySet()) {
-            if (isPinned(mapEntry.getKey())) pinned++;
+            if (isPinned(mapEntry.getValue(), now)) pinned++;
         }
         return new Snapshot(entries.size(), pinned, estimatedResidentBytes(),
                 MapMemoryBudgetPolicy.residentContentBudgetBytes(),
@@ -1013,6 +1041,7 @@ public static final class MapResidencyManager {
         private volatile long lastTouchNanos;
         private volatile long lastLaneNanos;
         private volatile long blockedUntilNanos;
+        private volatile int failedEvictions;
         private volatile int strongestLaneRank;
         private volatile EvictionHandler evictionHandler;
     }
