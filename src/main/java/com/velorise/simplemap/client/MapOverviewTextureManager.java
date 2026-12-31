@@ -253,6 +253,10 @@ public final class MapOverviewTextureManager {
                 focusPageX, focusPageZ, lane);
     }
 
+    public void clearFullscreenView() {
+        regionLodService.clearFullscreenView();
+    }
+
     public CaveAtlasRegion peekSurfaceBranch(int level, int nodeX, int nodeZ) {
         return surfaceLodTree.peek(currentDimension(), level, nodeX, nodeZ);
     }

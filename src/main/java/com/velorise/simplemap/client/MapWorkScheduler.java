@@ -75,9 +75,9 @@ public final class MapWorkScheduler {
     // Minecraft render, integrated-server and chunk-meshing threads keep at least
     // two logical processors and map CPU concurrency is capped at eight.
     private static final int CPU_THREADS = Math.max(2,
-            Math.min(8, Math.max(2, PROCESSORS - 2)));
+            Math.min(4, Math.max(2, PROCESSORS / 3)));
     private static final int IO_THREADS = Math.max(2,
-            Math.min(4, Math.max(2, PROCESSORS / 4)));
+            Math.min(3, Math.max(2, PROCESSORS / 4)));
     private static final MapRequestLane[] REQUEST_LANES = MapRequestLane.values();
 
     /** Cost units are deliberately coarse; they represent retained snapshots and

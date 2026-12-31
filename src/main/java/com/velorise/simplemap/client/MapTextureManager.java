@@ -83,7 +83,7 @@ public class MapTextureManager {
             MapMemoryBudgetPolicy.legacyRegionLimit();
     private static final int MAX_TEXTURE_PAGES = Math.max(
             SurfaceLeafAtlas.SLOT_COUNT,
-            Math.min(3072, SurfaceLeafAtlas.SLOT_COUNT * 2));
+            Math.min(1536, SurfaceLeafAtlas.SLOT_COUNT * 2));
     private static final int MAX_VISIBLE_HISTORY = MAX_TEXTURE_REGIONS * 4;
     private static final long VISIBLE_TTL_MS = 2_000L;
     /** Wait for a brief quiet period before rebuilding a 512x512 region. */
@@ -4830,6 +4830,29 @@ public class MapTextureManager {
                     "page=" + leafKey + " lane=" + lane
                             + " partial=" + anyData
                             + " teleport_recovery=" + teleportForegroundRecovery);
+        }
+    }
+
+    public void clearFullscreenDemand() {
+        long nowMs = System.currentTimeMillis();
+        synchronized (dirtyTextures) {
+            var demandIt = pageDemands.entrySet().iterator();
+            while (demandIt.hasNext()) {
+                var entry = demandIt.next();
+                SurfacePageDemand demand = entry.getValue();
+                demand.clearLane(MapRequestLane.FULLSCREEN);
+                if (demand.effectiveLane(nowMs) == null) {
+                    String leafKey = entry.getKey();
+                    demandIt.remove();
+                    dirtyPages.remove(leafKey);
+                    dirtyPageSubtileMasks.remove(leafKey);
+                    firstDirtyPageNanos.remove(leafKey);
+                    lastDirtyPageNanos.remove(leafKey);
+                    ExactPageStateTracker.getInstance().removeIfState(
+                            "surface:" + leafKey, ExactPageState.REQUESTED);
+                }
+            }
+            fullscreenExactSuppressed = false;
         }
     }
 

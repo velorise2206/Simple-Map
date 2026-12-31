@@ -281,9 +281,12 @@ public final class MapViewportCoordinator {
         fullscreenRequest = null;
         fullscreenGeneration++;
         MapWorkScheduler.bumpViewport(MapRequestLane.FULLSCREEN);
+        MapTextureManager.getInstance().clearFullscreenDemand();
+        MapOverviewTextureManager.getInstance().clearFullscreenView();
         lastFullscreenCaveSourceRun = 0L;
         layerStream = new LayerStreamState();
         MapPerformanceGovernor.getInstance().setFullscreenState(false, false);
+        MapManager.getInstance().onFullscreenClosed();
     }
 
     /** Drops only selected-Y traversal state while retaining warm GPU textures. */

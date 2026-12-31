@@ -7,7 +7,7 @@ package com.velorise.simplemap.client;
  */
 public enum MapRequestLane {
     MINIMAP(4, 2_000_000, 0, 10_000L),
-    FULLSCREEN(3, 1_250_000, 1, 10_000L),
+    FULLSCREEN(3, 1_250_000, 1, 2_000L),
     BACKGROUND(2, 350_000, 2, 5_000L),
     PREFETCH(1, 100_000, 3, 10_000L);
 

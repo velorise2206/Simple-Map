@@ -1405,18 +1405,11 @@ public static final class RegionContainerV2 {
         public record Summary(int queued, long surfaceCommitted,
                 long caveCommitted, long failures, long recoveries) { }
 
+        private static final boolean ENABLED =
+                Boolean.getBoolean("simplemap.enablePersistenceV2");
         private static final MapPersistenceV2Service INSTANCE =
                 new MapPersistenceV2Service();
-        private final ExecutorService writer = Executors.newSingleThreadExecutor(r -> {
-            Thread thread = new Thread(r, "SimpleMap-PersistenceV2");
-            thread.setDaemon(true);
-            return thread;
-        });
-        private final ExecutorService loader = Executors.newFixedThreadPool(2, r -> {
-            Thread thread = new Thread(r, "SimpleMap-PersistenceV2-Read");
-            thread.setDaemon(true);
-            return thread;
-        });
+        private volatile ExecutorService writer;
         private final AtomicInteger queued = new AtomicInteger();
         private long surfaceCommitted;
         private long caveCommitted;
@@ -1426,16 +1419,29 @@ public static final class RegionContainerV2 {
         private MapPersistenceV2Service() { }
         public static MapPersistenceV2Service getInstance() { return INSTANCE; }
 
+        private synchronized ExecutorService writer() {
+            ExecutorService current = writer;
+            if (current == null) {
+                current = Executors.newSingleThreadExecutor(r -> {
+                    Thread thread = new Thread(r, "SimpleMap-PersistenceV2");
+                    thread.setDaemon(true);
+                    return thread;
+                });
+                writer = current;
+            }
+            return current;
+        }
+
         public boolean caveArchiveRegionExists(File dimensionDirectory,
                 int regionX, int regionZ) {
-            return dimensionDirectory != null
+            return ENABLED && dimensionDirectory != null
                     && Files.isRegularFile(containerPath(dimensionDirectory, regionX, regionZ));
         }
 
         public CompletableFuture<Boolean> appendSurface(File dimensionDirectory,
                 long worldIdentity, int regionX, int regionZ, long sourceRevision,
                 long styleRevision, RegionDataStore.StoredRegion region) {
-            if (dimensionDirectory == null || region == null) {
+            if (!ENABLED || dimensionDirectory == null || region == null) {
                 return CompletableFuture.completedFuture(false);
             }
             byte[] payload;
@@ -1481,7 +1487,7 @@ public static final class RegionContainerV2 {
                 } finally {
                     queued.decrementAndGet();
                 }
-            }, writer);
+            }, writer());
         }
 
         private static Path containerPath(File dimensionDirectory,

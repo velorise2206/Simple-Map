@@ -73,7 +73,8 @@ import java.util.concurrent.locks.ReentrantLock;
 public class MapManager {
     private static final Logger LOGGER = LogManager.getLogger();
     private static final MapManager INSTANCE = new MapManager();
-    private static final int MAX_LOADED_REGIONS = 160;
+    private static final int MAX_LOADED_REGIONS = 64;
+    private static final int GAMEPLAY_RETAINED_REGIONS = 25;
     private static final int PIXEL_COUNT = 512 * 512;
     /** One corrupt live chunk is enough evidence; isolated legacy fallback pixels are not. */
     private static final int FOREIGN_DIMENSION_COLUMN_THRESHOLD = 64;
@@ -3416,6 +3417,57 @@ public class MapManager {
         else if (workKey != null) graph.markCacheDirty(workKey,
                 snapshot.sourceRevision(), RegionRecord.ALL_LEAVES);
         return accepted;
+    }
+
+    public void onFullscreenClosed() {
+        Minecraft mc = Minecraft.getInstance();
+        int centerRx = 0;
+        int centerRz = 0;
+        if (mc != null && mc.player != null) {
+            centerRx = Math.floorDiv((int) Math.floor(mc.player.getX()), 512);
+            centerRz = Math.floorDiv((int) Math.floor(mc.player.getZ()), 512);
+        }
+        trimLoadedRegionsForGameplay(centerRx, centerRz, GAMEPLAY_RETAINED_REGIONS);
+        SurfaceRegionSourceDatabase.getInstance()
+                .trimForGameplay(centerRx, centerRz, GAMEPLAY_RETAINED_REGIONS);
+    }
+
+    private void trimLoadedRegionsForGameplay(int centerRx, int centerRz, int maxRetained) {
+        synchronized (loadedRegions) {
+            while (loadedRegions.size() > maxRetained) {
+                long selectedKey = Long.MIN_VALUE;
+                Region farthest = null;
+                int farthestDist = -1;
+                for (Long2ObjectMap.Entry<Region> candidate
+                        : loadedRegions.long2ObjectEntrySet()) {
+                    Region region = candidate.getValue();
+                    if (!region.isLoaded()) continue;
+                    int dist = Math.max(Math.abs(region.rx - centerRx),
+                            Math.abs(region.rz - centerRz));
+                    if (dist <= 2) continue; // Keep player's immediate 5x5 region neighborhood
+                    if (dist > farthestDist) {
+                        farthestDist = dist;
+                        selectedKey = candidate.getLongKey();
+                        farthest = region;
+                    }
+                }
+                if (farthest == null) return;
+                loadedRegions.remove(selectedKey);
+                boolean dirty;
+                synchronized (dirtyRegions) {
+                    dirty = dirtyRegions.remove(selectedKey);
+                }
+                if (dirty && currentDimensionDir != null
+                        && !saveRegionSnapshot(farthest, currentDimensionDir, false)) {
+                    loadedRegions.putAndMoveToLast(selectedKey, farthest);
+                    synchronized (dirtyRegions) {
+                        dirtyRegions.add(selectedKey);
+                    }
+                    return;
+                }
+                farthest.close();
+            }
+        }
     }
 
     private void evictOldRegions() {

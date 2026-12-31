@@ -41,7 +41,7 @@ public final class SurfaceRegionSourceDatabase {
     private static final SurfaceRegionSourceDatabase INSTANCE =
             new SurfaceRegionSourceDatabase();
 
-    private static final int MAX_SOURCE_REGIONS = 160;
+    private static final int MAX_SOURCE_REGIONS = 64;
     private static final int MAX_CAPTURE_REGIONS = 4;
     // Chunk completion wakes the affected capture immediately. Keep only a slow
     // safety retry for unchanged partial windows; rebuilding the same incomplete
@@ -1332,6 +1332,30 @@ public final class SurfaceRegionSourceDatabase {
         return MapMemoryLeaseManager.tryAcquire(
                 MapMemoryLeaseManager.Category.PENDING_SOURCE,
                 CHUNK_SOURCE_BYTES, lane);
+    }
+
+    public void trimForGameplay(int centerRegionX, int centerRegionZ, int maxRetained) {
+        synchronized (sources) {
+            while (sources.size() > maxRetained) {
+                SourceKey victimKey = null;
+                SurfaceRegionSource victim = null;
+                int farthestDist = -1;
+                for (Map.Entry<SourceKey, SurfaceRegionSource> entry : sources.entrySet()) {
+                    SourceKey key = entry.getKey();
+                    int dist = Math.max(Math.abs(key.regionX() - centerRegionX),
+                            Math.abs(key.regionZ() - centerRegionZ));
+                    if (dist <= 2) continue; // Keep player's immediate 5x5 region neighborhood
+                    if (dist > farthestDist) {
+                        farthestDist = dist;
+                        victimKey = key;
+                        victim = entry.getValue();
+                    }
+                }
+                if (victimKey == null) return;
+                sources.remove(victimKey);
+                retireSourceLocked(victim);
+            }
+        }
     }
 
     private void trimSources(SourceKey protectedKey) {

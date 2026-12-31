@@ -267,9 +267,11 @@ public class MapScreen extends Screen {
     private int toolbarStepY;
     private int toolbarWidth;
     private int toolbarRows;
+    private boolean fullscreenClosed;
 
     @Override
     protected void init() {
+        fullscreenClosed = false;
         rightPressActive = false;
         rightDragMoved = false;
         exportModalOpen = false;
@@ -4085,14 +4087,21 @@ public class MapScreen extends Screen {
         // Retain the selected dimension in MapManager when closing MapScreen so
         // the Minimap can display the chosen dimension with proportional coordinate scaling
         // (1:8 Nether <-> Overworld), cross-dimension scaling.
-        MapViewportCoordinator.getInstance().closeFullscreen();
-        FullscreenMapFramebufferRenderer.getInstance().destroy();
+        closeFullscreenResources();
         super.onClose();
     }
 
     @Override
     public void removed() {
+        closeFullscreenResources();
         super.removed();
+    }
+
+    private void closeFullscreenResources() {
+        if (fullscreenClosed) return;
+        fullscreenClosed = true;
+        MapViewportCoordinator.getInstance().closeFullscreen();
+        FullscreenMapFramebufferRenderer.getInstance().destroy();
     }
 
     @Override

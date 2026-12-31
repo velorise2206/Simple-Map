@@ -220,6 +220,17 @@ public final class RegionSurfaceLodService {
         visibleView = next;
     }
 
+    public void clearFullscreenView() {
+        VisibleView current = visibleView;
+        if (current != null && current.lane == MapRequestLane.FULLSCREEN) {
+            visibleView = VisibleView.none();
+            visibleLoadSignature = Long.MIN_VALUE;
+            visibleRegionPlan = new long[0];
+            visibleLoadCursor = 0;
+            directScanCursor = 0;
+        }
+    }
+
     /**
      * Bounded client/render-thread runner. Source capture is admitted here, while
      * all projection and parent reduction executes on shared workers.
