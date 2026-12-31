@@ -6,6 +6,7 @@ import com.velorise.simplemap.network.payload.RequestRegionFilePayload;
 import com.velorise.simplemap.network.payload.SaveBookCompletePayload;
 import com.velorise.simplemap.network.payload.SendLearnRegionPayload;
 import com.velorise.simplemap.network.payload.SyncConfigPayload;
+import com.velorise.simplemap.network.payload.WorldIdentityPayload;
 
 import java.util.Objects;
 import java.util.concurrent.Executor;
@@ -15,6 +16,8 @@ import java.util.function.BiConsumer;
 // The physical client installs real handlers during its dedicated mod bootstrap.
 public final class ClientPayloadHooks {
     private static final BiConsumer<SyncConfigPayload, Executor> NO_SYNC = (payload, executor) -> {
+    };
+    private static final BiConsumer<WorldIdentityPayload, Executor> NO_WORLD_ID = (payload, executor) -> {
     };
     private static final BiConsumer<RequestRegionFilePayload, Executor> NO_REGION_REQUEST =
             (payload, executor) -> {
@@ -30,6 +33,7 @@ public final class ClientPayloadHooks {
             };
 
     private static volatile BiConsumer<SyncConfigPayload, Executor> syncConfig = NO_SYNC;
+    private static volatile BiConsumer<WorldIdentityPayload, Executor> worldIdentity = NO_WORLD_ID;
     private static volatile BiConsumer<RequestRegionFilePayload, Executor> requestRegion = NO_REGION_REQUEST;
     private static volatile BiConsumer<SaveBookCompletePayload, Executor> saveComplete = NO_SAVE_COMPLETE;
     private static volatile BiConsumer<SendLearnRegionPayload, Executor> learnRegion = NO_LEARN_REGION;
@@ -49,6 +53,14 @@ public final class ClientPayloadHooks {
         saveComplete = Objects.requireNonNull(saveCompleteHandler, "saveCompleteHandler");
         learnRegion = Objects.requireNonNull(learnRegionHandler, "learnRegionHandler");
         learnComplete = Objects.requireNonNull(learnCompleteHandler, "learnCompleteHandler");
+    }
+
+    public static void installWorldIdentity(BiConsumer<WorldIdentityPayload, Executor> handler) {
+        worldIdentity = Objects.requireNonNull(handler, "worldIdentityHandler");
+    }
+
+    public static void handleWorldIdentity(WorldIdentityPayload payload, Executor executor) {
+        worldIdentity.accept(payload, executor);
     }
 
     public static void handleSyncConfig(SyncConfigPayload payload, Executor executor) {
@@ -80,6 +92,7 @@ import com.velorise.simplemap.network.payload.RequestRegionFilePayload;
 import com.velorise.simplemap.network.payload.SaveBookCompletePayload;
 import com.velorise.simplemap.network.payload.SendLearnRegionPayload;
 import com.velorise.simplemap.network.payload.SyncConfigPayload;
+import com.velorise.simplemap.network.payload.WorldIdentityPayload;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.Objects;
@@ -89,6 +102,8 @@ import java.util.function.BiConsumer;
 // The physical client installs real handlers during its dedicated mod bootstrap.
 public final class ClientPayloadHooks {
     private static final BiConsumer<SyncConfigPayload, IPayloadContext> NO_SYNC = (payload, context) -> {
+    };
+    private static final BiConsumer<WorldIdentityPayload, IPayloadContext> NO_WORLD_ID = (payload, context) -> {
     };
     private static final BiConsumer<RequestRegionFilePayload, IPayloadContext> NO_REGION_REQUEST =
             (payload, context) -> {
@@ -104,6 +119,7 @@ public final class ClientPayloadHooks {
             };
 
     private static volatile BiConsumer<SyncConfigPayload, IPayloadContext> syncConfig = NO_SYNC;
+    private static volatile BiConsumer<WorldIdentityPayload, IPayloadContext> worldIdentity = NO_WORLD_ID;
     private static volatile BiConsumer<RequestRegionFilePayload, IPayloadContext> requestRegion = NO_REGION_REQUEST;
     private static volatile BiConsumer<SaveBookCompletePayload, IPayloadContext> saveComplete = NO_SAVE_COMPLETE;
     private static volatile BiConsumer<SendLearnRegionPayload, IPayloadContext> learnRegion = NO_LEARN_REGION;
@@ -123,6 +139,14 @@ public final class ClientPayloadHooks {
         saveComplete = Objects.requireNonNull(saveCompleteHandler, "saveCompleteHandler");
         learnRegion = Objects.requireNonNull(learnRegionHandler, "learnRegionHandler");
         learnComplete = Objects.requireNonNull(learnCompleteHandler, "learnCompleteHandler");
+    }
+
+    public static void installWorldIdentity(BiConsumer<WorldIdentityPayload, IPayloadContext> handler) {
+        worldIdentity = Objects.requireNonNull(handler, "worldIdentityHandler");
+    }
+
+    public static void handleWorldIdentity(WorldIdentityPayload payload, IPayloadContext context) {
+        worldIdentity.accept(payload, context);
     }
 
     public static void handleSyncConfig(SyncConfigPayload payload, IPayloadContext context) {
@@ -155,6 +179,7 @@ import com.velorise.simplemap.network.payload.RequestRegionFilePayload;
 import com.velorise.simplemap.network.payload.SaveBookCompletePayload;
 import com.velorise.simplemap.network.payload.SendLearnRegionPayload;
 import com.velorise.simplemap.network.payload.SyncConfigPayload;
+import com.velorise.simplemap.network.payload.WorldIdentityPayload;
 
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -162,12 +187,14 @@ import java.util.function.Consumer;
 // Common-side dispatch bridge for play-to-client payload handlers on 1.20.1.
 public final class ClientPayloadHooks {
     private static final Consumer<SyncConfigPayload> NO_SYNC = payload -> {};
+    private static final Consumer<WorldIdentityPayload> NO_WORLD_ID = payload -> {};
     private static final Consumer<RequestRegionFilePayload> NO_REGION_REQUEST = payload -> {};
     private static final Consumer<SaveBookCompletePayload> NO_SAVE_COMPLETE = payload -> {};
     private static final Consumer<SendLearnRegionPayload> NO_LEARN_REGION = payload -> {};
     private static final Consumer<LearnBookCompletePayload> NO_LEARN_COMPLETE = payload -> {};
 
     private static volatile Consumer<SyncConfigPayload> syncConfig = NO_SYNC;
+    private static volatile Consumer<WorldIdentityPayload> worldIdentity = NO_WORLD_ID;
     private static volatile Consumer<RequestRegionFilePayload> requestRegion = NO_REGION_REQUEST;
     private static volatile Consumer<SaveBookCompletePayload> saveComplete = NO_SAVE_COMPLETE;
     private static volatile Consumer<SendLearnRegionPayload> learnRegion = NO_LEARN_REGION;
@@ -187,6 +214,14 @@ public final class ClientPayloadHooks {
         saveComplete = Objects.requireNonNull(saveCompleteHandler, "saveCompleteHandler");
         learnRegion = Objects.requireNonNull(learnRegionHandler, "learnRegionHandler");
         learnComplete = Objects.requireNonNull(learnCompleteHandler, "learnCompleteHandler");
+    }
+
+    public static void installWorldIdentity(Consumer<WorldIdentityPayload> handler) {
+        worldIdentity = Objects.requireNonNull(handler, "worldIdentityHandler");
+    }
+
+    public static void handleWorldIdentity(WorldIdentityPayload payload) {
+        worldIdentity.accept(payload);
     }
 
     public static void handleSyncConfig(SyncConfigPayload payload) {

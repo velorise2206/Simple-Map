@@ -110,6 +110,7 @@ private Button minimapBiomeButton;
 private Button minimapTimeButton;
 private Button tpCommandButton;
 private Button safeTeleportButton;
+private Button worldProfilesButton;
 
 // Shared color editor: one input and a small reusable saved-color palette.
 private static final String[] COLOR_TARGET_NAMES = { "Arrow", "Ring", "Compass", "Coords" };
@@ -720,6 +721,17 @@ protected void init() {
             .build();
     this.addRenderableWidget(resetToDefaultButton);
 
+    worldProfilesButton = Button.builder(
+            Component.translatable("gui.simplemap.option.world_profiles"),
+            button -> {
+                if (this.minecraft != null) {
+                    this.minecraft.gui.setScreen(new WorldProfileScreen(this));
+                }
+            }).bounds(col2X, r4Y, colW, 20)
+            .tooltip(Tooltip.create(Component.translatable("gui.simplemap.tooltip.world_profiles")))
+            .build();
+    this.addRenderableWidget(worldProfilesButton);
+
     // ==================== DONE BUTTON ====================
     doneButton = Button.builder(
             Component.translatable("gui.simplemap.done"),
@@ -866,6 +878,8 @@ private void updateWidgetVisibility() {
     }
     if (resetToDefaultButton != null)
         resetToDefaultButton.visible = showSystem;
+    if (worldProfilesButton != null)
+        worldProfilesButton.visible = showSystem;
     if (scanSlider != null)
         scanSlider.visible = showSystem;
     if (displayFlowersButton != null)

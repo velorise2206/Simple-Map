@@ -350,6 +350,46 @@ public final class PinNavigation {
         rebuildSnapshotsLocked();
     }
 
+    public static List<Waypoint> readWaypointsFromFile(File file) {
+        List<Waypoint> loaded = new ArrayList<>();
+        if (file == null || !file.isFile()) return loaded;
+        try (var reader = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
+            Waypoint[] data = GSON.fromJson(reader, Waypoint[].class);
+            if (data != null) {
+                for (Waypoint waypoint : data) {
+                    if (waypoint == null || !Double.isFinite(waypoint.x)
+                            || !Double.isFinite(waypoint.z)) continue;
+                    loaded.add(Waypoint.loaded(waypoint));
+                    if (loaded.size() >= MAX_WAYPOINTS) break;
+                }
+            }
+        } catch (Exception exception) {
+            LOGGER.warn("Failed to read waypoints from {}", file, exception);
+        }
+        return loaded;
+    }
+
+    public static boolean writeWaypointsToFile(File file, List<Waypoint> list) {
+        if (file == null || list == null) return false;
+        Path target = file.toPath();
+        Path temporary = target.resolveSibling(target.getFileName() + ".tmp");
+        try {
+            if (target.getParent() != null) Files.createDirectories(target.getParent());
+            try (Writer writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8)) {
+                GSON.toJson(list, writer);
+            }
+            moveReplacing(temporary, target);
+            return true;
+        } catch (IOException exception) {
+            LOGGER.error("Failed to write waypoints atomically to {}", file, exception);
+            try {
+                Files.deleteIfExists(temporary);
+            } catch (IOException ignored) {
+            }
+            return false;
+        }
+    }
+
     public synchronized void saveWaypoints() {
         if (currentWaypointsFile == null) return;
         Path target = currentWaypointsFile.toPath();

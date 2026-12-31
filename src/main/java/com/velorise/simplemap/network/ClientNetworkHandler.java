@@ -15,6 +15,7 @@ import com.velorise.simplemap.network.payload.SaveBookCompletePayload;
 import com.velorise.simplemap.network.payload.SendLearnRegionPayload;
 import com.velorise.simplemap.network.payload.SendRegionFilePayload;
 import com.velorise.simplemap.network.payload.SyncConfigPayload;
+import com.velorise.simplemap.network.payload.WorldIdentityPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -46,12 +47,15 @@ public final class ClientNetworkHandler {
                 ClientNetworkHandler::handleSaveBookComplete,
                 ClientNetworkHandler::handleSendLearnRegion,
                 ClientNetworkHandler::handleLearnBookComplete);
+        ClientPayloadHooks.installWorldIdentity(ClientNetworkHandler::handleWorldIdentity);
 
         if (receiversRegistered) return;
         receiversRegistered = true;
 
         ClientPlayNetworking.registerGlobalReceiver(SyncConfigPayload.TYPE,
                 (payload, context) -> ClientPayloadHooks.handleSyncConfig(payload, context.client()));
+        ClientPlayNetworking.registerGlobalReceiver(WorldIdentityPayload.TYPE,
+                (payload, context) -> ClientPayloadHooks.handleWorldIdentity(payload, context.client()));
         ClientPlayNetworking.registerGlobalReceiver(RequestRegionFilePayload.TYPE,
                 (payload, context) -> ClientPayloadHooks.handleRequestRegion(payload, context.client()));
         ClientPlayNetworking.registerGlobalReceiver(SaveBookCompletePayload.TYPE,
@@ -78,6 +82,18 @@ public final class ClientNetworkHandler {
         }
         ClientPlayNetworking.send(payload);
         return true;
+    }
+
+    static void handleWorldIdentity(WorldIdentityPayload payload, Executor executor) {
+        executor.execute(() -> {
+            if (Minecraft.getInstance().getConnection() == null) return;
+            String uuid = ServerWorldIdentityHelper.sanitizeWorldUuid(payload.worldUuid());
+            if (uuid.isEmpty()) return;
+            com.velorise.simplemap.client.WorldIdentityManager.getInstance().onServerWorldIdentity(uuid);
+            if (Minecraft.getInstance().level != null) {
+                MapManager.getInstance().updateWorldAndDimension(Minecraft.getInstance());
+            }
+        });
     }
 
     static void handleSyncConfig(SyncConfigPayload payload, Executor executor) {
@@ -270,6 +286,7 @@ import com.velorise.simplemap.network.payload.SendLearnRegionPayload;
 import com.velorise.simplemap.network.payload.SendRegionFilePayload;
 import com.velorise.simplemap.network.payload.SimpleMapPayload;
 import com.velorise.simplemap.network.payload.SyncConfigPayload;
+import com.velorise.simplemap.network.payload.WorldIdentityPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.client.Minecraft;
@@ -299,6 +316,7 @@ public final class ClientNetworkHandler {
                 ClientNetworkHandler::handleSaveBookComplete,
                 ClientNetworkHandler::handleSendLearnRegion,
                 ClientNetworkHandler::handleLearnBookComplete);
+        ClientPayloadHooks.installWorldIdentity(ClientNetworkHandler::handleWorldIdentity);
 
         if (clientReceiversRegistered) return;
         clientReceiversRegistered = true;
@@ -307,6 +325,11 @@ public final class ClientNetworkHandler {
                 (client, handler, buf, responseSender) -> {
                     SyncConfigPayload payload = SyncConfigPayload.read(buf);
                     client.execute(() -> ClientPayloadHooks.handleSyncConfig(payload));
+                });
+        ClientPlayNetworking.registerGlobalReceiver(WorldIdentityPayload.ID,
+                (client, handler, buf, responseSender) -> {
+                    WorldIdentityPayload payload = WorldIdentityPayload.read(buf);
+                    client.execute(() -> ClientPayloadHooks.handleWorldIdentity(payload));
                 });
         ClientPlayNetworking.registerGlobalReceiver(RequestRegionFilePayload.ID,
                 (client, handler, buf, responseSender) -> {
@@ -346,6 +369,18 @@ public final class ClientNetworkHandler {
         payload.write(buf);
         ClientPlayNetworking.send(payload.id(), buf);
         return true;
+    }
+
+    static void handleWorldIdentity(WorldIdentityPayload payload) {
+        Minecraft.getInstance().execute(() -> {
+            if (Minecraft.getInstance().getConnection() == null) return;
+            String uuid = ServerWorldIdentityHelper.sanitizeWorldUuid(payload.worldUuid());
+            if (uuid.isEmpty()) return;
+            com.velorise.simplemap.client.WorldIdentityManager.getInstance().onServerWorldIdentity(uuid);
+            if (Minecraft.getInstance().level != null) {
+                MapManager.getInstance().updateWorldAndDimension(Minecraft.getInstance());
+            }
+        });
     }
 
     static void handleSyncConfig(SyncConfigPayload payload) {
@@ -533,6 +568,7 @@ import com.velorise.simplemap.network.payload.SaveBookCompletePayload;
 import com.velorise.simplemap.network.payload.SendLearnRegionPayload;
 import com.velorise.simplemap.network.payload.SendRegionFilePayload;
 import com.velorise.simplemap.network.payload.SyncConfigPayload;
+import com.velorise.simplemap.network.payload.WorldIdentityPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -563,6 +599,7 @@ public final class ClientNetworkHandler {
                 ClientNetworkHandler::handleSaveBookComplete,
                 ClientNetworkHandler::handleSendLearnRegion,
                 ClientNetworkHandler::handleLearnBookComplete);
+        ClientPayloadHooks.installWorldIdentity(ClientNetworkHandler::handleWorldIdentity);
     }
 
     // True only when the connected server advertises Simple Map's optional payloads.
@@ -584,6 +621,18 @@ public final class ClientNetworkHandler {
         // net.neoforged.neoforge.network.PacketDistributor.sendToServer(payload);
         //?}
         return true;
+    }
+
+    static void handleWorldIdentity(WorldIdentityPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (Minecraft.getInstance().getConnection() == null) return;
+            String uuid = ServerWorldIdentityHelper.sanitizeWorldUuid(payload.worldUuid());
+            if (uuid.isEmpty()) return;
+            com.velorise.simplemap.client.WorldIdentityManager.getInstance().onServerWorldIdentity(uuid);
+            if (Minecraft.getInstance().level != null) {
+                MapManager.getInstance().updateWorldAndDimension(Minecraft.getInstance());
+            }
+        });
     }
 
     static void handleSyncConfig(SyncConfigPayload payload, IPayloadContext context) {
@@ -778,6 +827,7 @@ import com.velorise.simplemap.network.payload.SendLearnRegionPayload;
 import com.velorise.simplemap.network.payload.SendRegionFilePayload;
 import com.velorise.simplemap.network.payload.SimpleMapPayload;
 import com.velorise.simplemap.network.payload.SyncConfigPayload;
+import com.velorise.simplemap.network.payload.WorldIdentityPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import org.apache.logging.log4j.LogManager;
@@ -805,6 +855,7 @@ public final class ClientNetworkHandler {
                 ClientNetworkHandler::handleSendLearnRegion,
                 ClientNetworkHandler::handleLearnBookComplete);
 
+        ClientPayloadHooks.installWorldIdentity(ClientNetworkHandler::handleWorldIdentity);
     }
 
     // True only when the connected server advertises Simple Map's optional payloads.
@@ -822,6 +873,18 @@ public final class ClientNetworkHandler {
                 || !NetworkHandler.CHANNEL.isRemotePresent(connection.getConnection())) return false;
         NetworkHandler.CHANNEL.sendToServer(payload);
         return true;
+    }
+
+    static void handleWorldIdentity(WorldIdentityPayload payload) {
+        Minecraft.getInstance().execute(() -> {
+            if (Minecraft.getInstance().getConnection() == null) return;
+            String uuid = ServerWorldIdentityHelper.sanitizeWorldUuid(payload.worldUuid());
+            if (uuid.isEmpty()) return;
+            com.velorise.simplemap.client.WorldIdentityManager.getInstance().onServerWorldIdentity(uuid);
+            if (Minecraft.getInstance().level != null) {
+                MapManager.getInstance().updateWorldAndDimension(Minecraft.getInstance());
+            }
+        });
     }
 
     static void handleSyncConfig(SyncConfigPayload payload) {

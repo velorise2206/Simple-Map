@@ -4,6 +4,7 @@
   "package": "com.velorise.simplemap.mixin",
   "compatibilityLevel": "${java_compatibility_level}",
   "client": [
+    "SimpleMapBiomeManagerAccessor",
     "SimpleMapClientPacketListenerMixin",
     "SimpleMapGameRendererMixin",
     "SimpleMapSectionBlocksUpdatePacketAccessor"

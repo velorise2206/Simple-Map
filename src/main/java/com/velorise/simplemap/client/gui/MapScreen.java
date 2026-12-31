@@ -268,6 +268,8 @@ public class MapScreen extends Screen {
     private int toolbarWidth;
     private int toolbarRows;
     private boolean fullscreenClosed;
+    private Button seedMatchLinkButton;
+    private Button seedMatchDismissButton;
 
     @Override
     protected void init() {
@@ -307,6 +309,24 @@ public class MapScreen extends Screen {
             }
         });
         this.addRenderableWidget(minimapConfigButton);
+
+        seedMatchLinkButton = Button.builder(
+                Component.translatable("gui.simplemap.seed_match.use_map"),
+                button -> {
+                    if (this.minecraft != null) {
+                        WorldIdentityManager.getInstance().acceptSeedSuggestion(this.minecraft);
+                        FullscreenMapFramebufferRenderer.getInstance().invalidate();
+                    }
+                }).bounds(0, 0, 72, 16).build();
+        seedMatchLinkButton.visible = false;
+        this.addRenderableWidget(seedMatchLinkButton);
+
+        seedMatchDismissButton = Button.builder(
+                Component.translatable("gui.simplemap.seed_match.keep_separate"),
+                button -> WorldIdentityManager.getInstance().dismissSeedSuggestion())
+                .bounds(0, 0, 76, 16).build();
+        seedMatchDismissButton.visible = false;
+        this.addRenderableWidget(seedMatchDismissButton);
 
         // Pos 2: Waypoint Toggle Visibility
         waypointsToggleButton = new PixelIconButton(0, 0, TOOLBAR_BUTTON_SIZE, TOOLBAR_BUTTON_SIZE, MapUiIcons.Icon.WAYPOINT_OUTLINE,
@@ -1580,6 +1600,33 @@ public class MapScreen extends Screen {
                 //? if <1.21.11
                 /*guiGraphics.flush();*/
             }
+        }
+
+        // Seed-matched world profile banner (Client-only Layer 2 auto-detect)
+        WorldIdentityManager.WorldProfile seedSuggestion =
+                WorldIdentityManager.getInstance().getPendingSeedSuggestion();
+        if (seedSuggestion != null && seedMatchLinkButton != null && seedMatchDismissButton != null) {
+            String bannerText = Component.translatable("gui.simplemap.seed_match.banner",
+                    seedSuggestion.displayName()).getString();
+            int textW = this.font.width(bannerText);
+            int btnGap = 4;
+            int totalW = Math.min(this.width - 80, textW + 12 + 72 + btnGap + 76 + 8);
+            int bx = (this.width - totalW) / 2;
+            int by = 40;
+            guiGraphics.fill(bx, by, bx + totalW, by + 22, 0xE0142230);
+            guiGraphics.outline(bx, by, totalW, 22, 0xFF38BDF8);
+            int maxTextW = Math.max(40, totalW - (72 + btnGap + 76 + 18));
+            String clipped = this.font.width(bannerText) > maxTextW
+                    ? this.font.plainSubstrByWidth(bannerText, Math.max(8, maxTextW - 10)) + "..."
+                    : bannerText;
+            guiGraphics.text(this.font, clipped, bx + 6, by + 7, 0xFFE6F3FF, false);
+            seedMatchDismissButton.setPosition(bx + totalW - 76 - 3, by + 3);
+            seedMatchLinkButton.setPosition(bx + totalW - 76 - btnGap - 72 - 3, by + 3);
+            seedMatchLinkButton.visible = true;
+            seedMatchDismissButton.visible = true;
+        } else {
+            if (seedMatchLinkButton != null) seedMatchLinkButton.visible = false;
+            if (seedMatchDismissButton != null) seedMatchDismissButton.visible = false;
         }
 
         // Draw GUI widgets (buttons)

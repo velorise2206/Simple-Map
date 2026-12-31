@@ -36,6 +36,7 @@ import java.util.Map;
  */
 public final class SimpleMapPaperPlugin extends JavaPlugin implements Listener, PluginMessageListener {
     public static final String SYNC_CONFIG_CHANNEL = "simplemap:sync_config";
+    public static final String WORLD_IDENTITY_CHANNEL = "simplemap:world_identity";
     public static final String SAFE_TELEPORT_CHANNEL = "simplemap:safe_teleport_request";
     private static final String BYPASS_PERMISSION = "simplemap.cave.bypass";
     private static final String TELEPORT_PERMISSION = "simplemap.teleport";
@@ -49,13 +50,16 @@ public final class SimpleMapPaperPlugin extends JavaPlugin implements Listener, 
     private volatile int caveMapMode = MODE_OFF;
     private volatile int netherCaveMode = MODE_AUTO;
     private volatile Map<String, Integer> worldOverrides = Collections.emptyMap();
+    private volatile String worldId = "";
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         loadPolicyFromConfig();
+        this.worldId = loadOrCreateWorldId();
 
         getServer().getMessenger().registerOutgoingPluginChannel(this, SYNC_CONFIG_CHANNEL);
+        getServer().getMessenger().registerOutgoingPluginChannel(this, WORLD_IDENTITY_CHANNEL);
         getServer().getMessenger().registerIncomingPluginChannel(this, SAFE_TELEPORT_CHANNEL, this);
         getServer().getPluginManager().registerEvents(this, this);
 
@@ -73,6 +77,7 @@ public final class SimpleMapPaperPlugin extends JavaPlugin implements Listener, 
     @Override
     public void onDisable() {
         getServer().getMessenger().unregisterOutgoingPluginChannel(this, SYNC_CONFIG_CHANNEL);
+        getServer().getMessenger().unregisterOutgoingPluginChannel(this, WORLD_IDENTITY_CHANNEL);
         getServer().getMessenger().unregisterIncomingPluginChannel(this, SAFE_TELEPORT_CHANNEL, this);
     }
 
@@ -220,6 +225,8 @@ public final class SimpleMapPaperPlugin extends JavaPlugin implements Listener, 
     public void onChannelRegister(PlayerRegisterChannelEvent event) {
         if (SYNC_CONFIG_CHANNEL.equals(event.getChannel())) {
             sendPolicy(event.getPlayer());
+        } else if (WORLD_IDENTITY_CHANNEL.equals(event.getChannel())) {
+            sendWorldIdentity(event.getPlayer());
         }
     }
 
@@ -228,6 +235,9 @@ public final class SimpleMapPaperPlugin extends JavaPlugin implements Listener, 
         Player player = event.getPlayer();
         if (player.getListeningPluginChannels().contains(SYNC_CONFIG_CHANNEL)) {
             sendPolicy(player);
+        }
+        if (player.getListeningPluginChannels().contains(WORLD_IDENTITY_CHANNEL)) {
+            sendWorldIdentity(player);
         }
     }
 
@@ -323,11 +333,63 @@ public final class SimpleMapPaperPlugin extends JavaPlugin implements Listener, 
         player.sendPluginMessage(this, SYNC_CONFIG_CHANNEL, payload);
     }
 
+    private String loadOrCreateWorldId() {
+        String configured = getConfig().getString("world-id", "");
+        if (configured != null) {
+            String trimmed = configured.trim();
+            if (trimmed.matches("[a-zA-Z0-9_-]{8,64}")) {
+                return trimmed;
+            }
+        }
+        java.io.File idFile = new java.io.File(getDataFolder(), "world_id.txt");
+        try {
+            if (idFile.isFile()) {
+                String existing = java.nio.file.Files.readString(idFile.toPath(), StandardCharsets.UTF_8).trim();
+                if (existing.matches("[a-zA-Z0-9_-]{8,64}")) {
+                    return existing;
+                }
+            }
+            java.nio.file.Files.createDirectories(getDataFolder().toPath());
+            String generated = java.util.UUID.randomUUID().toString();
+            java.nio.file.Files.writeString(idFile.toPath(), generated, StandardCharsets.UTF_8);
+            return generated;
+        } catch (Exception ex) {
+            getLogger().warning("Could not persist world_id.txt: " + ex.getMessage());
+            return "";
+        }
+    }
+
+    private void sendWorldIdentity(Player player) {
+        if (worldId == null || worldId.isEmpty()) return;
+        byte[] utf = worldId.getBytes(StandardCharsets.UTF_8);
+        if (utf.length > 64) return;
+        ByteBuffer buf = ByteBuffer.allocate(5 + utf.length);
+        int value = utf.length;
+        while ((value & ~0x7F) != 0) {
+            buf.put((byte) ((value & 0x7F) | 0x80));
+            value >>>= 7;
+        }
+        buf.put((byte) value);
+        buf.put(utf);
+        byte[] out = new byte[buf.position()];
+        buf.flip();
+        buf.get(out);
+        player.sendPluginMessage(this, WORLD_IDENTITY_CHANNEL, out);
+    }
+
     private int syncAllOnlinePlayers() {
         int synced = 0;
         for (Player player : getServer().getOnlinePlayers()) {
+            boolean sent = false;
             if (player.getListeningPluginChannels().contains(SYNC_CONFIG_CHANNEL)) {
                 sendPolicy(player);
+                sent = true;
+            }
+            if (player.getListeningPluginChannels().contains(WORLD_IDENTITY_CHANNEL)) {
+                sendWorldIdentity(player);
+                sent = true;
+            }
+            if (sent) {
                 synced++;
             }
         }

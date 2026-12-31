@@ -321,21 +321,29 @@ public class MapManager {
 
         String worldId;
         File worldDirectory;
+        boolean isSingleplayer = false;
+        String singleplayerName = "";
+        WorldIdentityManager.ResolvedWorld resolvedMp = null;
         if (minecraft.isLocalServer() && minecraft.getSingleplayerServer() != null) {
+            isSingleplayer = true;
+            singleplayerName = minecraft.getSingleplayerServer().getWorldData().getLevelName();
             try {
                 var root = minecraft.getSingleplayerServer().getWorldPath(
                         net.minecraft.world.level.storage.LevelResource.ROOT);
                 worldId = "sp_" + safePathComponent(root.toAbsolutePath().normalize().toString());
                 worldDirectory = root.resolve("simplemap").toFile();
             } catch (Exception exception) {
-                worldId = "sp_" + safePathComponent(
-                        minecraft.getSingleplayerServer().getWorldData().getLevelName());
+                worldId = "sp_" + safePathComponent(singleplayerName);
                 worldDirectory = new File(minecraft.gameDirectory, "simplemap/saves/" + worldId);
             }
         } else if (minecraft.getCurrentServer() != null) {
             String address = minecraft.getCurrentServer().ip;
-            worldId = multiplayerWorldId(address);
-            worldDirectory = resolveMultiplayerWorldDirectory(minecraft, address, worldId);
+            String defaultWorldId = multiplayerWorldId(address);
+            File defaultWorldDir = resolveMultiplayerWorldDirectory(minecraft, address, defaultWorldId);
+            resolvedMp = WorldIdentityManager.getInstance()
+                    .resolveMultiplayerWorld(minecraft, address, defaultWorldId, defaultWorldDir);
+            worldId = resolvedMp.worldId();
+            worldDirectory = resolvedMp.worldDir();
         } else {
             worldId = "dim_" + safePathComponent(level.dimension().identifier().toString());
             worldDirectory = new File(minecraft.gameDirectory, "simplemap/saves/" + worldId);
@@ -373,7 +381,22 @@ public class MapManager {
             MapSessionManager.getInstance().open(currentWorldId, liveResourceId);
             rememberObservedWorldIdentity(level, worldId, worldDirectory,
                     liveStorageId, liveResourceId);
+            if (isSingleplayer) {
+                WorldIdentityManager.getInstance().observeSingleplayerWorld(
+                        minecraft, level, worldDirectory, singleplayerName);
+            } else if (resolvedMp != null) {
+                WorldIdentityManager.getInstance().observeMultiplayerWorld(
+                        minecraft, level, resolvedMp);
+            }
             return;
+        }
+
+        if (isSingleplayer) {
+            WorldIdentityManager.getInstance().observeSingleplayerWorld(
+                    minecraft, level, worldDirectory, singleplayerName);
+        } else if (resolvedMp != null) {
+            WorldIdentityManager.getInstance().observeMultiplayerWorld(
+                    minecraft, level, resolvedMp);
         }
 
         visitedDimensionsInWorld.add(liveResourceId);
@@ -404,6 +427,20 @@ public class MapManager {
         observedWorldDirectory = worldDirectory;
         observedLiveDimensionId = liveStorageId;
         observedLiveDimensionResourceId = liveResourceId;
+    }
+
+    public File getCurrentWorldDir() {
+        return currentWorldDir;
+    }
+
+    public void forceRefreshWorldIdentity(Minecraft mc) {
+        flushAndClear();
+        clearObservedWorldIdentity();
+        currentWorldId = "";
+        currentWorldDir = null;
+        if (mc != null && mc.level != null) {
+            updateWorldAndDimension(mc);
+        }
     }
 
     private void clearObservedWorldIdentity() {

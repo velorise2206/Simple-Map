@@ -24,6 +24,7 @@ import com.velorise.simplemap.client.waypoint.PinNavigation.WaypointManager;
 import com.velorise.simplemap.network.ClientNetworkHandler;
 import com.velorise.simplemap.network.NetworkHandler;
 import com.velorise.simplemap.network.payload.SyncConfigPayload;
+import com.velorise.simplemap.network.payload.WorldIdentityPayload;
 import com.velorise.simplemap.recipe.ModRecipes;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
@@ -189,6 +190,11 @@ public class SimpleMap implements ModInitializer {
                     LOGGER.info("Synced server config (requireBook={}, caveMode={}) to joining player: {}",
                             ServerConfig.requireMapBook, ServerConfig.caveMapMode,
                             serverPlayer.getName().getString());
+                }
+                String worldUuid = com.velorise.simplemap.network.ServerWorldIdentityHelper
+                        .getOrCreateWorldUuid(serverPlayer.level().getServer());
+                if (!worldUuid.isEmpty()) {
+                    NetworkHandler.sendToPlayer(serverPlayer, new WorldIdentityPayload(worldUuid));
                 }
             }
         }
@@ -565,6 +571,7 @@ public class SimpleMap implements ModInitializer {
 
         public static void onLoggingOut() {
             MapDebugRecorder.getInstance().onWorldLeave();
+            com.velorise.simplemap.client.WorldIdentityManager.getInstance().onDisconnect();
             MapManager.getInstance().flushAndClear();
             MapObservationScheduler.getInstance().reset();
             ChunkScanner.getInstance().resetForegroundWriter();
@@ -599,15 +606,26 @@ public class SimpleMap implements ModInitializer {
             if (style == null || style.getClickEvent() == null) return false;
             net.minecraft.network.chat.ClickEvent click = style.getClickEvent();
             if (click.getAction() == net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND
-                    && click.getValue() != null
-                    && click.getValue().startsWith("/simplemap_view ")) {
-                return handleSimpleMapViewCommand(click.getValue());
+                    && click.getValue() != null) {
+                if ("/simplemap_profiles".equals(click.getValue())) {
+                    SimpleMapCommon.openWorldProfilesScreen();
+                    return true;
+                }
+                if (click.getValue().startsWith("/simplemap_view ")) {
+                    return handleSimpleMapViewCommand(click.getValue());
+                }
             }
             return false;
             *///?}
         }
 
         public static void registerClientCommands(CommandDispatcher<FabricClientCommandSource> dispatcher) {
+            dispatcher.register(
+                    ClientCommands.literal("simplemap_profiles")
+                            .executes(ctx -> {
+                                SimpleMapCommon.openWorldProfilesScreen();
+                                return 1;
+                            }));
             dispatcher.register(
                     ClientCommands.literal("simplemap_view")
                             .then(ClientCommands.argument(
@@ -670,6 +688,7 @@ import com.velorise.simplemap.client.waypoint.*;
 import com.velorise.simplemap.network.ClientNetworkHandler;
 import com.velorise.simplemap.network.NetworkHandler;
 import com.velorise.simplemap.network.payload.SyncConfigPayload;
+import com.velorise.simplemap.network.payload.WorldIdentityPayload;
 import com.velorise.simplemap.recipe.ModRecipes;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -889,6 +908,11 @@ public class SimpleMap {
                     LOGGER.info("Synced server config (requireBook={}, caveMode={}) to joining player: {}",
                             ServerConfig.requireMapBook, ServerConfig.caveMapMode,
                             serverPlayer.getName().getString());
+                }
+                String worldUuid = com.velorise.simplemap.network.ServerWorldIdentityHelper
+                        .getOrCreateWorldUuid(serverPlayer.level().getServer());
+                if (!worldUuid.isEmpty()) {
+                    NetworkHandler.sendToPlayer(serverPlayer, new WorldIdentityPayload(worldUuid));
                 }
             }
         }
@@ -1322,6 +1346,7 @@ public class SimpleMap {
         @SubscribeEvent
         public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
             MapDebugRecorder.getInstance().onWorldLeave();
+            com.velorise.simplemap.client.WorldIdentityManager.getInstance().onDisconnect();
             // Save and flush map cache and release OpenGL textures on exit
             // MapManager owns the complete world/session teardown. Calling the
             // subordinate caches again here can double-cancel futures and double-release
@@ -1365,10 +1390,16 @@ public class SimpleMap {
             //if (style == null || style.getClickEvent() == null) return;
             //net.minecraft.network.chat.ClickEvent click = style.getClickEvent();
             //if (click.getAction() == net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND
-            //        && click.getValue() != null
-            //        && click.getValue().startsWith("/simplemap_view ")) {
-            //    if (handleSimpleMapViewCommand(click.getValue())) {
+            //        && click.getValue() != null) {
+            //    if ("/simplemap_profiles".equals(click.getValue())) {
+            //        SimpleMapCommon.openWorldProfilesScreen();
             //        event.setCanceled(true);
+            //        return;
+            //    }
+            //    if (click.getValue().startsWith("/simplemap_view ")) {
+            //        if (handleSimpleMapViewCommand(click.getValue())) {
+            //            event.setCanceled(true);
+            //        }
             //    }
             //}
             //?}
@@ -1376,6 +1407,12 @@ public class SimpleMap {
 
         @SubscribeEvent
         public static void onRegisterClientCommands(RegisterClientCommandsEvent event) {
+            event.getDispatcher().register(
+                    net.minecraft.commands.Commands.literal("simplemap_profiles")
+                            .executes(ctx -> {
+                                SimpleMapCommon.openWorldProfilesScreen();
+                                return 1;
+                            }));
             event.getDispatcher().register(
                     net.minecraft.commands.Commands.literal("simplemap_view")
                             .then(net.minecraft.commands.Commands.argument(
@@ -1439,6 +1476,7 @@ import com.velorise.simplemap.client.waypoint.*;
 import com.velorise.simplemap.network.ClientNetworkHandler;
 import com.velorise.simplemap.network.NetworkHandler;
 import com.velorise.simplemap.network.payload.SyncConfigPayload;
+import com.velorise.simplemap.network.payload.WorldIdentityPayload;
 import com.velorise.simplemap.recipe.ModRecipes;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -1623,6 +1661,11 @@ public class SimpleMap {
                     LOGGER.info("Synced server config (requireBook={}, caveMode={}) to joining player: {}",
                             ServerConfig.requireMapBook, ServerConfig.caveMapMode,
                             serverPlayer.getName().getString());
+                }
+                String worldUuid = com.velorise.simplemap.network.ServerWorldIdentityHelper
+                        .getOrCreateWorldUuid(serverPlayer.level().getServer());
+                if (!worldUuid.isEmpty()) {
+                    NetworkHandler.sendToPlayer(serverPlayer, new WorldIdentityPayload(worldUuid));
                 }
             }
         }
@@ -2031,6 +2074,7 @@ public class SimpleMap {
         @SubscribeEvent
         public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
             MapDebugRecorder.getInstance().onWorldLeave();
+            com.velorise.simplemap.client.WorldIdentityManager.getInstance().onDisconnect();
             // Save and flush map cache and release OpenGL textures on exit
             // MapManager owns the complete world/session teardown. Calling the
             // subordinate caches again here can double-cancel futures and double-release
@@ -2066,16 +2110,28 @@ public class SimpleMap {
             if (style == null || style.getClickEvent() == null) return;
             net.minecraft.network.chat.ClickEvent click = style.getClickEvent();
             if (click.getAction() == net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND
-                    && click.getValue() != null
-                    && click.getValue().startsWith("/simplemap_view ")) {
-                if (handleSimpleMapViewCommand(click.getValue())) {
+                    && click.getValue() != null) {
+                if ("/simplemap_profiles".equals(click.getValue())) {
+                    SimpleMapCommon.openWorldProfilesScreen();
                     event.setCanceled(true);
+                    return;
+                }
+                if (click.getValue().startsWith("/simplemap_view ")) {
+                    if (handleSimpleMapViewCommand(click.getValue())) {
+                        event.setCanceled(true);
+                    }
                 }
             }
         }
 
         @SubscribeEvent
         public static void onRegisterClientCommands(RegisterClientCommandsEvent event) {
+            event.getDispatcher().register(
+                    net.minecraft.commands.Commands.literal("simplemap_profiles")
+                            .executes(ctx -> {
+                                SimpleMapCommon.openWorldProfilesScreen();
+                                return 1;
+                            }));
             event.getDispatcher().register(
                     net.minecraft.commands.Commands.literal("simplemap_view")
                             .then(net.minecraft.commands.Commands.argument(

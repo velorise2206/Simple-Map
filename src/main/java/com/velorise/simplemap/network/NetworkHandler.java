@@ -13,6 +13,7 @@ import com.velorise.simplemap.network.payload.SaveBookCompletePayload;
 import com.velorise.simplemap.network.payload.SendLearnRegionPayload;
 import com.velorise.simplemap.network.payload.SendRegionFilePayload;
 import com.velorise.simplemap.network.payload.SyncConfigPayload;
+import com.velorise.simplemap.network.payload.WorldIdentityPayload;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.component.DataComponents;
@@ -72,6 +73,7 @@ public final class NetworkHandler {
 
         // Register S2C (Play to Client) payload codecs
         PayloadTypeRegistry.clientboundPlay().register(SyncConfigPayload.TYPE, SyncConfigPayload.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(WorldIdentityPayload.TYPE, WorldIdentityPayload.STREAM_CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RequestRegionFilePayload.TYPE, RequestRegionFilePayload.STREAM_CODEC);
         PayloadTypeRegistry.clientboundPlay().register(SaveBookCompletePayload.TYPE, SaveBookCompletePayload.STREAM_CODEC);
         PayloadTypeRegistry.clientboundPlay().register(SendLearnRegionPayload.TYPE, SendLearnRegionPayload.STREAM_CODEC);
@@ -664,6 +666,7 @@ import com.velorise.simplemap.network.payload.SendLearnRegionPayload;
 import com.velorise.simplemap.network.payload.SendRegionFilePayload;
 import com.velorise.simplemap.network.payload.SimpleMapPayload;
 import com.velorise.simplemap.network.payload.SyncConfigPayload;
+import com.velorise.simplemap.network.payload.WorldIdentityPayload;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.nbt.CompoundTag;
@@ -1298,6 +1301,7 @@ import com.velorise.simplemap.network.payload.SaveBookCompletePayload;
 import com.velorise.simplemap.network.payload.SendLearnRegionPayload;
 import com.velorise.simplemap.network.payload.SendRegionFilePayload;
 import com.velorise.simplemap.network.payload.SyncConfigPayload;
+import com.velorise.simplemap.network.payload.WorldIdentityPayload;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -1359,6 +1363,8 @@ public final class NetworkHandler {
         PayloadRegistrar registrar = event.registrar(PROTOCOL_VERSION).optional();
         registrar.playToClient(SyncConfigPayload.TYPE, SyncConfigPayload.STREAM_CODEC,
                 NetworkHandler::handleSyncConfigOnClient);
+        registrar.playToClient(WorldIdentityPayload.TYPE, WorldIdentityPayload.STREAM_CODEC,
+                NetworkHandler::handleWorldIdentityOnClient);
         registrar.playToServer(InitSaveBookPayload.TYPE, InitSaveBookPayload.STREAM_CODEC,
                 NetworkHandler::handleInitSaveBookOnServer);
         registrar.playToClient(RequestRegionFilePayload.TYPE, RequestRegionFilePayload.STREAM_CODEC,
@@ -1393,6 +1399,10 @@ public final class NetworkHandler {
 
     private static void handleSyncConfigOnClient(SyncConfigPayload payload, IPayloadContext context) {
         ClientPayloadHooks.handleSyncConfig(payload, context);
+    }
+
+    private static void handleWorldIdentityOnClient(WorldIdentityPayload payload, IPayloadContext context) {
+        ClientPayloadHooks.handleWorldIdentity(payload, context);
     }
 
     private static void handleInitSaveBookOnServer(InitSaveBookPayload payload, IPayloadContext context) {
@@ -1969,6 +1979,7 @@ import com.velorise.simplemap.network.payload.SendLearnRegionPayload;
 import com.velorise.simplemap.network.payload.SendRegionFilePayload;
 import com.velorise.simplemap.network.payload.SimpleMapPayload;
 import com.velorise.simplemap.network.payload.SyncConfigPayload;
+import com.velorise.simplemap.network.payload.WorldIdentityPayload;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -2040,6 +2051,14 @@ public final class NetworkHandler {
                 (payload, ctxSupplier) -> {
                     var ctx = ctxSupplier.get();
                     ctx.enqueueWork(() -> ClientPayloadHooks.handleSyncConfig(payload));
+                    ctx.setPacketHandled(true);
+                },
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id++, WorldIdentityPayload.class,
+                WorldIdentityPayload::write, WorldIdentityPayload::read,
+                (payload, ctxSupplier) -> {
+                    var ctx = ctxSupplier.get();
+                    ctx.enqueueWork(() -> ClientPayloadHooks.handleWorldIdentity(payload));
                     ctx.setPacketHandled(true);
                 },
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));

@@ -3,7 +3,9 @@ package com.velorise.simplemap;
 import com.velorise.simplemap.client.MapConfig;
 import com.velorise.simplemap.client.MapManager;
 import com.velorise.simplemap.client.gui.MapScreen;
+import com.velorise.simplemap.client.gui.WorldProfileScreen;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -44,6 +46,20 @@ public final class SimpleMapCommon {
             }
         }
         return false;
+    }
+
+    public static ClickEvent runCommandClickEvent(String command) {
+        //? if >=1.21.11 {
+        return new ClickEvent.RunCommand(command);
+        //?} else {
+        /*return new ClickEvent(ClickEvent.Action.RUN_COMMAND, command);*/
+        //?}
+    }
+
+    public static void openWorldProfilesScreen() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null) return;
+        mc.execute(() -> mc.gui.setScreen(new WorldProfileScreen(mc.gui.screen())));
     }
 
     public static boolean handleSimpleMapViewCommand(String command) {
