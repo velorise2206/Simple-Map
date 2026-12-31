@@ -817,15 +817,13 @@ public class MinimapRenderer {
 
             float drawX = iconX - 8.0f * iconScale;
             float drawY = iconZ - 8.0f * iconScale;
-            if (Math.abs(iconScale - 1.0f) < 0.01f) {
-                guiGraphics.fakeItem(iconStack, Math.round(drawX), Math.round(drawY));
-            } else {
-                guiGraphics.pose().pushMatrix();
-                guiGraphics.pose().translate((float)(drawX), (float)(drawY));
+            guiGraphics.pose().pushMatrix();
+            guiGraphics.pose().translate((float)(drawX), (float)(drawY));
+            if (Math.abs(iconScale - 1.0f) >= 0.001f) {
                 guiGraphics.pose().scale((float)(iconScale), (float)(iconScale));
-                guiGraphics.fakeItem(iconStack, 0, 0);
-                guiGraphics.pose().popMatrix();
             }
+            guiGraphics.fakeItem(iconStack, 0, 0);
+            guiGraphics.pose().popMatrix();
         }
     }
 
@@ -1466,15 +1464,13 @@ public class MinimapRenderer {
         net.minecraft.world.item.ItemStack iconStack = MapRenderer.getInstance().resolveWaypointIconStack(wp);
         float drawX = screenX - 8.0f * iconScale;
         float drawY = screenY - 8.0f * iconScale;
-        if (Math.abs(iconScale - 1.0f) < 0.01f) {
-            guiGraphics.fakeItem(iconStack, Math.round(drawX), Math.round(drawY));
-        } else {
-            guiGraphics.pose().pushMatrix();
-            guiGraphics.pose().translate((float)(drawX), (float)(drawY));
+        guiGraphics.pose().pushMatrix();
+        guiGraphics.pose().translate((float)(drawX), (float)(drawY));
+        if (Math.abs(iconScale - 1.0f) >= 0.001f) {
             guiGraphics.pose().scale((float)(iconScale), (float)(iconScale));
-            guiGraphics.fakeItem(iconStack, 0, 0);
-            guiGraphics.pose().popMatrix();
         }
+        guiGraphics.fakeItem(iconStack, 0, 0);
+        guiGraphics.pose().popMatrix();
     }
 
     public static final class MinimapService {

@@ -3730,13 +3730,11 @@ public class MapRenderer {
         poseStack.pushMatrix();
         poseStack.identity();
         net.minecraft.world.item.ItemStack iconStack = resolveWaypointIconStack(wp);
-        if (Math.abs(iconScale - 1.0f) < 0.01f) {
-            guiGraphics.fakeItem(iconStack, Math.round(drawX), Math.round(drawY));
-        } else {
-            poseStack.translate(drawX, drawY);
+        poseStack.translate(drawX, drawY);
+        if (Math.abs(iconScale - 1.0f) >= 0.001f) {
             poseStack.scale(iconScale, iconScale);
-            guiGraphics.fakeItem(iconStack, 0, 0);
         }
+        guiGraphics.fakeItem(iconStack, 0, 0);
         poseStack.popMatrix();
 
         // Draw name text above the icon ONLY if it is not the minimap and it is hovered
